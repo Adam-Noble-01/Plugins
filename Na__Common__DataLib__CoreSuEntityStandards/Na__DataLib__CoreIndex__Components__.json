@@ -2,8 +2,8 @@
     "meta": {
         "fileName"          : "Na__DataLib__CoreIndex__Components__.json",
         "description"       : "Single source of truth for all Noble Architecture standard SketchUp component and group naming conventions. Documents the prefix systems, ID formats, sub-part names, and attribute dictionary keys used across all Na__ plugins. Serves as the reference for any plugin that creates or identifies Na__ components in the model. Also defines the Na__DataLib__PipelineExclusions render-pipeline exclusion lists consumed by the TrueVision GLB Builder and the TrueVision3D WebApp renderer.",
-        "version"           : "1.4.5",
-        "lastUpdated"       : "11-Sep-2026",
+        "version"           : "1.4.6",
+        "lastUpdated"       : "29-Nov-2026",
         "sourceFiles"       : [
             "Na__ArchTools__3dWindowConfigTool__Modules__/Na__WindowConfiguratorTool__DataSerializer__.rb",
             "Na__ArchTools__3dWindowConfigTool__Modules__/Na__WindowConfiguratorTool__GeometryEngine__.rb",
@@ -321,6 +321,9 @@
                 "__Plant__SubComp__Branches",
                 "__Plant__SubGroup__LeavesContainer",
                 "__Plant__SubComp__Leaf__Individual",
+                "__Plant__SubGroup__FlowersContainer",
+                "__Plant__SubComp__Floret__",
+                "__Plant__SubComp__FlowerPetal",
                 "__SiteVegetation__",
                 "__SceneEntourage__"
             ]
@@ -332,6 +335,9 @@
                 "__Plant__SubComp__Branches",
                 "__Plant__SubGroup__LeavesContainer",
                 "__Plant__SubComp__Leaf__Individual",
+                "__Plant__SubGroup__FlowersContainer",
+                "__Plant__SubComp__Floret__",
+                "__Plant__SubComp__FlowerPetal",
                 "__SceneEntourage__Silhouette"
             ]
         }
