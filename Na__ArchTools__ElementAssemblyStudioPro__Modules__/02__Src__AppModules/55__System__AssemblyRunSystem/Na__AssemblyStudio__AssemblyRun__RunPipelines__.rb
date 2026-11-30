@@ -504,7 +504,10 @@ module Na__AssemblyRunSystem
                 :layout   => layout,
                 :warnings => (layout[:warnings] + built[:warnings]).uniq,
                 :counts   => built[:counts],
-                :worktops => built[:worktops] || []                              # <-- V2.7.4: each worktop as built, its sizes in mm
+                :worktops => built[:worktops] || [],                             # <-- V2.7.4: each worktop as built, its sizes in mm
+                :upstands => built[:upstands] || [],                             # <-- V2.7.11: each worktop upstand as built
+                :cornices => built[:cornices] || [],                             # <-- V2.7.11: each wall cornice as built
+                :light_pelmets => built[:light_pelmets] || []                    # <-- V2.7.11: each wall light pelmet as built
             }
         end
         private_class_method :na_report

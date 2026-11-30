@@ -202,6 +202,7 @@ module Na__AssemblyRunSystem
                 "columnKinds"    => Defaults::NA_COLUMN_KINDS_BY_MODE,
                 "cornerKinds"    => Defaults::NA_CORNER_KINDS_BY_MODE,
                 "infillModes"    => Defaults::NA_INFILL_MODES,
+                "trimProfiles"   => Defaults::NA_TRIM_PROFILES,
                 "limits"         => Defaults::NA_LIMITS,
                 "minimums"       => { "leg" => Defaults::NA_MIN_LEG_MM, "span" => Defaults::NA_MIN_SPAN_MM },
                 "libraryColumns" => ColumnLibrary.na_list,

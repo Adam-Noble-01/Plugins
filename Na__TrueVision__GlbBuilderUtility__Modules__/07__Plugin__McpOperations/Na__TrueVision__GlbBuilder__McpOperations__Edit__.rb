@@ -520,6 +520,41 @@ module TrueVision3D
             end
             # ---------------------------------------------------------------
 
+            # FUNCTION | Set Presentation Tour Options On A Synced Scene
+            # ------------------------------------------------------------
+            def self.na_edit_set_scene_presentation(params)
+                g = GlbBuilderUtility
+                na_require_module(:Na__SceneSync__SetPresentation, 'Scene Sync')
+                model  = na_model
+                page   = na_page(model, na_required_text(params, 'scene', 'A scene name or persistent id.'))
+                opts   = {}
+                opts['carousel'] = params['carousel'] if params.key?('carousel')
+                opts['group']    = params['group']    if params.key?('group')
+                opts['navMode']  = params['nav_mode'] if params.key?('nav_mode')
+                opts['navMode']  = params['navMode']  if params.key?('navMode')
+                opts['label']    = params['label']    if params.key?('label')
+                result = g.Na__SceneSync__SetPresentation(model, page.persistent_id, opts)
+                na_refuse('scene_sync_failed', result[:message].to_s, 'Switch it on first with switch_scenes.') unless result[:success]
+                na_refresh_dialog
+                { 'scene' => page.name, 'options' => opts,
+                  'summary' => "Updated TrueVision presentation tour settings for #{page.name}." }
+            end
+            # ---------------------------------------------------------------
+
+            # FUNCTION | Switch On Every Scene Carrying A TV##__<GROUP>__ Naming Code
+            # ------------------------------------------------------------
+            def self.na_edit_enable_coded_scenes(_params)
+                g = GlbBuilderUtility
+                na_require_module(:Na__SceneSync__EnableCodedScenes, 'Scene Sync')
+                model  = na_model
+                result = g.Na__SceneSync__EnableCodedScenes(model)
+                na_refuse('scene_sync_failed', result[:message].to_s) unless result[:success]
+                na_refresh_dialog
+                { 'count' => result[:count].to_i,
+                  'summary' => "Switched Scene Sync on for #{result[:count].to_i} coded tour scene(s)." }
+            end
+            # ---------------------------------------------------------------
+
             # FUNCTION | Detach A Scene: TrueVision Keeps Its Last Sync For Good
             # ------------------------------------------------------------
             def self.na_edit_detach_scene(params)
@@ -537,19 +572,21 @@ module TrueVision3D
 
             # FUNCTION | Write The Synced Scenes Into The Project (the Sync button)
             # ------------------------------------------------------------
-            def self.na_edit_write_scenes(_params)
+            def self.na_edit_write_scenes(params)
                 g = GlbBuilderUtility
                 na_require_module(:Na__SceneSync__Write, 'Scene Sync')
                 model = na_model
                 na_require_idle
                 link = na_require_link(model, 'there is no project to write the scenes into')
                 na_require_project_here(link)
-                result = g.Na__SceneSync__Write(model, link)
+                write_thumbs = params.key?('thumbnails') ? na_bool(params, 'thumbnails', true) : true
+                result = g.Na__SceneSync__Write(model, link, write_thumbnails: write_thumbs)
                 na_refresh_dialog
-                return { 'synced' => 0, 'frozen' => 0, 'summary' => result[:message].to_s } if result[:skipped]
+                return { 'synced' => 0, 'frozen' => 0, 'thumbnails' => 0, 'summary' => result[:message].to_s } if result[:skipped]
 
                 na_refuse('scene_sync_failed', result[:message].to_s, nil, { 'steps' => na_plain(result[:steps]) }) unless result[:success]
-                { 'synced' => result[:synced].to_i, 'frozen' => result[:frozen].to_i, 'steps' => na_plain(result[:steps]),
+                { 'synced' => result[:synced].to_i, 'frozen' => result[:frozen].to_i, 'thumbnails' => result[:thumbnails].to_i,
+                  'steps' => na_plain(result[:steps]),
                   'summary' => "#{result[:message]} Push to R2 to publish them." }
             end
             # ---------------------------------------------------------------

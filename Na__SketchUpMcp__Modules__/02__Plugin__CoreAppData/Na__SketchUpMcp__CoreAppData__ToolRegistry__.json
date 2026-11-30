@@ -19,7 +19,7 @@
     "server": {
         "name": "sketchup",
         "title": "Na SketchUp MCP",
-        "version": "1.0.45",
+        "version": "1.0.47",
         "description": "Inspect, model, paint, tag, view and capture a live SketchUp 2026 model. Built by Noble Architecture.",
         "instructions_file": "85__Docs__AgentReference/Na__SketchUpMcp__ServerInstructions__.md",
         "guide_file": "85__Docs__AgentReference/Na__SketchUpMcp__AgentGuide__.md"
@@ -4658,7 +4658,7 @@
                 "Sketchup::Face#outer_loop",
                 "Sketchup::Entity#attribute_dictionaries"
             ],
-            "description": "Read Adam's Element Assembly Studio Pro (Entity Studio Pro): his parametric windows, exterior doors, interior doors and cabinets (2.6.0 or newer). type is one of casement, sash, single, double, bifold, sliding, interior_door, base, drawers, wall, tall, wardrobe. action: status (version, types, setting counts, presets, dialog open); parameters (type: every setting the dialog shows, from its own control files: with no filter the sections and their keys; query / section / keys give label, unit, min, max, step, options, start value, section and what it needs. Values outside these are refused, never clamped); elements (every placed element at any depth: instance_id, id such as AWN001 / ADR002 / ACB001, type, size_mm, world origin, along axis, bounds, copies; type / query filter); inspect (instance_id: identity, size, metadata, the stored values that differ from a new one (all: true for every one; keys / prefix narrow), parts, MOD groups and fielded panels with solid and volume); openings (wall_id: every opening in a wall group, left to right seen from outside, with width, height, depth, sill and head z and the points A, B, D the opening tools would pick; outside or outside_point says which side is outside; plane filters a single vertical face plane on compound multi-wing SUB__<Building>__Walls solids; path when the wall's component is used more than once); list_presets (family, type, query; archived: true lists the archive); get_preset (code; keys / prefix); assets (kind: handles, architraves, hinges, cabinet_handles, cabinet_legs, sash_horns, window_boards, finishes, edge_colours: the keys the dropdowns and finish cards offer); list_handles. Lengths mm. Read-only.",
+            "description": "Read Adam's Element Assembly Studio Pro (Entity Studio Pro): his parametric windows, exterior doors, interior doors and cabinets (2.6.0 or newer). type is one of casement, sash, single, double, bifold, sliding, interior_door, base, drawers, wall, tall, wardrobe, bench (an open boot room bench, plugin 2.7.12). action: status (version, types, setting counts, presets, dialog open); parameters (type: every setting the dialog shows, from its own control files: with no filter the sections and their keys; query / section / keys give label, unit, min, max, step, options, start value, section and what it needs. Values outside these are refused, never clamped); elements (every placed element at any depth: instance_id, id such as AWN001 / ADR002 / ACB001, type, size_mm, world origin, along axis, bounds, copies; type / query filter); inspect (instance_id: identity, size, metadata, the stored values that differ from a new one (all: true for every one; keys / prefix narrow), parts, MOD groups and fielded panels with solid and volume); openings (wall_id: every opening in a wall group, left to right seen from outside, with width, height, depth, sill and head z and the points A, B, D the opening tools would pick; outside or outside_point says which side is outside; plane filters a single vertical face plane on compound multi-wing SUB__<Building>__Walls solids; path when the wall's component is used more than once); list_presets (family, type, query; archived: true lists the archive); get_preset (code; keys / prefix); assets (kind: handles, architraves, hinges, cabinet_handles, cabinet_legs, sash_horns, window_boards, finishes, edge_colours: the keys the dropdowns and finish cards offer); list_handles. Lengths mm. Read-only.",
             "input_schema": {
                 "type": "object",
                 "properties": {
@@ -4690,7 +4690,8 @@
                             "drawers",
                             "wall",
                             "tall",
-                            "wardrobe"
+                            "wardrobe",
+                            "bench"
                         ],
                         "description": "parameters / elements / list_presets: the product."
                     },
@@ -4883,7 +4884,8 @@
                             "drawers",
                             "wall",
                             "tall",
-                            "wardrobe"
+                            "wardrobe",
+                            "bench"
                         ],
                         "description": "build / save_preset / export_dxf: what to make (from its starting values)."
                     },
@@ -5208,7 +5210,7 @@
                     },
                     "settings": {
                         "type": "object",
-                        "description": "Run settings by name, in mm: Height_mm, FuseFramework, JoinCills, CillHeight_mm, CillProjection_mm, MullionWidth_mm, JambWidth_mm, PostDepth_mm, PostInset_mm, JointColumn, JointWidth_mm, EndColumn, EndWidth_mm, CornerColumn, CornerPostSize_mm, UnitDepth_mm, FrontAllowance_mm, CornerUnitLeg_mm, FillerHeight_mm, JoinPlinths, SoffitHeight_mm. assembly_run parameters explains each."
+                        "description": "Run settings by name, in mm: Height_mm, FuseFramework, JoinCills, CillHeight_mm, CillProjection_mm, MullionWidth_mm, JambWidth_mm, PostDepth_mm, PostInset_mm, JointColumn, JointWidth_mm, EndColumn, EndWidth_mm, CornerColumn, CornerPostSize_mm, UnitDepth_mm, FrontAllowance_mm, CornerUnitLeg_mm, FillerHeight_mm, JoinPlinths, SoffitHeight_mm, EndPanelProud_mm (2.7.14). assembly_run parameters explains each."
                     },
                     "panel_types": {
                         "type": "array",
@@ -5300,9 +5302,10 @@
                                                     "Infill",
                                                     "Vale260",
                                                     "Vale290",
-                                                    "Gap"
+                                                    "Gap",
+                                                    "EndPanel"
                                                 ],
-                                                "description": "What stands here: a block, a library column, or nothing (Gap)."
+                                                "description": "What stands here: a block, a library column, nothing (Gap), or (Cabinets, plugin 2.7.11) a full-height EndPanel, its width its thickness (20 is the standard); it stands EndPanelProud_mm past the doors (2.7.14)."
                                             },
                                             "width": {
                                                 "type": "number",
@@ -5482,7 +5485,7 @@
                     },
                     "settings": {
                         "type": "object",
-                        "description": "Run settings by name, in mm: Height_mm, FuseFramework, JoinCills, CillHeight_mm, CillProjection_mm, MullionWidth_mm, JambWidth_mm, PostDepth_mm, PostInset_mm, JointColumn, JointWidth_mm, EndColumn, EndWidth_mm, CornerColumn, CornerPostSize_mm, UnitDepth_mm, FrontAllowance_mm, CornerUnitLeg_mm, FillerHeight_mm, JoinPlinths, SoffitHeight_mm. assembly_run parameters explains each."
+                        "description": "Run settings by name, in mm: Height_mm, FuseFramework, JoinCills, CillHeight_mm, CillProjection_mm, MullionWidth_mm, JambWidth_mm, PostDepth_mm, PostInset_mm, JointColumn, JointWidth_mm, EndColumn, EndWidth_mm, CornerColumn, CornerPostSize_mm, UnitDepth_mm, FrontAllowance_mm, CornerUnitLeg_mm, FillerHeight_mm, JoinPlinths, SoffitHeight_mm, EndPanelProud_mm (2.7.14). assembly_run parameters explains each."
                     },
                     "panel_types": {
                         "type": "array",
@@ -5574,9 +5577,10 @@
                                                     "Infill",
                                                     "Vale260",
                                                     "Vale290",
-                                                    "Gap"
+                                                    "Gap",
+                                                    "EndPanel"
                                                 ],
-                                                "description": "What stands here: a block, a library column, or nothing (Gap)."
+                                                "description": "What stands here: a block, a library column, nothing (Gap), or (Cabinets, plugin 2.7.11) a full-height EndPanel, its width its thickness (20 is the standard); it stands EndPanelProud_mm past the doors (2.7.14)."
                                             },
                                             "width": {
                                                 "type": "number",

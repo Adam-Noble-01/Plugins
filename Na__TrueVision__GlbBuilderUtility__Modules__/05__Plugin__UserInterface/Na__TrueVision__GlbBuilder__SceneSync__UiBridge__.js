@@ -118,6 +118,46 @@
             + '</select></label>';
     }
 
+    function na__ss__presentationFields(scene) {
+        var s = naSs.status || {};
+        var pid = Number(scene.pid);
+        var cVal = scene.carouselChosen === true ? 'true' : (scene.carouselChosen === false ? 'false' : '');
+        var autoLabel = scene.codedTour ? 'Auto (Carousel)' : 'Auto (Layout Only)';
+        var carouselHtml = '<label class="naTvgb__PcField"><span class="naTvgb__PcField__Label">Tour</span>'
+            + '<select class="naTvgb__Select naTvgb__PcSelect" data-na-ss-input onchange="Na__Tvgb__SsSetPres(' + pid + ', \'carousel\', this.value)">'
+            + '<option value=""' + (cVal === '' ? ' selected' : '') + '>' + na__ss__esc(autoLabel) + '</option>'
+            + '<option value="true"' + (cVal === 'true' ? ' selected' : '') + '>Carousel Tour</option>'
+            + '<option value="false"' + (cVal === 'false' ? ' selected' : '') + '>Layout Only</option>'
+            + '</select></label>';
+
+        var pres = scene.presentation;
+        if (!pres || !pres.Enabled) { return carouselHtml; }
+
+        var groups = s.presentationGroups || [];
+        var gVal = scene.groupChosen || '';
+        var gAuto = 'Auto (' + (pres.GroupName || 'Exterior') + ')';
+        var groupHtml = '<label class="naTvgb__PcField"><span class="naTvgb__PcField__Label">Group</span>'
+            + '<select class="naTvgb__Select naTvgb__PcSelect" data-na-ss-input onchange="Na__Tvgb__SsSetPres(' + pid + ', \'group\', this.value)">'
+            + '<option value=""' + (gVal === '' ? ' selected' : '') + '>' + na__ss__esc(gAuto) + '</option>'
+            + groups.map(function(g) {
+                return '<option value="' + na__ss__esc(g.key) + '"' + (gVal === g.key ? ' selected' : '') + '>' + na__ss__esc(g.name) + '</option>';
+            }).join('')
+            + '</select></label>';
+
+        var modes = s.navModes || [];
+        var mVal = scene.navModeChosen || '';
+        var mAuto = 'Auto (' + ((pres.NavMode || 'orbit').charAt(0).toUpperCase() + (pres.NavMode || 'orbit').slice(1)) + ')';
+        var navHtml = '<label class="naTvgb__PcField"><span class="naTvgb__PcField__Label">Nav</span>'
+            + '<select class="naTvgb__Select naTvgb__PcSelect" data-na-ss-input onchange="Na__Tvgb__SsSetPres(' + pid + ', \'navMode\', this.value)">'
+            + '<option value=""' + (mVal === '' ? ' selected' : '') + '>' + na__ss__esc(mAuto) + '</option>'
+            + modes.map(function(m) {
+                return '<option value="' + na__ss__esc(m.id) + '"' + (mVal === m.id ? ' selected' : '') + '>' + na__ss__esc(m.label) + '</option>';
+            }).join('')
+            + '</select></label>';
+
+        return carouselHtml + groupHtml + navHtml;
+    }
+
     function na__ss__sceneHtml(scene) {
         var pid = Number(scene.pid);
         var on  = !!scene.on;
@@ -149,7 +189,7 @@
             +   (on && scene.typeLabel ? '<span class="naTvgb__PcScene__Type">' + na__ss__esc(scene.typeLabel) + '</span>' : '')
             +   '<span class="naTvgb__SelectBar__Spacer"></span>' + tags + detach
             + '</div>'
-            + (on ? '<div class="naTvgb__PcScene__Fields">' + na__ss__typeSelect(scene) + '</div>' : '')
+            + (on ? '<div class="naTvgb__PcScene__Fields">' + na__ss__typeSelect(scene) + na__ss__presentationFields(scene) + '</div>' : '')
             + lines
             + '</div>';
     }
@@ -229,6 +269,16 @@
 
     function Na__Tvgb__SsSetType(pid, type) {
         na__ss__dispatch('scenesync_set_type', { pid : Number(pid), type : String(type || '') });
+    }
+
+    function Na__Tvgb__SsSetPres(pid, field, value) {
+        var params = { pid : Number(pid) };
+        params[String(field)] = String(value === undefined || value === null ? '' : value);
+        na__ss__dispatch('scenesync_set_presentation', params);
+    }
+
+    function Na__Tvgb__SsEnableCoded() {
+        na__ss__dispatch('scenesync_enable_coded', {});
     }
 
     // Two clicks, three seconds apart at most: detaching cannot be undone from here.
@@ -316,6 +366,8 @@
     window.Na__Tvgb__SsToggle               = Na__Tvgb__SsToggle;
     window.Na__Tvgb__SsAllOff               = Na__Tvgb__SsAllOff;
     window.Na__Tvgb__SsSetType              = Na__Tvgb__SsSetType;
+    window.Na__Tvgb__SsSetPres              = Na__Tvgb__SsSetPres;
+    window.Na__Tvgb__SsEnableCoded          = Na__Tvgb__SsEnableCoded;
     window.Na__Tvgb__SsDetach               = Na__Tvgb__SsDetach;
     window.Na__Tvgb__SsAction               = Na__Tvgb__SsAction;
     window.Na__Tvgb__SsRun                  = Na__Tvgb__SsRun;

@@ -191,6 +191,44 @@ module Na__AssemblyRunSystem
         end
         # ---------------------------------------------------------------
 
+        # FUNCTION | The Stretches a Trim Runs Along for a Given Product List (V2.7.11 / V2.7.15)
+        # ------------------------------------------------------------
+        # Units of `products`, corner infills, exposed end panels and cabinet
+        # corners carry the trim; other units, gaps and empty remainders break
+        # it. Each stretch records :return_start / :return_end when it starts
+        # or ends on a decorative EndPanel, plus :leg_types (panel type codes
+        # per stretch leg) so mixed-depth L-corners mitre cleanly.
+        # @return [Array<Hash>] stretches as na_stretches gives them
+        def self.na_trim_stretches(legs, corners, types, closed, products = Defaults::NA_WALL_TRIM_PRODUCTS)
+            walk   = na_trim_walk(legs, corners, types, products)
+            groups = na_group(walk, closed, :trim).filter_map { |group| na_trim_wall_group(group) }
+            groups.each_with_index.map do |group, index|
+                stretch  = na_describe(group, legs, index)
+                segments = group[:segments]
+                first    = segments.first
+                last     = segments.last
+                stretch[:return_start] = !group[:closed] && first && first[:kind] == :item && first[:item][:role] == Defaults::NA_COLUMN_END_PANEL
+                stretch[:return_end]   = !group[:closed] && last  && last[:kind]  == :item && last[:item][:role]  == Defaults::NA_COLUMN_END_PANEL
+                stretch[:leg_types]    = na_stretch_leg_types(stretch[:ranges], segments)
+                stretch
+            end
+        end
+        # ---------------------------------------------------------------
+
+        # FUNCTION | The Stretches a Wall Run's Light Pelmet / Wall Trim Runs Along (V2.7.11)
+        # ------------------------------------------------------------
+        def self.na_wall_trim_stretches(legs, corners, types, closed)
+            na_trim_stretches(legs, corners, types, closed, Defaults::NA_WALL_TRIM_PRODUCTS)
+        end
+        # ---------------------------------------------------------------
+
+        # FUNCTION | The Stretches a Run's Top Cornice Runs Along (Wall, Tall and Wardrobe, V2.7.15)
+        # ------------------------------------------------------------
+        def self.na_cornice_stretches(legs, corners, types, closed)
+            na_trim_stretches(legs, corners, types, closed, Defaults::NA_CORNICE_PRODUCTS)
+        end
+        # ---------------------------------------------------------------
+
 # endregion -------------------------------------------------------------------
 
 # -----------------------------------------------------------------------------
@@ -246,6 +284,37 @@ module Na__AssemblyRunSystem
         end
         # ---------------------------------------------------------------
 
+        # FUNCTION | A Line Drawn a Per-Leg Distance to the Left of a Path (V2.7.15)
+        # ------------------------------------------------------------
+        # Like na_offset_line, but each leg segment takes its own signed offset
+        # so mixed-depth L/U runs (e.g. a 620 deep wardrobe meeting a 370 deep
+        # open shelving unit) meet at their true geometric intersection.
+        # @param offsets [Array<Numeric>] one signed offset per segment of centreline
+        # @return [Array<Array>] [[x, y], ...] one point per centreline point
+        def self.na_offset_line_per_leg(centreline, offsets, closed)
+            points = centreline.map { |point| [point[0].to_f, point[1].to_f] }
+            count  = points.length
+            return [] if count < 2
+            seg_count = closed ? count : count - 1
+            legs = seg_count.times.map do |index|
+                p0  = points[index]
+                p1  = points[(index + 1) % count]
+                off = offsets[index].to_f
+                direction = PathMath.na_direction(p0, p1) || [1.0, 0.0]
+                left = PathMath.na_left(direction)
+                { :p0 => PathMath.na_add(p0, left, off), :dir => direction, :offset => off }
+            end
+
+            points.each_index.map do |index|
+                incoming = closed ? legs[(index - 1) % legs.length] : (index.zero? ? nil : legs[index - 1])
+                outgoing = closed ? legs[index % legs.length] : legs[index]
+                next PathMath.na_add(points[index], PathMath.na_left(outgoing[:dir]), outgoing[:offset]) unless incoming
+                next PathMath.na_add(points[index], PathMath.na_left(incoming[:dir]), incoming[:offset]) unless outgoing
+                na_meet(incoming, outgoing) || PathMath.na_add(points[index], PathMath.na_left(outgoing[:dir]), outgoing[:offset])
+            end
+        end
+        # ---------------------------------------------------------------
+
         # FUNCTION | A Profile Swept Along a Path: One Rail per Profile Point
         # ------------------------------------------------------------
         # @param profile [Array<Array>] [[y, z], ...] mm: y to the path's left
@@ -254,6 +323,96 @@ module Na__AssemblyRunSystem
             profile.map do |y_mm, z_mm|
                 na_offset_line(centreline, y_mm, closed).map { |x, y| [x, y, z_mm.to_f] }
             end
+        end
+        # ---------------------------------------------------------------
+
+        # FUNCTION | Door-Front Sweep Path for a Cornice or Pelmet With End-Panel Returns (V2.7.11 / V2.7.15)
+        # ------------------------------------------------------------
+        # Offsets the wall-line centreline to the door front plane (-front_depth
+        # as a scalar, or per-leg Array of front depths for mixed-depth corners),
+        # and when an open stretch begins or ends on a decorative EndPanel, adds
+        # the perpendicular return back to the wall line.
+        # @return [Array<Array>] [[x, y], ...] mm
+        def self.na_trim_centreline(centreline, front_depth, closed, return_start = false, return_end = false)
+            front = if front_depth.is_a?(Array)
+                        na_offset_line_per_leg(centreline, front_depth.map { |d| -d.to_f }, closed)
+                    else
+                        na_offset_line(centreline, -front_depth.to_f, closed)
+                    end
+            return front if closed || front.length < 2
+            points = front.map(&:dup)
+            points.unshift([centreline.first[0].to_f, centreline.first[1].to_f]) if return_start
+            points.push([centreline.last[0].to_f, centreline.last[1].to_f])      if return_end
+            na_drop_repeats(points)
+        end
+        # ---------------------------------------------------------------
+
+        # FUNCTION | Section Profile [[y, z], ...] mm for a Wall Cornice or Light Pelmet (V2.7.11; Cavetto & Quirk V2.7.13)
+        # ------------------------------------------------------------
+        # y = 0 lies on the door front plane; y < 0 projects outward into the room;
+        # y > 0 seats back over/under the cabinet carcass (back_seat).
+        # @param kind      [Symbol] :cornice | :light_pelmet
+        # @param style     [String] "Cavetto" | "Quirk" | "Square" | "Stepped" | "Chamfered"
+        # @param z0, z1    [Float]  vertical bounds (mm, z1 > z0)
+        # @param proj      [Float]  projection past the door plane (mm, >= 0)
+        # @param back_seat [Float]  seating width back into the cabinet (mm, > 0)
+        # @return [Array<Array>] anticlockwise [[y, z], ...] polygon in mm
+        def self.na_trim_profile(kind, style, z0, z1, proj, back_seat)
+            z0 = z0.to_f
+            z1 = z1.to_f
+            h  = z1 - z0
+            p  = [proj.to_f, 0.0].max
+            b  = [back_seat.to_f, 10.0].max
+
+            if style == "Quirk"
+                # 5 x 5 mm recessed shadow quirk tucked behind a crisp flat downstand (flush at p = 0, or +p proud)
+                q    = [[5.0, h - 5.0].min, 2.0].max
+                q_in = [q, b - 5.0].min
+                if kind == :light_pelmet
+                    return [[b, z0], [b, z1], [q_in - p, z1], [q_in - p, z1 - q], [-p, z1 - q], [-p, z0]]
+                end
+                return [[q_in - p, z0], [b, z0], [b, z1], [-p, z1], [-p, z0 + q], [q_in - p, z0 + q]]
+            end
+
+            return [[-p, z0], [b, z0], [b, z1], [-p, z1]] if style == "Square" || p < 5.0
+
+            pts = case style
+                  when "Cavetto"
+                      # Traditional UK Shaker cavetto cornice (e.g. 70 H x 50 proj): bottom riser + step, smooth 8-seg concave cove, crisp top crown fascia
+                      f = [[(h * 0.14 / 5.0).round * 5.0, 5.0].max, (h - 10.0) / 2.0].min
+                      q = [[(p * 0.18 / 5.0).round * 5.0, 5.0].max, p - 5.0].min
+                      ry = p - q
+                      rz = h - 2.0 * f
+                      if ry >= 5.0 && rz >= 10.0
+                          segs = 8
+                          arc = (0..segs).map do |step|
+                              angle = (Math::PI / 2.0) * (1.0 - step.to_f / segs)
+                              [(-p + ry * Math.cos(angle)).round(4), (z0 + f + rz * Math.sin(angle)).round(4)]
+                          end
+                          [[0.0, z0], [b, z0], [b, z1], [-p, z1]] + arc + [[0.0, z0 + f]]
+                      else
+                          [[0.0, z0], [b, z0], [b, z1], [-p, z1], [-p, z1 - f], [0.0, z0 + f]]
+                      end
+                  when "Chamfered"
+                      h1 = [[(h * 0.25 / 5.0).round * 5.0, 5.0].max, (h / 2.0) - 2.5].min
+                      h3 = [[(h * 0.25 / 5.0).round * 5.0, 5.0].max, (h / 2.0) - 2.5].min
+                      [[0.0, z0], [b, z0], [b, z1], [-p, z1], [-p, z1 - h3], [0.0, z0 + h1]]
+                  else
+                      # Stepped: 3-step crown when projection >= 15 and height >= 30, else 2-step
+                      h1 = [(h * 0.375 / 5.0).round * 5.0, 5.0].max
+                      h3 = [(h * 0.375 / 5.0).round * 5.0, 5.0].max
+                      h2 = h - h1 - h3
+                      if p >= 15.0 && h2 >= 5.0
+                          p1 = [[(p * 0.4 / 5.0).round * 5.0, 5.0].max, p - 5.0].min
+                          [[0.0, z0], [b, z0], [b, z1], [-p, z1], [-p, z1 - h3], [-p1, z1 - h3], [-p1, z0 + h1], [0.0, z0 + h1]]
+                      else
+                          mid = [[(h * 0.5 / 5.0).round * 5.0, 5.0].max, h - 5.0].min
+                          [[0.0, z0], [b, z0], [b, z1], [-p, z1], [-p, z0 + mid], [0.0, z0 + mid]]
+                      end
+                  end
+            return pts unless kind == :light_pelmet
+            # Mirror vertically for a bottom light pelmet (top flush at y = 0, stepping out to -p at z0)
+            pts.reverse.map { |y, z| [y, z0 + z1 - z] }
         end
         # ---------------------------------------------------------------
 
@@ -364,33 +523,108 @@ module Na__AssemblyRunSystem
                 unit = Defaults::NA_WORKTOP_PRODUCTS.include?((types[item[:type]] || {})[:product].to_s)
                 entry.merge!(:worktop => unit, :span => unit)
             when Defaults::NA_ITEM_COLUMN
-                entry[:worktop] = item[:worktop] != false && [Defaults::NA_COLUMN_INFILL, Defaults::NA_COLUMN_GAP].include?(item[:role])
+                entry[:worktop] = item[:worktop] != false && [Defaults::NA_COLUMN_INFILL, Defaults::NA_COLUMN_GAP, Defaults::NA_COLUMN_END_PANEL].include?(item[:role])
             end
             entry
         end
         private_class_method :na_worktop_item_segment
         # ---------------------------------------------------------------
 
+        # FUNCTION | The Walk for Trims (Cornice and Light Pelmet) (V2.7.11 / V2.7.15)
+        # ------------------------------------------------------------
+        def self.na_trim_walk(legs, corners, types, products)
+            corner_after = corners.each_with_object({}) { |corner, found| found[corner[:leg_in]] = corner }
+            legs.each_with_index.flat_map do |leg, index|
+                items    = Array(leg[:items])
+                segments = items.map { |item| na_trim_item_segment(item, leg, types, products) }
+                last_end = items.empty? ? leg[:setback_start].to_f : items.last[:s1].to_f
+                stop     = leg[:length].to_f - leg[:setback_end].to_f
+                if stop - last_end > NA_TOLERANCE_MM
+                    segments << { :kind => :empty, :leg => index, :s0 => last_end, :s1 => stop, :trim => false, :span => false }
+                end
+                corner = corner_after[index]
+                segments << na_corner_segment(corner, legs).merge(:trim => NA_WORKTOP_CORNERS.include?(corner[:kind])) if corner
+                segments
+            end
+        end
+        private_class_method :na_trim_walk
+        # ---------------------------------------------------------------
+
+        # HELPER FUNCTION | One Item of a Leg as a Trim Walk Entry (V2.7.11 / V2.7.15)
+        # ------------------------------------------------------------
+        def self.na_trim_item_segment(item, leg, types, products)
+            entry = { :kind => :item, :leg => leg[:index], :s0 => item[:s0].to_f, :s1 => item[:s1].to_f, :item => item,
+                      :trim => false, :span => false }
+            case item[:kind]
+            when Defaults::NA_ITEM_SPAN
+                unit = products.include?((types[item[:type]] || {})[:product].to_s)
+                entry.merge!(:trim => unit, :span => unit)
+            when Defaults::NA_ITEM_COLUMN
+                entry[:trim] = [Defaults::NA_COLUMN_INFILL, Defaults::NA_COLUMN_END_PANEL].include?(item[:role])
+            end
+            entry
+        end
+        private_class_method :na_trim_item_segment
+        # ---------------------------------------------------------------
+
+        # HELPER FUNCTION | Panel Type Codes Standing on Each Stretch Range (V2.7.15)
+        # ------------------------------------------------------------
+        def self.na_stretch_leg_types(ranges, segments)
+            Array(ranges).map do |range|
+                leg_idx = range[:leg]
+                segments.select do |seg|
+                    seg[:span] && seg[:leg] == leg_idx &&
+                        seg[:s1].to_f >= range[:s0].to_f - NA_TOLERANCE_MM &&
+                        seg[:s0].to_f <= range[:s1].to_f + NA_TOLERANCE_MM
+                end.map { |seg| seg[:item][:type] }.uniq
+            end
+        end
+        private_class_method :na_stretch_leg_types
+        # ---------------------------------------------------------------
+
+        # SUB FUNCTION | Drop Leading / Trailing Corners From a Wall Trim Group (V2.7.11)
+        # ------------------------------------------------------------
+        def self.na_trim_wall_group(group)
+            return (group[:segments].any? { |segment| segment[:span] } ? group : nil) if group[:closed]
+            segments = group[:segments].dup
+            segments.shift while segments.any? && segments.first[:kind] == :corner
+            segments.pop   while segments.any? && segments.last[:kind]  == :corner
+            return nil unless segments.any? { |segment| segment[:span] }
+            { :segments => segments, :closed => false }
+        end
+        private_class_method :na_trim_wall_group
+        # ---------------------------------------------------------------
+
         # HELPER FUNCTION | Run a Worktop to the Path's Free Ends, Then On Past Them
         # ------------------------------------------------------------
         # Only where the stretch reaches a free end of an open path: beside a
-        # tall unit or a cooker space it stops where they start. It is taken
-        # from the path's own end, not the last unit's: an Equal fill rounds
-        # each unit down to 0.1 mm, and the worktop would stop just short.
+        # tall unit or a cooker space it stops where they start. A wall-scribe
+        # Infill at a free end stops flush with the path end (no overhang into
+        # the perpendicular wall); a Span, Gap or EndPanel takes the overhang.
+        # It is taken from the path's own end, not the last unit's: an Equal
+        # fill rounds each unit down to 0.1 mm, and the worktop would stop just
+        # short.
         def self.na_extend_free_ends!(stretch, legs, overhang, path_closed)
             stretch[:extend] = [0.0, 0.0]
             return if path_closed || stretch[:closed] || stretch[:centreline].length < 2
 
-            points = stretch[:centreline]
+            points    = stretch[:centreline]
+            segments  = Array(stretch[:segments])
+            first_seg = segments.first
+            last_seg  = segments.last
+            start_scribe = first_seg && first_seg[:kind] == :item && first_seg[:item][:role] == Defaults::NA_COLUMN_INFILL
+            end_scribe   = last_seg  && last_seg[:kind]  == :item && last_seg[:item][:role]  == Defaults::NA_COLUMN_INFILL
             first  = legs.first
             last   = legs.last
             if stretch[:start][0].zero? && stretch[:start][1] <= NA_TOLERANCE_MM
-                points[0] = PathMath.na_add(first[:p0], first[:dir], -overhang)
-                stretch[:extend][0] = overhang
+                add = start_scribe ? 0.0 : overhang
+                points[0] = PathMath.na_add(first[:p0], first[:dir], -add)
+                stretch[:extend][0] = add
             end
             if stretch[:end][0] == last[:index] && stretch[:end][1] >= last[:length].to_f - NA_TOLERANCE_MM
-                points[-1] = PathMath.na_add(last[:p0], last[:dir], last[:length].to_f + overhang)
-                stretch[:extend][1] = overhang
+                add = end_scribe ? 0.0 : overhang
+                points[-1] = PathMath.na_add(last[:p0], last[:dir], last[:length].to_f + add)
+                stretch[:extend][1] = add
             end
         end
         private_class_method :na_extend_free_ends!

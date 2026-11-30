@@ -3,6 +3,32 @@
 
 ## Version History
 
+## Na SketchUp MCP | Version 1.0.47 - 29-Nov-2026 - Runs Take an EndPanel Column (Element Assembly Studio Pro 2.7.11 and 2.7.14)
+
+### Context
+Adam, approving the SK02 Doggy Room 2D, 29-Nov-2026: "Ensure you add an end panel to each side of that three-door unit." The plugin has built EndPanel columns since 2.7.11, but the tool schema's `column` list (Infill, Vale260, Vale290, Gap) refused them in a leg's items.
+
+### Changed
+- `assembly_run` and `assembly_run_edit`: `legs[].items[].column` takes `EndPanel`; its description says what it builds. The settings descriptions name `EndPanelProud_mm` (plugin 2.7.14), which passes through `settings` with no schema change.
+- The Ruby bridge is unchanged (still 1.0.45). An MCP client must restart before `EndPanel` validates; until then `su_bridge.py call assembly_run_edit` reaches it.
+
+### Files Changed
+- `02__Plugin__CoreAppData/Na__SketchUpMcp__CoreAppData__ToolRegistry__.json` (two enums, their descriptions, the settings descriptions, server version 1.0.47).
+
+## Na SketchUp MCP | Version 1.0.46 - 29-Nov-2026 - entity_studio and entity_studio_edit Take type "bench" (Element Assembly Studio Pro 2.7.12)
+
+### Context
+Adam, SK02 Doggy Room (IdeaSpace, 29-Nov-2026): "We are creating the cabinet shown using the Entity Studio Pro plugin. If it's not possible with its current tooling to create that design, then update the plugin itself and its MCP tools to make it possible to create that unit." Element Assembly Studio Pro 2.7.12 adds a Bench cabinet product (an open boot room bench: legs at each bay line, one seat top, aprons, a shoe shelf on rails) and a Shaker mid rail.
+
+### Changed
+- `entity_studio` and `entity_studio_edit`: `type` takes `bench`. The bridge passes it to the plugin's seam unchanged; a window whose plugin is older than 2.7.12 refuses it itself ("Unknown type 'bench'") and names the types it has, so no `property_since` entry is needed.
+- The mid rail (`ShakerMidRail`, `ShakerMidRailHeight_mm`) and the Bench keys (`BenchBays`, `BenchLegSize_mm`, `BenchTopThickness_mm`, `BenchTopOverhang_mm`, `BenchTopEndOverhang_mm`, `BenchApronHeight_mm`, `BenchShelfHeight_mm`, `BenchShelfThickness_mm`, `BenchShelfRailHeight_mm`) go through `values`, checked against the plugin's parameter catalogue: no schema change.
+- Runs (`assembly_run_edit` `panel_types`) do not take `bench` yet.
+- The Ruby bridge is unchanged (its `bridge_version` stays 1.0.45). The MCP client must restart before `bench` validates.
+
+### Files Changed
+- `02__Plugin__CoreAppData/Na__SketchUpMcp__CoreAppData__ToolRegistry__.json` (two enums, one description, server version 1.0.46).
+
 ## Na SketchUp MCP | Version 1.0.45 - 27-Nov-2026 - Two-Way CAD Fidelity Audit (cad_fidelity_audit)
 
 - **Why** (Cowell 58110, 27-Nov-2026). Auditing built 3D elevations against placed vertical CAD drawings needed both directions checked in one fast read-only call rather than ad-hoc `ruby_eval` scripts:

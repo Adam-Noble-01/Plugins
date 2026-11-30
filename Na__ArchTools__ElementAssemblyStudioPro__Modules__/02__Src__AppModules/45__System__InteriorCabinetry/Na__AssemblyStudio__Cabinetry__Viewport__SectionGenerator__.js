@@ -72,6 +72,8 @@
     }
 
     var NA_CUT = { fill: NA_CUT_FILL, stroke: NA_STROKE, 'stroke-width': 1 };
+    var NA_GLASS_CUT  = { fill: '#b6d8ea', 'fill-opacity': 0.78, stroke: '#5c8fa6', 'stroke-width': 1 };
+    var NA_MIRROR_CUT = { fill: '#cfd9e3', stroke: NA_STROKE, 'stroke-width': 1 };
 
     // HELPER FUNCTION | Label Size That Stays Readable at Any Unit Height (mm)
     // ------------------------------------------------------------
@@ -108,11 +110,13 @@
     // ------------------------------------------------------------
     function na_draw_boards(svg, L) {
         L.parts.filter(function (part) { return part.role !== 'side'; }).forEach(function (part) {
-            na_rect(svg, part.y0, part.y1, part.z0, part.z1, NA_CUT);
+            var style = (part.role === 'mirrorBack') ? NA_MIRROR_CUT : (part.material === 'glass' ? NA_GLASS_CUT : NA_CUT);
+            na_rect(svg, part.y0, part.y1, part.z0, part.z1, style);
         });
-        if (L.rail) {
-            svg.appendChild(na_svg('circle', { cx: L.rail.y, cy: -L.rail.z, r: L.rail.diameter / 2, fill: '#c9cdd2', stroke: NA_STROKE, 'stroke-width': 1 }));
-        }
+        var rails = Array.isArray(L.rails) && L.rails.length ? L.rails : (L.rail ? [L.rail] : []);
+        rails.forEach(function (rail) {
+            svg.appendChild(na_svg('circle', { cx: rail.y, cy: -rail.z, r: rail.diameter / 2, fill: '#c9cdd2', stroke: NA_STROKE, 'stroke-width': 1 }));
+        });
     }
     // ---------------------------------------------------------------
 
@@ -127,14 +131,39 @@
     }
     // ---------------------------------------------------------------
 
-    // SUB FUNCTION | Fronts, With the Groove or Shaker Recess in Profile
+    // SUB FUNCTION | Fronts, With the Groove, Glazing or Shaker Recess in Profile
     // ------------------------------------------------------------
     function na_draw_fronts(svg, L) {
         L.fronts.forEach(function (front) {
-            na_rect(svg, front.y0, front.y1, front.z0, front.z1, { fill: NA_FRONT_FILL, stroke: NA_STROKE, 'stroke-width': 1 });
+            var infill = front.infill || 'Solid';
+            if (front.shaker && infill === 'Glass') {
+                var s = front.shaker;
+                var ym = (front.y0 + front.y1) / 2;
+                var gt = Math.max(2, Math.min(6, (front.y1 - front.y0) - 2));
+                var mids = Array.isArray(s.mids) && s.mids.length ? s.mids : (s.mid ? [s.mid] : []);
+                var spans = [];
+                var cur = front.z0 + s.rail;
+                mids.forEach(function (m) { spans.push([cur, m.z0]); cur = m.z1; });
+                spans.push([cur, front.z1 - s.rail]);
+                na_rect(svg, front.y0, front.y1, front.z0, front.z0 + s.rail, { fill: NA_FRONT_FILL, stroke: NA_STROKE, 'stroke-width': 1 });
+                na_rect(svg, front.y0, front.y1, front.z1 - s.rail, front.z1, { fill: NA_FRONT_FILL, stroke: NA_STROKE, 'stroke-width': 1 });
+                mids.forEach(function (m) {
+                    na_rect(svg, front.y0, front.y1, m.z0, m.z1, { fill: NA_FRONT_FILL, stroke: NA_STROKE, 'stroke-width': 1 });
+                });
+                spans.forEach(function (sp) {
+                    na_rect(svg, ym - gt / 2, ym + gt / 2, sp[0], sp[1], NA_GLASS_CUT);
+                });
+                return;
+            }
+            var fillStyle = (!front.shaker && infill === 'Glass')
+                ? NA_GLASS_CUT
+                : { fill: NA_FRONT_FILL, stroke: NA_STROKE, 'stroke-width': 1 };
+            na_rect(svg, front.y0, front.y1, front.z0, front.z1, fillStyle);
             if (front.shaker) {
                 na_rect(svg, front.y0, front.y0 + front.shaker.recess, front.z0 + front.shaker.rail, front.z1 - front.shaker.rail,
-                        { fill: '#ffffff', stroke: NA_STROKE, 'stroke-width': 0.8 });
+                        { fill: infill === 'Mirror' ? '#cfd9e3' : '#ffffff', stroke: NA_STROKE, 'stroke-width': 0.8 });
+            } else if (infill === 'Mirror') {
+                na_rect(svg, front.y0, front.y0 + 3, front.z0, front.z1, NA_MIRROR_CUT);
             }
             var g = front.groove;
             if (g && (g.edge === 'top' || g.edge === 'bottom')) {

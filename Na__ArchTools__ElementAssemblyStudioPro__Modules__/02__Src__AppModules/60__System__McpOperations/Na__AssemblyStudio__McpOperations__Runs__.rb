@@ -74,10 +74,11 @@ module Na__McpOperations
         'JambWidth_mm'      => 'Fused framework: the jamb where a span meets a column, a corner or the run\'s end (0 for none).',
         'PostDepth_mm'      => 'Frames: depth of mullions, jambs, infill blocks and corner posts (a frame\'s depth).',
         'PostInset_mm'      => 'Frames: how far those sit behind the framework face (a frame\'s wall inset).',
-        'JointColumn'       => 'What stands between two spans that follow each other: None, Infill, Vale260, Vale290 or Gap.',
-        'JointWidth_mm'     => 'Width of an Infill or Gap joint, and of a leg item\'s column given no width.',
-        'EndColumn'         => 'What stands at each free end of an open run: None, Infill, Vale260, Vale290 or Gap.',
-        'EndWidth_mm'       => 'Width of an Infill or Gap end column.',
+        'JointColumn'       => 'What stands between two spans that follow each other: None, Infill, Vale260, Vale290, Gap or (Cabinets) EndPanel.',
+        'JointWidth_mm'     => 'Width of an Infill, EndPanel or Gap joint, and of a leg item\'s column given no width.',
+        'EndColumn'         => 'What stands at each free end of an open run: None, Infill, Vale260, Vale290, Gap or (Cabinets) EndPanel.',
+        'EndWidth_mm'       => 'Width of an Infill, EndPanel or Gap end column.',
+        'EndPanelProud_mm'  => 'Cabinets (2.7.14): how far every EndPanel stands proud of the door faces of the unit beside it (0 to 50; 0, the start, is flush as 2.7.11 built it). The panel still runs from the wall line, full height (to the soffit beside a tall unit when the run has one).',
         'CornerColumn'      => 'What stands at every corner unless corners says otherwise. Frames: Post, Vale260, Vale290, Open. Cabinets: CornerUnit, Blind, Open.',
         'CornerPostSize_mm' => 'Frames: the side of a square corner post (never less than the post depth).',
         'UnitDepth_mm'      => 'Cabinets: carcass depth, for corners and infill blocks.',
@@ -90,7 +91,18 @@ module Na__McpOperations
         'WorktopThickness_mm'    => 'Cabinets, the worktop: its thickness.',
         'WorktopOverhang_mm'     => 'Cabinets, the worktop: how far it stands past the units\' fronts (their doors; the carcass when open-fronted).',
         'WorktopBackOverhang_mm' => 'Cabinets, the worktop: how far it runs behind the path (the wall line). 0 against a wall; an island\'s far side takes its overhang here.',
-        'WorktopEndOverhang_mm'  => 'Cabinets, the worktop: how far it runs past each free end of an open path. Where a tall unit or a cooker space stops it, it ends square at them.',
+        'WorktopEndOverhang_mm'  => 'Cabinets, the worktop: how far it runs past each free end of an open path (suppressed automatically at a wall-scribe Infill; applied on Spans, Gaps and EndPanels). Where a tall unit or a cooker space stops it, it ends square at them.',
+        'WorktopUpstand'             => 'Cabinets, the worktop (2.7.11): true builds a mitred upstand solid seated flush on top of every worktop stretch along the back wall face, matching WorktopMaterialId.',
+        'WorktopUpstandHeight_mm'    => 'Cabinets, the worktop upstand (2.7.11): height above the worktop top (30 to 300 mm, default 100).',
+        'WorktopUpstandThickness_mm' => 'Cabinets, the worktop upstand (2.7.11): thickness forward from the wall line (10 to 40 mm, default 20).',
+        'Cornice'                    => 'Cabinets (2.7.11; 2.7.15 wall, tall and wardrobe runs): true builds a mitred top cornice solid along every wall, tall or wardrobe stretch (mitring mixed-depth L-corners and returning down exposed EndPanels to the wall), in the door finish.',
+        'CorniceHeight_mm'           => 'Cabinets, cornice (2.7.11; 2.7.13 UK Shaker default 70): height above the unit top (20 to 120 mm, default 70).',
+        'CorniceProjection_mm'       => 'Cabinets, cornice (2.7.11; 2.7.13 UK Shaker default 50): forward projection past the door face (0 to 80 mm, default 50).',
+        'CorniceProfile'             => 'Cabinets, cornice (2.7.11; 2.7.13 Cavetto/Quirk): moulding profile - Cavetto (default), Quirk, Square, Stepped or Chamfered.',
+        'LightPelmet'                => 'Cabinets, wall runs (2.7.11): true builds a mitred bottom light pelmet solid under every wall unit stretch, returning down exposed EndPanels to the wall, in the door finish.',
+        'LightPelmetHeight_mm'       => 'Cabinets, wall light pelmet (2.7.11): height below the wall unit underside (20 to 100 mm, default 40).',
+        'LightPelmetProjection_mm'   => 'Cabinets, wall light pelmet (2.7.11; 2.7.13 default 0 for flush Quirk downstand): forward projection past the door face (0 to 50 mm, default 0).',
+        'LightPelmetProfile'         => 'Cabinets, wall light pelmet (2.7.11; 2.7.13 Cavetto/Quirk): moulding profile - Quirk (default: 5 x 5 mm recessed quirk + flat downstand), Cavetto, Square, Stepped or Chamfered.',
         'WorktopMaterialId'      => 'Cabinets, the worktop: a material id from the plugin\'s library, as a unit\'s own Na__CabinetConfig__CarcassMaterialId takes (MAT...); empty (the start) takes the carcass finish of the units under it. An id not in the library is reported and the carcass finish used.',
         'WorktopCutouts'         => 'Cabinets, the worktop (2.7.5): holes and notches cut through it, a list of {label, world: [[x0, y0], [x1, y1]]} (two opposite corners in world mm, as a plan reads them) or {label, local: [[x0, y0], [x1, y1]]} (the run\'s own plan). Kept in the run\'s own plan, so they move with it; inspect shows them as {Label, Outline_mm}. A rectangle reaching the worktop\'s edge is a notch (a sit-on sink). Given here it replaces the run\'s list; [] clears it. SketchUp Pro.'
     }.freeze
@@ -240,7 +252,7 @@ module Na__McpOperations
             'panel_type'  => 'code (A, B2 ...), product, preset (a preset code), values (the product\'s own settings: entity_studio parameters), ' \
                              'width (mm; leave out to share the leg), height (Frames; leave out for the run\'s height less the sill), sill (mm above the run\'s base). ' \
                              'Another product on a type already built builds every span of it again from that product\'s start.',
-            'leg'         => 'items: [{span: "A"}, {column: "Infill" | "Vale260" | "Vale290" | "Gap", width}, {gap: 600}] in order along the leg ' \
+            'leg'         => 'items: [{span: "A"}, {column: "Infill" | "EndPanel" | "Vale260" | "Vale290" | "Gap", width}, {gap: 600}] in order along the leg ' \
                              '(Cabinets: worktop: false on a gap or infill item stops the worktop either side, as for a cooker space; the MCP tools take it from Na SketchUp MCP 1.0.39); ' \
                              'or fill: {type, count} (Frames) / {type, infill: End | Start | Both | Equal, standard_width, min_infill} (Cabinets).',
             'summary'     => "#{rows.length} run setting#{rows.length == 1 ? '' : 's'}. A panel type\'s own settings are its product\'s: read them with entity_studio parameters."
@@ -741,7 +753,7 @@ module Na__McpOperations
             kind = defaults::NA_COLUMN_KINDS.find { |name| name.casecmp?(item['column'].to_s.strip) } || item['column'].to_s.strip
             { 'Kind' => defaults::NA_ITEM_COLUMN, 'Column' => kind, 'Width_mm' => item['width'], 'Worktop' => stop }.compact
         else
-            problems << "legs[#{leg_index}].items[#{place}]: write {span: \"A\"}, {column: \"Infill\" | \"Vale260\" | \"Vale290\" | \"Gap\", width} or {gap: 600} " \
+            problems << "legs[#{leg_index}].items[#{place}]: write {span: \"A\"}, {column: \"Infill\" | \"EndPanel\" | \"Vale260\" | \"Vale290\" | \"Gap\", width} or {gap: 600} " \
                         "(a column or gap may add worktop: false)."
             nil
         end
@@ -943,7 +955,10 @@ module Na__McpOperations
             'panel_types'     => types,
             'spans'           => members,
             'counts'          => report ? report[:counts].transform_keys(&:to_s) : nil,
-            'worktops'        => report && !Array(report[:worktops]).empty? ? report[:worktops] : nil,   # <-- V2.7.4: each worktop's sizes as built
+            'worktops'        => report && !Array(report[:worktops]).empty? ? report[:worktops] : nil,             # <-- V2.7.4: each worktop's sizes as built
+            'upstands'        => report && !Array(report[:upstands]).empty? ? report[:upstands] : nil,             # <-- V2.7.11: each worktop upstand as built
+            'cornices'        => report && !Array(report[:cornices]).empty? ? report[:cornices] : nil,             # <-- V2.7.11: each wall cornice as built
+            'light_pelmets'   => report && !Array(report[:light_pelmets]).empty? ? report[:light_pelmets] : nil,   # <-- V2.7.11: each wall light pelmet as built
             'undo_name'       => undo_name,
             'warnings'        => report ? report[:warnings] : layout[:warnings]
         }.compact
@@ -973,12 +988,15 @@ module Na__McpOperations
             }.join(', ')
         end
         worktops = Array(layout[:worktops]).map { |stretch| "#{stretch[:spans].first} to #{stretch[:spans].last}" }
+        trims    = Array(layout[:wall_trims]).map { |stretch| "#{stretch[:spans].first} to #{stretch[:spans].last}" }
         plinths  = Array(layout[:plinths]).map { |stretch| "#{stretch[:spans].first} to #{stretch[:spans].last}" }
         fillers  = Array(layout[:top_fillers]).map { |stretch| "#{stretch[:spans].first} to #{stretch[:spans].last}" }
         cutouts  = Array(layout[:worktop_cutouts]).map { |cutout| cutout[:label] }
+        trim_kinds = [layout[:settings][:cornice] ? 'Cornice' : nil, layout[:settings][:light_pelmet] ? 'Light pelmet' : nil].compact
         "#{layout[:mode]}, #{layout[:span_count]} span#{layout[:span_count] == 1 ? '' : 's'}; " +
             types.map { |type| "#{type[:code]} = #{type[:product]} #{type[:width].round(1)}mm x#{type[:count]}" }.join(', ') + '; ' + legs.join('; ') + '.' +
-            (worktops.empty? ? '' : " Worktop#{worktops.length == 1 ? '' : 's'}: #{worktops.join('; ')}.") +
+            (worktops.empty? ? '' : " Worktop#{worktops.length == 1 ? '' : 's'}#{layout[:settings][:worktop_upstand] ? ' + upstand' : ''}: #{worktops.join('; ')}.") +
+            (trims.empty? || trim_kinds.empty? ? '' : " #{trim_kinds.join(' + ')}: #{trims.join('; ')}.") +
             (plinths.empty? ? '' : " Kickboard#{plinths.length == 1 ? '' : 's'}: #{plinths.join('; ')}.") +
             (fillers.empty? ? '' : " Top filler#{fillers.length == 1 ? '' : 's'} to #{layout[:settings][:soffit_height].to_f.round}: #{fillers.join('; ')}.") +
             (cutouts.empty? ? '' : " Cut-outs: #{cutouts.join(', ')}.") +

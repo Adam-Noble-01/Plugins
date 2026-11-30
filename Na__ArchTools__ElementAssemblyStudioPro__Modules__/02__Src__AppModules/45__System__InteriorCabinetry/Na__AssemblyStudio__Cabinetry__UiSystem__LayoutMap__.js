@@ -50,19 +50,24 @@
         { key: 'tall',     group: 'Kitchen', label: 'Tall',     title: 'Tall Unit: 1970 larder on 150 legs, tops level with wall units',
           icon: '<rect x="7" y="2.5" width="10" height="17.5" rx="1"/><path d="M7 8.5h10M15.2 6.2v1M15.2 10v1.5M8 20v1.5M16 20v1.5"/>' },
         { key: 'wardrobe', group: 'Bedroom', label: 'Wardrobe', title: 'Fitted Wardrobe: 2150 high, 600 deep, top shelf and hanging rail',
-          icon: '<rect x="4" y="2.5" width="16" height="17.5" rx="1"/><path d="M12 2.5v17.5M5.5 7h13M8.5 7l-1.5 3h3zM15.5 7l-1.5 3h3zM5.5 20v1.5M18.5 20v1.5"/>' }
+          icon: '<rect x="4" y="2.5" width="16" height="17.5" rx="1"/><path d="M12 2.5v17.5M5.5 7h13M8.5 7l-1.5 3h3zM15.5 7l-1.5 3h3zM5.5 20v1.5M18.5 20v1.5"/>' },
+        { key: 'bench',    group: 'Boot Room', label: 'Bench',  title: 'Boot Room Bench: open frame on legs, seat top and shoe shelf, 420 high, 400 deep',   // <-- V2.7.12
+          icon: '<path d="M2.5 9h19v2h-19z"/><path d="M4 11v9M20 11v9M12 11v9M4 16.5h16"/>' }
     ];
 
     var NA_FLOOR_PRODUCTS = ['base', 'drawers', 'tall', 'wardrobe'];
     var NA_BASE_PRODUCTS  = ['base', 'drawers'];
     var NA_TOWER_PRODUCTS = ['tall', 'wardrobe'];
+    var NA_UNIT_PRODUCTS  = ['base', 'drawers', 'wall', 'tall', 'wardrobe'];  // <-- V2.7.12: everything with a carcass (not the Bench)
+    var NA_BENCH_SIZE_KEYS = [K + 'Width_mm', K + 'BaseHeight_mm', K + 'BaseDepth_mm', K + 'PlinthEnabled', K + 'LegsEnabled'];
 
     // HELPER FUNCTION | Which Product the Config Is Set Up For
     // ------------------------------------------------------------
     function na_active_product(cfg) {
         var type = String(cfg[K + 'UnitType'] || 'Base');
         if (type === 'Wall')  return 'wall';
-        if (type === 'Tower') return cfg[K + 'TowerInterior'] === 'Hanging' ? 'wardrobe' : 'tall';
+        if (type === 'Tower') return (cfg[K + 'TowerInterior'] === 'Hanging' || cfg[K + 'TowerInterior'] === 'DoubleHanging') ? 'wardrobe' : 'tall';
+        if (cfg[K + 'BaseFrontLayout'] === 'Bench') return 'bench';           // <-- V2.7.12
         return cfg[K + 'BaseFrontLayout'] === 'Drawers' ? 'drawers' : 'base';
     }
     // ---------------------------------------------------------------
@@ -85,10 +90,21 @@
         var cfg     = ui.na_get_ui_config();
         var updates = {};
 
-        if (key === 'base' || key === 'drawers') {
+        if (key === 'bench') {                                                 // <-- V2.7.12: the frame's starting sizes, a hand-typed size kept
+            updates[K + 'UnitType']        = 'Base';
+            updates[K + 'BaseFrontLayout'] = 'Bench';
+            NA_BENCH_SIZE_KEYS.forEach(function (id) {
+                if (na_same(cfg[id], na_default_of(id, 'base'))) updates[id] = na_default_of(id, 'bench');
+            });
+        } else if (key === 'base' || key === 'drawers') {
             updates[K + 'UnitType'] = 'Base';
             if (key === 'drawers') updates[K + 'BaseFrontLayout'] = 'Drawers';
-            else if (cfg[K + 'BaseFrontLayout'] === 'Drawers') updates[K + 'BaseFrontLayout'] = 'Doors';
+            else if (cfg[K + 'BaseFrontLayout'] === 'Drawers' || cfg[K + 'BaseFrontLayout'] === 'Bench') updates[K + 'BaseFrontLayout'] = 'Doors';
+            if (cfg[K + 'BaseFrontLayout'] === 'Bench') {
+                NA_BENCH_SIZE_KEYS.forEach(function (id) {
+                    if (na_same(cfg[id], na_default_of(id, 'bench'))) updates[id] = na_default_of(id, 'base');
+                });
+            }
         } else if (key === 'wall') {
             updates[K + 'UnitType'] = 'Wall';
         } else {
@@ -120,11 +136,42 @@
     }
     // ---------------------------------------------------------------
 
-    function na_has_doors(cfg)      { return ['Doors', 'DrawerDoors', 'SplitDoors', 'Housing'].indexOf(na_layout(cfg)) !== -1; }
+    function na_is_sections(cfg)    { return String(cfg[K + 'UnitType']) === 'Tower' && na_layout(cfg) === 'Sections'; }   // <-- V2.7.15
+    function na_sec_front(cfg, idx) { return String(cfg[K + 'Section' + idx + 'Front'] || (idx === 1 ? 'Drawers' : 'None')); }
+    function na_sec_active(cfg, idx){ return na_is_sections(cfg) && na_sec_front(cfg, idx) !== 'None'; }
+    function na_sec_is_doors(front) { return ['Doors', 'SolidDoors', 'GlassDoors', 'MirrorDoors'].indexOf(front) !== -1; }
+    function na_has_doors(cfg) {
+        if (['Doors', 'DrawerDoors', 'SplitDoors', 'Housing', 'BelfastSink'].indexOf(na_layout(cfg)) !== -1) return true;
+        if (!na_is_sections(cfg)) return false;
+        return [1, 2, 3, 4].some(function (i) { return na_sec_is_doors(na_sec_front(cfg, i)); });
+    }
+    function na_is_belfast(cfg)     { return String(cfg[K + 'UnitType'] || 'Base') === 'Base' && na_layout(cfg) === 'BelfastSink'; }   // <-- V2.7.11
     function na_is_housing(cfg)     { return String(cfg[K + 'UnitType']) === 'Tower' && na_layout(cfg) === 'Housing'; }   // <-- V2.7.6
     function na_is_drawers(cfg)     { return String(cfg[K + 'UnitType'] || 'Base') === 'Base' && na_layout(cfg) === 'Drawers'; }
-    function na_has_drawers(cfg)    { return na_is_drawers(cfg) || (String(cfg[K + 'UnitType'] || 'Base') === 'Base' && na_layout(cfg) === 'DrawerDoors'); }
-    function na_is_hanging(cfg)     { return String(cfg[K + 'UnitType']) === 'Tower' && cfg[K + 'TowerInterior'] === 'Hanging'; }
+    function na_has_sec_drawers(cfg){ return na_is_sections(cfg) && [1, 2, 3, 4].some(function (i) { return na_sec_front(cfg, i) === 'Drawers'; }); }
+    function na_has_drawers(cfg)    { return na_is_drawers(cfg) || (String(cfg[K + 'UnitType'] || 'Base') === 'Base' && na_layout(cfg) === 'DrawerDoors') || na_has_sec_drawers(cfg); }
+    function na_is_hanging(cfg) {
+        if (String(cfg[K + 'UnitType']) !== 'Tower') return false;
+        if (na_is_sections(cfg)) {
+            return [1, 2, 3, 4].some(function (i) {
+                var f = na_sec_front(cfg, i);
+                if (f === 'None' || f === 'Drawers') return false;
+                var inside = String(cfg[K + 'Section' + i + 'Interior'] || 'Shelves');
+                return inside === 'Hanging' || inside === 'DoubleHanging';
+            });
+        }
+        return cfg[K + 'TowerInterior'] === 'Hanging' || cfg[K + 'TowerInterior'] === 'DoubleHanging';
+    }
+    function na_has_glass(cfg) {
+        if (cfg[K + 'ShelfMaterialType'] === 'Glass') return true;
+        if (na_has_doors(cfg) && cfg[K + 'DoorPanelInfill'] === 'Glass') return true;
+        return na_is_sections(cfg) && [1, 2, 3, 4].some(function (i) { return na_sec_front(cfg, i) === 'GlassDoors'; });
+    }
+    function na_has_mirror(cfg) {
+        if (String(cfg[K + 'MirrorBack'] || 'None') !== 'None') return true;
+        if (na_has_doors(cfg) && cfg[K + 'DoorPanelInfill'] === 'Mirror') return true;
+        return na_is_sections(cfg) && [1, 2, 3, 4].some(function (i) { return na_sec_front(cfg, i) === 'MirrorDoors'; });
+    }
     function na_style(cfg)          { return cfg[K + 'DoorStyle'] || 'Shaker'; }
     function na_has_handles(cfg)    { return na_style(cfg) !== 'Recessed' && na_style(cfg) !== 'Handleless' && String(cfg[K + 'HandleAssetKey'] || '') !== 'None'; }
     function na_is_handleless(cfg)  { return na_style(cfg) === 'Handleless'; }                                    // <-- V2.7.8
@@ -208,6 +255,7 @@
         var parts    = [];
         if (drawers) parts.push(drawers + (drawers === 1 ? ' drawer' : ' drawers'));
         if (doors)   parts.push(doors + (doors === 1 ? ' door' : ' doors'));
+        if (!parts.length) return 'Open sections';
         var hinge = (doors === 1) ? ', hinged ' + String(cfg[K + 'HingeSide'] || 'Left').toLowerCase() : '';
         return style + ' · ' + parts.join(' + ') + hinge;
     }
@@ -217,12 +265,23 @@
     // ------------------------------------------------------------
     function na_interior_summary(cfg) {
         if (na_is_drawers(cfg)) return cfg[K + 'DrawerBoxesEnabled'] === false ? 'Drawer fronts only' : 'Drawer boxes behind each front';
-        if (na_is_hanging(cfg)) return 'Top shelf and hanging rail';
+        var extras = [];
+        if (cfg[K + 'ShelfMaterialType'] === 'Glass') extras.push('glass shelves');
+        if (cfg[K + 'MirrorBack'] === 'OpenZones') extras.push('mirror back (open)');
+        if (cfg[K + 'MirrorBack'] === 'Full') extras.push('full mirror back');
+        var tail = extras.length ? ' · ' + extras.join(' · ') : '';
+        if (na_is_sections(cfg)) {
+            var active = [1, 2, 3, 4].filter(function (i) { return na_sec_front(cfg, i) !== 'None'; }).length;
+            return active + (active === 1 ? ' section' : ' sections') + tail;
+        }
+        if (na_is_hanging(cfg)) {
+            return (cfg[K + 'TowerInterior'] === 'DoubleHanging' ? 'Double hanging rails' : 'Top shelf and hanging rail') + tail;
+        }
         var type  = String(cfg[K + 'UnitType'] || 'Base');
         var count = Number(cfg[K + (type === 'Wall' ? 'WallShelfCount' : (type === 'Tower' ? 'TowerShelfCount' : 'BaseShelfCount'))]) || 0;
         var text  = count === 0 ? 'No shelves' : (count === 1 ? '1 shelf' : count + ' shelves');
         if (type === 'Tower' && na_layout(cfg) === 'SplitDoors') text += ' + fixed shelf at the split';
-        return text;
+        return text + tail;
     }
     // ---------------------------------------------------------------
 
@@ -237,6 +296,7 @@
     var NA_NEED_RECESSED = { text: 'Door Style: Recessed Handle', fix: [[K + 'DoorStyle', 'Recessed']] };
     var NA_NEED_HANDLELESS = { text: 'Door Style: Handleless',    fix: [[K + 'DoorStyle', 'Handleless']] };      // <-- V2.7.8
     var NA_NEED_DRAWERS  = { text: 'Fronts: Drawers',             fix: [[K + 'UnitType', 'Base'], [K + 'BaseFrontLayout', 'Drawers']] };
+    var NA_NEED_BELFAST  = { text: 'Fronts: Belfast Sink',        fix: [[K + 'UnitType', 'Base'], [K + 'BaseFrontLayout', 'BelfastSink']] };  // <-- V2.7.11
     var NA_NEED_PLINTH   = { text: 'Include Plinth on',           fix: [[K + 'PlinthEnabled', true]] };
     var NA_NEED_LEGS     = { text: 'Include Legs on',             fix: [[K + 'LegsEnabled', true]] };
     var NA_NEED_HANGING  = { text: 'Inside: Hanging Rail',        fix: [[K + 'UnitType', 'Tower'], [K + 'TowerInterior', 'Hanging']] };
@@ -252,35 +312,94 @@
             },
             items: [
                 { id: K + 'Width_mm',           kw: 'width wide unit size 300 400 500 600 800 1000' },
-                { id: K + 'BaseHeight_mm',      products: NA_BASE_PRODUCTS,  kw: 'height carcass 720 worktop' },
+                { id: K + 'BaseHeight_mm',      products: NA_BASE_PRODUCTS.concat(['bench']), kw: 'height carcass 720 worktop bench seat top' },
                 { id: K + 'WallHeight_mm',      products: ['wall'],          kw: 'height carcass 575 720 900' },
                 { id: K + 'TowerHeight_mm',     products: NA_TOWER_PRODUCTS, kw: 'height carcass 1820 1970 2150 larder wardrobe' },
-                { id: K + 'BaseDepth_mm',       products: NA_BASE_PRODUCTS,  kw: 'depth deep carcass 560 570' },
+                { id: K + 'BaseDepth_mm',       products: NA_BASE_PRODUCTS.concat(['bench']), kw: 'depth deep carcass 560 570 bench seat' },
                 { id: K + 'WallDepth_mm',       products: ['wall'],          kw: 'depth deep carcass 300 330' },
                 { id: K + 'TowerDepth_mm',      products: NA_TOWER_PRODUCTS, kw: 'depth deep carcass 560 600' },
                 { id: K + 'WallMountHeight_mm', products: ['wall'],          kw: 'mounting height above floor underside fixing level 1400' }
             ]
         },
         {
-            key: 'fronts', title: 'Doors & Drawers',
+            key: 'bench', title: 'Bench Frame', products: ['bench'],              // <-- V2.7.12
+            summary: function (cfg) {
+                var resolver = window.Na__Cabinetry__LayoutResolver;
+                var legs = resolver ? resolver.na_resolve(cfg).parts.filter(function (part) { return part.role === 'benchLeg'; }).length : 0;
+                var shelf = Number(cfg[K + 'BenchShelfHeight_mm']) > 0 ? 'shoe shelf at ' + na_num(cfg[K + 'BenchShelfHeight_mm']) : 'no shoe shelf';
+                return na_num(cfg[K + 'BenchBays']) + ' bays · ' + legs + ' legs ' + na_num(cfg[K + 'BenchLegSize_mm']) + ' square · ' + shelf;
+            },
+            items: [
+                { id: K + 'BenchBays',               kw: 'bench bays sections legs between' },
+                { id: K + 'BenchLegSize_mm',         kw: 'bench leg post size square section' },
+                { id: K + 'BenchShelfHeight_mm',     kw: 'bench shoe shelf height lower shelf boots' },
+                { id: K + 'BenchTopThickness_mm',    tier: 2, kw: 'bench seat top thickness oak board' },
+                { id: K + 'BenchTopOverhang_mm',     tier: 2, kw: 'bench seat top overhang front nosing' },
+                { id: K + 'BenchTopEndOverhang_mm',  tier: 2, kw: 'bench seat top overhang ends' },
+                { id: K + 'BenchApronHeight_mm',     tier: 2, kw: 'bench apron rail under seat frieze' },
+                { id: K + 'BenchShelfThickness_mm',  tier: 3, kw: 'bench shoe shelf thickness' },
+                { id: K + 'BenchShelfRailHeight_mm', tier: 3, kw: 'bench shoe shelf rail bearer height' }
+            ]
+        },
+        {
+            key: 'fronts', title: 'Doors & Drawers', products: NA_UNIT_PRODUCTS,
             summary: na_fronts_summary,
             items: [
                 { id: K + 'DoorStyle',          kw: 'door style shaker flat slab handleless recessed j pull groove' },
-                { id: K + 'BaseFrontLayout',    products: NA_BASE_PRODUCTS,  kw: 'fronts layout doors drawers drawerline open' },
+                { id: K + 'DoorPanelInfill',    kw: 'door panel infill solid glass glazed mirror mirrored shaker',
+                  showIf: na_has_doors },
+                { id: K + 'BaseFrontLayout',    products: NA_BASE_PRODUCTS,  kw: 'fronts layout doors drawers drawerline belfast sink open' },
                 { id: K + 'WallFrontLayout',    products: ['wall'],          kw: 'fronts layout doors open' },
-                { id: K + 'TowerFrontLayout',   products: NA_TOWER_PRODUCTS, kw: 'fronts layout full height split larder doors open' },
+                { id: K + 'TowerFrontLayout',   products: NA_TOWER_PRODUCTS, kw: 'fronts layout full height split sections larder doors open dressing room' },
+                { id: K + 'BelfastSinkHeight_mm', products: NA_BASE_PRODUCTS, kw: 'belfast sink recess height depth apron',
+                  showIf: na_is_belfast, need: NA_NEED_BELFAST },
+                { id: K + 'BelfastBearerThickness_mm', tier: 2, products: NA_BASE_PRODUCTS, kw: 'belfast sink bearer shelf thickness support',
+                  showIf: na_is_belfast, need: NA_NEED_BELFAST },
                 { id: K + 'DrawerCount',        products: NA_BASE_PRODUCTS,  kw: 'drawers number count pan drawers',
                   showIf: na_is_drawers, need: NA_NEED_DRAWERS },
                 { id: K + 'HingeSide',          kw: 'hinge hinged side hand handing left right',
                   showIf: na_single_door },
-                { id: K + 'DoorCount',          tier: 2, kw: 'doors across pair single double one two',
+                { id: K + 'DoorCount',          tier: 2, kw: 'doors across pair single double triple one two three',
                   showIf: na_has_doors },
-                { id: K + 'DrawerLayout',       tier: 2, products: NA_BASE_PRODUCTS, kw: 'drawer heights graduated equal',
-                  showIf: na_is_drawers, need: NA_NEED_DRAWERS },
-                { id: K + 'TopDrawerHeight_mm', tier: 2, products: NA_BASE_PRODUCTS, kw: 'top drawer front height 140 drawerline',
-                  showIf: function (cfg) { return na_layout(cfg) === 'DrawerDoors' || (na_is_drawers(cfg) && cfg[K + 'DrawerLayout'] !== 'Equal'); } },
+                { id: K + 'DrawerLayout',       tier: 2, products: NA_FLOOR_PRODUCTS, kw: 'drawer heights graduated equal',
+                  showIf: function (cfg) { return na_is_drawers(cfg) || na_has_sec_drawers(cfg); }, need: NA_NEED_DRAWERS },
+                { id: K + 'TopDrawerHeight_mm', tier: 2, products: NA_FLOOR_PRODUCTS, kw: 'top drawer front height 140 drawerline',
+                  showIf: function (cfg) { return na_layout(cfg) === 'DrawerDoors' || ((na_is_drawers(cfg) || na_has_sec_drawers(cfg)) && cfg[K + 'DrawerLayout'] !== 'Equal'); } },
                 { id: K + 'SplitUpperHeight_mm', tier: 2, products: NA_TOWER_PRODUCTS, kw: 'upper door split height larder',
                   showIf: function (cfg) { return na_layout(cfg) === 'SplitDoors'; } },
+                // V2.7.15: Multi-Section Vertical Tower Stack (bottom Section 1 to top Section 4)
+                { id: K + 'Section1Front',      products: NA_TOWER_PRODUCTS, kw: 'section 1 bottom front drawers open doors glass mirror',
+                  showIf: na_is_sections },
+                { id: K + 'Section1Height_mm',  products: NA_TOWER_PRODUCTS, kw: 'section 1 bottom height split dressing room',
+                  showIf: na_is_sections },
+                { id: K + 'Section1Interior',   products: NA_TOWER_PRODUCTS, kw: 'section 1 interior shelves hanging double rail empty',
+                  showIf: function (cfg) { return na_sec_active(cfg, 1) && na_sec_front(cfg, 1) !== 'Drawers'; } },
+                { id: K + 'Section1Count',      products: NA_TOWER_PRODUCTS, kw: 'section 1 drawers shelves count',
+                  showIf: function (cfg) { return na_sec_active(cfg, 1) && (na_sec_front(cfg, 1) === 'Drawers' || String(cfg[K + 'Section1Interior'] || 'Shelves') === 'Shelves'); } },
+                { id: K + 'Section2Front',      products: NA_TOWER_PRODUCTS, kw: 'section 2 middle upper front open doors glass mirror drawers',
+                  showIf: na_is_sections },
+                { id: K + 'Section2Height_mm',  products: NA_TOWER_PRODUCTS, kw: 'section 2 height split auto remaining',
+                  showIf: function (cfg) { return na_sec_active(cfg, 2); } },
+                { id: K + 'Section2Interior',   products: NA_TOWER_PRODUCTS, kw: 'section 2 interior shelves hanging double rail empty',
+                  showIf: function (cfg) { return na_sec_active(cfg, 2) && na_sec_front(cfg, 2) !== 'Drawers'; } },
+                { id: K + 'Section2Count',      products: NA_TOWER_PRODUCTS, kw: 'section 2 drawers shelves count',
+                  showIf: function (cfg) { return na_sec_active(cfg, 2) && (na_sec_front(cfg, 2) === 'Drawers' || String(cfg[K + 'Section2Interior'] || 'Shelves') === 'Shelves'); } },
+                { id: K + 'Section3Front',      products: NA_TOWER_PRODUCTS, kw: 'section 3 third upper front open doors glass mirror drawers',
+                  showIf: na_is_sections },
+                { id: K + 'Section3Height_mm',  products: NA_TOWER_PRODUCTS, kw: 'section 3 height split auto remaining',
+                  showIf: function (cfg) { return na_sec_active(cfg, 3); } },
+                { id: K + 'Section3Interior',   products: NA_TOWER_PRODUCTS, kw: 'section 3 interior shelves hanging double rail empty',
+                  showIf: function (cfg) { return na_sec_active(cfg, 3) && na_sec_front(cfg, 3) !== 'Drawers'; } },
+                { id: K + 'Section3Count',      products: NA_TOWER_PRODUCTS, kw: 'section 3 drawers shelves count',
+                  showIf: function (cfg) { return na_sec_active(cfg, 3) && (na_sec_front(cfg, 3) === 'Drawers' || String(cfg[K + 'Section3Interior'] || 'Shelves') === 'Shelves'); } },
+                { id: K + 'Section4Front',      tier: 2, products: NA_TOWER_PRODUCTS, kw: 'section 4 fourth top front open doors glass mirror drawers',
+                  showIf: na_is_sections },
+                { id: K + 'Section4Height_mm',  tier: 2, products: NA_TOWER_PRODUCTS, kw: 'section 4 height split auto remaining',
+                  showIf: function (cfg) { return na_sec_active(cfg, 4); } },
+                { id: K + 'Section4Interior',   tier: 2, products: NA_TOWER_PRODUCTS, kw: 'section 4 interior shelves hanging double rail empty',
+                  showIf: function (cfg) { return na_sec_active(cfg, 4) && na_sec_front(cfg, 4) !== 'Drawers'; } },
+                { id: K + 'Section4Count',      tier: 2, products: NA_TOWER_PRODUCTS, kw: 'section 4 drawers shelves count',
+                  showIf: function (cfg) { return na_sec_active(cfg, 4) && (na_sec_front(cfg, 4) === 'Drawers' || String(cfg[K + 'Section4Interior'] || 'Shelves') === 'Shelves'); } },
                 // V2.7.8: the stack reads from the bottom: where it starts, what is below it, appliances 1 to 4
                 { id: K + 'HousingApertureBase_mm', products: NA_TOWER_PRODUCTS, kw: 'appliance oven height above floor aperture base eye level',
                   showIf: na_is_housing },
@@ -304,6 +423,12 @@
                   showIf: na_is_housing },
                 { id: K + 'ShakerFrameWidth_mm', tier: 2, kw: 'shaker frame stile rail width',
                   showIf: function (cfg) { return na_style(cfg) === 'Shaker'; }, need: NA_NEED_SHAKER },
+                { id: K + 'ShakerMidRail',       tier: 2, kw: 'shaker mid rail middle rail glazing bar muntin panes dado cross rail',
+                  showIf: function (cfg) { return na_style(cfg) === 'Shaker' && na_has_doors(cfg); }, need: NA_NEED_SHAKER },
+                { id: K + 'ShakerMidRailHeight_mm', tier: 2, kw: 'shaker mid rail height centre above floor',
+                  showIf: function (cfg) { return na_style(cfg) === 'Shaker' && na_has_doors(cfg) && cfg[K + 'ShakerMidRail'] === 'One'; }, need: NA_NEED_SHAKER },
+                { id: K + 'ShakerMidRailWidth_mm',  tier: 2, kw: 'shaker mid rail width glazing bar thickness muntin',
+                  showIf: function (cfg) { return na_style(cfg) === 'Shaker' && na_has_doors(cfg) && String(cfg[K + 'ShakerMidRail'] || 'None') !== 'None'; }, need: NA_NEED_SHAKER },
                 { id: K + 'GrooveOffset_mm',    tier: 2, kw: 'handle groove recess finger pull position edge',
                   showIf: function (cfg) { return na_style(cfg) === 'Recessed'; }, need: NA_NEED_RECESSED },
                 { id: K + 'DoorThickness_mm',   tier: 2, kw: 'door front thickness' },
@@ -339,7 +464,7 @@
             ]
         },
         {
-            key: 'interior', title: 'Interior',
+            key: 'interior', title: 'Interior', products: NA_UNIT_PRODUCTS,
             summary: na_interior_summary,
             emptyNote: function (cfg) {
                 return na_is_drawers(cfg) ? 'Each drawer front has its own drawer box behind it. Output can leave the boxes out.'
@@ -349,9 +474,18 @@
                 { id: K + 'BaseShelfCount',     products: NA_BASE_PRODUCTS,  kw: 'shelves shelf number count',
                   showIf: function (cfg) { return !na_is_drawers(cfg); } },
                 { id: K + 'WallShelfCount',     products: ['wall'],          kw: 'shelves shelf number count' },
-                { id: K + 'TowerInterior',      products: NA_TOWER_PRODUCTS, kw: 'inside interior shelves hanging rail wardrobe' },
+                { id: K + 'TowerInterior',      products: NA_TOWER_PRODUCTS, kw: 'inside interior shelves hanging double rail wardrobe',
+                  showIf: function (cfg) { return !na_is_sections(cfg); } },
                 { id: K + 'TowerShelfCount',    products: NA_TOWER_PRODUCTS, kw: 'shelves shelf number count larder',
-                  showIf: function (cfg) { return !na_is_hanging(cfg); } },
+                  showIf: function (cfg) { return !na_is_sections(cfg) && !na_is_hanging(cfg); } },
+                { id: K + 'ShelfMaterialType',  kw: 'shelf material glass clear carcass shelving display',
+                  showIf: na_has_shelves },
+                { id: K + 'GlassShelfThickness_mm', tier: 2, kw: 'glass shelf thickness 10mm',
+                  showIf: function (cfg) { return na_has_shelves(cfg) && cfg[K + 'ShelfMaterialType'] === 'Glass'; } },
+                { id: K + 'MirrorBack',         kw: 'mirror back backing open shelving dressing room alcove',
+                  showIf: function (cfg) { return !na_is_drawers(cfg); } },
+                { id: K + 'MirrorBackThickness_mm', tier: 2, kw: 'mirror back thickness 10mm',
+                  showIf: function (cfg) { return !na_is_drawers(cfg) && String(cfg[K + 'MirrorBack'] || 'None') !== 'None'; } },
                 { id: K + 'HatShelfDrop_mm',    tier: 2, products: NA_TOWER_PRODUCTS, kw: 'wardrobe top hat shelf height',
                   showIf: na_is_hanging, need: NA_NEED_HANGING },
                 { id: K + 'ShelfSetback_mm',    tier: 2, kw: 'shelf set back front',
@@ -363,21 +497,23 @@
         {
             key: 'carcass', title: 'Carcass',
             summary: function (cfg) {
-                var top = (String(cfg[K + 'UnitType'] || 'Base') === 'Base' && cfg[K + 'BaseTopConstruction'] !== 'TopPanel') ? 'two top rails' : 'top panel';
+                var top = na_is_belfast(cfg) ? 'belfast sink recess'
+                        : ((String(cfg[K + 'UnitType'] || 'Base') === 'Base' && cfg[K + 'BaseTopConstruction'] !== 'TopPanel') ? 'two top rails' : 'top panel');
                 var scribe = Number(cfg[K + 'BackPanelInset_mm']) > 0 ? na_num(cfg[K + 'BackPanelInset_mm']) + ' scribe' : 'no scribe';
                 return na_num(cfg[K + 'BoardThickness_mm']) + 'mm board · ' + top + ' · ' + na_num(cfg[K + 'BackPanelThickness_mm']) + 'mm back · ' + scribe;
             },
             items: [
-                { id: K + 'BaseTopConstruction',   products: NA_BASE_PRODUCTS, kw: 'top rails panel stretchers cross bar' },
+                { id: K + 'BaseTopConstruction',   products: NA_BASE_PRODUCTS, kw: 'top rails panel stretchers cross bar',
+                  showIf: function (cfg) { return !na_is_belfast(cfg); } },
                 { id: K + 'TopRailDepth_mm',       tier: 2, products: NA_BASE_PRODUCTS, kw: 'top rail depth width',
-                  showIf: function (cfg) { return cfg[K + 'BaseTopConstruction'] !== 'TopPanel'; } },
+                  showIf: function (cfg) { return !na_is_belfast(cfg) && cfg[K + 'BaseTopConstruction'] !== 'TopPanel'; } },
                 { id: K + 'BackPanelThickness_mm', tier: 2, kw: 'back panel thickness' },
                 { id: K + 'BoardThickness_mm',     tier: 3, kw: 'carcass board thickness 18mm 20mm chipboard real true accurate' },
                 { id: K + 'BackPanelInset_mm',     tier: 3, kw: 'scribe scribing back panel set in recessed service void wall' }
             ]
         },
         {
-            key: 'plinth', title: 'Plinth & Legs',
+            key: 'plinth', title: 'Plinth & Legs', products: NA_UNIT_PRODUCTS,
             summary: function (cfg) {
                 var height = Number(cfg[K + 'PlinthHeight_mm']);
                 if (!(height > 0)) return 'Stands on the floor';
@@ -408,7 +544,7 @@
             ]
         },
         {
-            key: 'hardware', title: 'Handles',
+            key: 'hardware', title: 'Handles', products: NA_UNIT_PRODUCTS,
             summary: function (cfg) {
                 if (na_style(cfg) === 'Recessed') return 'Recessed handle groove';
                 if (!na_has_handles(cfg)) return 'No handles';
@@ -426,10 +562,14 @@
                   showIf: na_has_handles },
                 { id: K + 'HandleOrientation',  tier: 2, kw: 'handle direction vertical horizontal',
                   showIf: na_has_handles },
+                { id: K + 'HandleVerticalAlign', tier: 2, kw: 'handle vertical align position top centre bottom middle',
+                  showIf: na_has_handles },
                 { id: K + 'HandleEdgeInset_mm', tier: 2, kw: 'handle position in from edge',
                   showIf: na_has_handles },
                 { id: K + 'HandleEndInset_mm',  tier: 2, kw: 'handle position from top bottom',
-                  showIf: na_has_handles }
+                  showIf: na_has_handles },
+                { id: K + 'HandleCentreHeight_mm', tier: 2, kw: 'handle height centre above floor mid rail line tall door',
+                  showIf: function (cfg) { return na_has_handles(cfg) && na_has_doors(cfg); } }
             ]
         },
         {
@@ -444,7 +584,11 @@
             },
             items: [
                 { id: K + 'DoorMaterialId',    kw: 'door front finish colour paint wood' },
-                { id: K + 'CarcassMaterialId', kw: 'carcass cabinet body finish colour' }
+                { id: K + 'CarcassMaterialId', kw: 'carcass cabinet body finish colour' },
+                { id: K + 'GlassMaterialId',   tier: 2, products: NA_UNIT_PRODUCTS, kw: 'glass finish material clear obscure blackened ssot',
+                  showIf: na_has_glass },
+                { id: K + 'MirrorMaterialId',  tier: 2, products: NA_UNIT_PRODUCTS, kw: 'mirror finish material clear ssot',
+                  showIf: na_has_mirror }
             ]
         },
         {
@@ -457,7 +601,7 @@
                 return 'Drawer boxes are the only optional part, and this unit has no drawers.';
             },
             items: [
-                { id: K + 'DrawerBoxesEnabled', products: NA_BASE_PRODUCTS, kw: 'build drawer boxes lighter model',
+                { id: K + 'DrawerBoxesEnabled', products: NA_FLOOR_PRODUCTS, kw: 'build drawer boxes lighter model',
                   showIf: na_has_drawers, need: NA_NEED_DRAWERS }
             ]
         }

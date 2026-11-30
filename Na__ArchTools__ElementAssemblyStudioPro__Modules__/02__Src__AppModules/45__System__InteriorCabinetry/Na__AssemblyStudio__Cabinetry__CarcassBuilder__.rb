@@ -50,15 +50,20 @@ module Na__InteriorCabinetrySystem
         # ------------------------------------------------------------
         # @param layout   [Hash] Na__LayoutResolver.na_resolve result
         # @param entities [Sketchup::Entities] the cabinet definition's
-        # @param materials [Hash] { :carcass, :handle }
+        # @param materials [Hash] { :carcass, :handle, :glass, :mirror }
         # @return [Sketchup::Group]
         def self.na_build(layout, entities, materials)
             group = GeometryHelpers.na_add_group(entities, NA_GROUP_NAME)
             layout[:parts].each do |part|
-                GeometryHelpers.na_add_box_part(group.entities, part, NA_PART_PREFIX, materials[:carcass])
+                mat_key    = part[:material] ? part[:material].to_sym : :carcass
+                mat        = materials.key?(mat_key) ? materials[mat_key] : materials[:carcass]
+                part_group = GeometryHelpers.na_add_box_part(group.entities, part, NA_PART_PREFIX, mat)
+                GeometryHelpers.na_fit_group_uv(part_group, mat) if mat_key == :mirror && part_group
             end
-            na_build_hanging_rail(layout[:rail], group.entities, materials[:handle]) if layout[:rail]
-            DebugTools.na_debug_geometry("Cabinet carcass: #{layout[:parts].length} boards")
+            rails = Array(layout[:rails])
+            rails = [layout[:rail]].compact if rails.empty? && layout[:rail]
+            rails.each { |rail| na_build_hanging_rail(rail, group.entities, materials[:handle]) }
+            DebugTools.na_debug_geometry("Cabinet carcass: #{layout[:parts].length} boards, #{rails.length} rail(s)")
             group
         end
         # ---------------------------------------------------------------

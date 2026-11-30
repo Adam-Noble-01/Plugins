@@ -143,6 +143,96 @@ window.NA_CABINET_SIZE_CONFIG = [
         step        : 5,
         default     : 1400,
         unit        : 'mm'
+    },
+    {
+        id          : 'Na__CabinetConfig__BenchBays',
+        label       : 'Bays',
+        type        : 'slider',
+        min         : 1,
+        max         : 6,
+        step        : 1,
+        default     : 3,                                                     // <-- V2.7.12: the open Bench's frame (Boot Room)
+        unit        : ''
+    },
+    {
+        id          : 'Na__CabinetConfig__BenchLegSize_mm',
+        label       : 'Leg Size (Square)',
+        type        : 'slider',
+        min         : 30,
+        max         : 100,
+        step        : 1,
+        default     : 45,
+        unit        : 'mm'
+    },
+    {
+        id          : 'Na__CabinetConfig__BenchTopThickness_mm',
+        label       : 'Seat Top Thickness',
+        type        : 'slider',
+        min         : 18,
+        max         : 60,
+        step        : 1,
+        default     : 30,
+        unit        : 'mm'
+    },
+    {
+        id          : 'Na__CabinetConfig__BenchTopOverhang_mm',
+        label       : 'Seat Top Past the Front Legs',
+        type        : 'slider',
+        min         : 0,
+        max         : 60,
+        step        : 1,
+        default     : 10,
+        unit        : 'mm'
+    },
+    {
+        id          : 'Na__CabinetConfig__BenchTopEndOverhang_mm',
+        label       : 'Seat Top Past the End Legs',
+        type        : 'slider',
+        min         : 0,
+        max         : 100,
+        step        : 1,
+        default     : 10,
+        unit        : 'mm'
+    },
+    {
+        id          : 'Na__CabinetConfig__BenchApronHeight_mm',
+        label       : 'Apron Rail Under the Seat',
+        type        : 'slider',
+        min         : 0,
+        max         : 150,
+        step        : 5,
+        default     : 50,                                                     // <-- 0 = no aprons
+        unit        : 'mm'
+    },
+    {
+        id          : 'Na__CabinetConfig__BenchShelfHeight_mm',
+        label       : 'Shoe Shelf Top Above Floor',
+        type        : 'slider',
+        min         : 0,
+        max         : 300,
+        step        : 5,
+        default     : 120,                                                     // <-- 0 = no shoe shelf
+        unit        : 'mm'
+    },
+    {
+        id          : 'Na__CabinetConfig__BenchShelfThickness_mm',
+        label       : 'Shoe Shelf Thickness',
+        type        : 'slider',
+        min         : 15,
+        max         : 40,
+        step        : 1,
+        default     : 20,
+        unit        : 'mm'
+    },
+    {
+        id          : 'Na__CabinetConfig__BenchShelfRailHeight_mm',
+        label       : 'Shoe Shelf Rail Height',
+        type        : 'slider',
+        min         : 0,
+        max         : 100,
+        step        : 5,
+        default     : 40,                                                     // <-- 0 = no rails under the shelf
+        unit        : 'mm'
     }
 ];
 
@@ -167,6 +257,17 @@ window.NA_CABINET_FRONTS_CONFIG = [
         ]
     },
     {
+        id          : 'Na__CabinetConfig__DoorPanelInfill',                      // <-- V2.7.15: solid, clear glass (hollow frame), or mirror inside Shaker / front face
+        label       : 'Door Panel',
+        type        : 'multiway_toggle',
+        default     : 'Solid',
+        options     : [
+            { value: 'Solid',  label: 'Solid'  },
+            { value: 'Glass',  label: 'Glass'  },
+            { value: 'Mirror', label: 'Mirror' }
+        ]
+    },
+    {
         id          : 'Na__CabinetConfig__BaseFrontLayout',
         label       : 'Fronts',
         type        : 'multiway_toggle',
@@ -175,7 +276,9 @@ window.NA_CABINET_FRONTS_CONFIG = [
             { value: 'Doors',       label: 'Doors'         },
             { value: 'DrawerDoors', label: 'Drawer + Door' },
             { value: 'Drawers',     label: 'Drawers'       },
-            { value: 'Open',        label: 'Open'          }
+            { value: 'BelfastSink', label: 'Belfast Sink'  },                 // <-- V2.7.11: open top recess + solid bearer shelf + lowered twin doors
+            { value: 'Open',        label: 'Open'          },
+            { value: 'Bench',       label: 'Bench'         }                  // <-- V2.7.12: an open frame bench (the Bench chip sets it)
         ]
     },
     {
@@ -196,6 +299,7 @@ window.NA_CABINET_FRONTS_CONFIG = [
         options     : [
             { value: 'Doors',      label: 'Full Height' },
             { value: 'SplitDoors', label: 'Split Doors' },
+            { value: 'Sections',   label: 'Sections'    },                    // <-- V2.7.15: up to 4 stacked vertical sections (doors, drawers, open, glass, mirror)
             { value: 'Housing',    label: 'Appliances'  },                    // <-- V2.7.6: door below, library oven / warming drawer, door above
             { value: 'Open',       label: 'Open'        }
         ]
@@ -226,9 +330,10 @@ window.NA_CABINET_FRONTS_CONFIG = [
         type        : 'multiway_toggle',
         default     : 'Auto',
         options     : [
-            { value: 'Auto', label: 'Auto' },
-            { value: '1',    label: 'One'  },
-            { value: '2',    label: 'Pair' }
+            { value: 'Auto', label: 'Auto'  },
+            { value: '1',    label: 'One'   },
+            { value: '2',    label: 'Pair'  },
+            { value: '3',    label: 'Three' }                                 // <-- V2.7.15: 3-door dressing room robes
         ]
     },
     {
@@ -259,6 +364,26 @@ window.NA_CABINET_FRONTS_CONFIG = [
         max         : 1500,
         step        : 5,
         default     : 720,                                                    // <-- Upper door matches a 720 wall unit door
+        unit        : 'mm'
+    },
+    {
+        id          : 'Na__CabinetConfig__BelfastSinkHeight_mm',              // <-- V2.7.11: open top recess for a Belfast sink
+        label       : 'Belfast Sink Height',
+        type        : 'slider',
+        min         : 150,
+        max         : 350,
+        step        : 5,
+        default     : 250,
+        unit        : 'mm'
+    },
+    {
+        id          : 'Na__CabinetConfig__BelfastBearerThickness_mm',         // <-- V2.7.11: solid bearer shelf directly under the Belfast sink
+        label       : 'Belfast Bearer Shelf Thickness',
+        type        : 'slider',
+        min         : 20,
+        max         : 60,
+        step        : 5,
+        default     : 40,
         unit        : 'mm'
     },
     {
@@ -369,6 +494,194 @@ window.NA_CABINET_FRONTS_CONFIG = [
         default     : 600,
         unit        : 'mm'
     },
+    // V2.7.15: Multi-Section Vertical Tower Stack (bottom Section 1 to top Section 4)
+    {
+        id          : 'Na__CabinetConfig__Section1Front',
+        label       : 'Section 1 (Bottom)',
+        type        : 'select',
+        default     : 'Drawers',
+        options     : [
+            { value: 'Drawers',     label: 'Drawers'      },
+            { value: 'Open',        label: 'Open'         },
+            { value: 'Doors',       label: 'Doors (Default Panel)' },
+            { value: 'SolidDoors',  label: 'Solid Doors'  },
+            { value: 'GlassDoors',  label: 'Glass Doors'  },
+            { value: 'MirrorDoors', label: 'Mirror Doors' }
+        ]
+    },
+    {
+        id          : 'Na__CabinetConfig__Section1Height_mm',
+        label       : 'Section 1 Height (0 = Auto)',
+        type        : 'slider',
+        min         : 0,
+        max         : 2400,
+        step        : 5,
+        default     : 720,
+        unit        : 'mm'
+    },
+    {
+        id          : 'Na__CabinetConfig__Section1Interior',
+        label       : 'Section 1 Inside',
+        type        : 'select',
+        default     : 'Shelves',
+        options     : [
+            { value: 'Shelves',       label: 'Shelves'        },
+            { value: 'Hanging',       label: 'Hanging Rail'   },
+            { value: 'DoubleHanging', label: 'Double Hanging' },
+            { value: 'Empty',         label: 'Empty'          }
+        ]
+    },
+    {
+        id          : 'Na__CabinetConfig__Section1Count',
+        label       : 'Section 1 Drawers / Shelves',
+        type        : 'slider',
+        min         : 0,
+        max         : 10,
+        step        : 1,
+        default     : 3,
+        unit        : ''
+    },
+    {
+        id          : 'Na__CabinetConfig__Section2Front',
+        label       : 'Section 2',
+        type        : 'select',
+        default     : 'Open',
+        options     : [
+            { value: 'None',        label: 'None'         },
+            { value: 'Open',        label: 'Open'         },
+            { value: 'Doors',       label: 'Doors (Default Panel)' },
+            { value: 'SolidDoors',  label: 'Solid Doors'  },
+            { value: 'GlassDoors',  label: 'Glass Doors'  },
+            { value: 'MirrorDoors', label: 'Mirror Doors' },
+            { value: 'Drawers',     label: 'Drawers'      }
+        ]
+    },
+    {
+        id          : 'Na__CabinetConfig__Section2Height_mm',
+        label       : 'Section 2 Height (0 = Auto)',
+        type        : 'slider',
+        min         : 0,
+        max         : 2400,
+        step        : 5,
+        default     : 0,
+        unit        : 'mm'
+    },
+    {
+        id          : 'Na__CabinetConfig__Section2Interior',
+        label       : 'Section 2 Inside',
+        type        : 'select',
+        default     : 'Shelves',
+        options     : [
+            { value: 'Shelves',       label: 'Shelves'        },
+            { value: 'Hanging',       label: 'Hanging Rail'   },
+            { value: 'DoubleHanging', label: 'Double Hanging' },
+            { value: 'Empty',         label: 'Empty'          }
+        ]
+    },
+    {
+        id          : 'Na__CabinetConfig__Section2Count',
+        label       : 'Section 2 Drawers / Shelves',
+        type        : 'slider',
+        min         : 0,
+        max         : 10,
+        step        : 1,
+        default     : 3,
+        unit        : ''
+    },
+    {
+        id          : 'Na__CabinetConfig__Section3Front',
+        label       : 'Section 3',
+        type        : 'select',
+        default     : 'None',
+        options     : [
+            { value: 'None',        label: 'None'         },
+            { value: 'Open',        label: 'Open'         },
+            { value: 'Doors',       label: 'Doors (Default Panel)' },
+            { value: 'SolidDoors',  label: 'Solid Doors'  },
+            { value: 'GlassDoors',  label: 'Glass Doors'  },
+            { value: 'MirrorDoors', label: 'Mirror Doors' },
+            { value: 'Drawers',     label: 'Drawers'      }
+        ]
+    },
+    {
+        id          : 'Na__CabinetConfig__Section3Height_mm',
+        label       : 'Section 3 Height (0 = Auto)',
+        type        : 'slider',
+        min         : 0,
+        max         : 2400,
+        step        : 5,
+        default     : 0,
+        unit        : 'mm'
+    },
+    {
+        id          : 'Na__CabinetConfig__Section3Interior',
+        label       : 'Section 3 Inside',
+        type        : 'select',
+        default     : 'Shelves',
+        options     : [
+            { value: 'Shelves',       label: 'Shelves'        },
+            { value: 'Hanging',       label: 'Hanging Rail'   },
+            { value: 'DoubleHanging', label: 'Double Hanging' },
+            { value: 'Empty',         label: 'Empty'          }
+        ]
+    },
+    {
+        id          : 'Na__CabinetConfig__Section3Count',
+        label       : 'Section 3 Drawers / Shelves',
+        type        : 'slider',
+        min         : 0,
+        max         : 10,
+        step        : 1,
+        default     : 1,
+        unit        : ''
+    },
+    {
+        id          : 'Na__CabinetConfig__Section4Front',
+        label       : 'Section 4 (Top)',
+        type        : 'select',
+        default     : 'None',
+        options     : [
+            { value: 'None',        label: 'None'         },
+            { value: 'Open',        label: 'Open'         },
+            { value: 'Doors',       label: 'Doors (Default Panel)' },
+            { value: 'SolidDoors',  label: 'Solid Doors'  },
+            { value: 'GlassDoors',  label: 'Glass Doors'  },
+            { value: 'MirrorDoors', label: 'Mirror Doors' },
+            { value: 'Drawers',     label: 'Drawers'      }
+        ]
+    },
+    {
+        id          : 'Na__CabinetConfig__Section4Height_mm',
+        label       : 'Section 4 Height (0 = Auto)',
+        type        : 'slider',
+        min         : 0,
+        max         : 2400,
+        step        : 5,
+        default     : 0,
+        unit        : 'mm'
+    },
+    {
+        id          : 'Na__CabinetConfig__Section4Interior',
+        label       : 'Section 4 Inside',
+        type        : 'select',
+        default     : 'Shelves',
+        options     : [
+            { value: 'Shelves',       label: 'Shelves'        },
+            { value: 'Hanging',       label: 'Hanging Rail'   },
+            { value: 'DoubleHanging', label: 'Double Hanging' },
+            { value: 'Empty',         label: 'Empty'          }
+        ]
+    },
+    {
+        id          : 'Na__CabinetConfig__Section4Count',
+        label       : 'Section 4 Drawers / Shelves',
+        type        : 'slider',
+        min         : 0,
+        max         : 10,
+        step        : 1,
+        default     : 1,
+        unit        : ''
+    },
     {
         id          : 'Na__CabinetConfig__ShakerFrameWidth_mm',
         label       : 'Shaker Frame Width',
@@ -377,6 +690,38 @@ window.NA_CABINET_FRONTS_CONFIG = [
         max         : 150,
         step        : 1,
         default     : 70,
+        unit        : 'mm'
+    },
+    {
+        id          : 'Na__CabinetConfig__ShakerMidRail',                        // <-- V2.7.12 / V2.7.15: 1..3 horizontal rails / glazing bars across each Shaker door
+        label       : 'Shaker Mid Rails / Bars',
+        type        : 'multiway_toggle',
+        default     : 'None',
+        options     : [
+            { value: 'None',  label: 'None'  },
+            { value: 'One',   label: '1 Bar' },
+            { value: 'Two',   label: '2 Bars' },
+            { value: 'Three', label: '3 Bars' }
+        ]
+    },
+    {
+        id          : 'Na__CabinetConfig__ShakerMidRailHeight_mm',
+        label       : 'Mid Rail Centre Above Floor',
+        type        : 'slider',
+        min         : 0,
+        max         : 2400,
+        step        : 5,
+        default     : 0,                                                     // <-- 0 = the middle of each door
+        unit        : 'mm'
+    },
+    {
+        id          : 'Na__CabinetConfig__ShakerMidRailWidth_mm',                // <-- V2.7.15: glazing bar height (0 matches outer rail width, e.g. 25 for EB03)
+        label       : 'Mid Rail / Bar Width (0 = Match Frame)',
+        type        : 'slider',
+        min         : 0,
+        max         : 120,
+        step        : 1,
+        default     : 0,
         unit        : 'mm'
     },
     {
@@ -578,11 +923,12 @@ window.NA_CABINET_INTERIOR_CONFIG = [
     {
         id          : 'Na__CabinetConfig__TowerInterior',
         label       : 'Inside',
-        type        : 'binary_toggle',
+        type        : 'multiway_toggle',
         default     : 'Shelves',
         options     : [
-            { value: 'Shelves', label: 'Shelves'      },
-            { value: 'Hanging', label: 'Hanging Rail' }
+            { value: 'Shelves',       label: 'Shelves'        },
+            { value: 'Hanging',       label: 'Hanging Rail'   },
+            { value: 'DoubleHanging', label: 'Double Hanging' }              // <-- V2.7.15: two vertical hanging rail tiers
         ]
     },
     {
@@ -596,10 +942,51 @@ window.NA_CABINET_INTERIOR_CONFIG = [
         unit        : ''
     },
     {
-        id          : 'Na__CabinetConfig__HatShelfDrop_mm',
-        label       : 'Top Shelf Below Carcass Top',
+        id          : 'Na__CabinetConfig__ShelfMaterialType',                    // <-- V2.7.15: timber/carcass shelves or SSOT clear glass shelves
+        label       : 'Shelf Material',
+        type        : 'binary_toggle',
+        default     : 'Carcass',
+        options     : [
+            { value: 'Carcass', label: 'Carcass' },
+            { value: 'Glass',   label: 'Glass'   }
+        ]
+    },
+    {
+        id          : 'Na__CabinetConfig__GlassShelfThickness_mm',               // <-- V2.7.15: NP03 / MockupCabinets 10mm glass shelves
+        label       : 'Glass Shelf Thickness',
         type        : 'slider',
-        min         : 150,
+        min         : 6,
+        max         : 20,
+        step        : 1,
+        default     : 10,
+        unit        : 'mm'
+    },
+    {
+        id          : 'Na__CabinetConfig__MirrorBack',                           // <-- V2.7.15: mirror backing in open zones or full interior
+        label       : 'Mirror Back',
+        type        : 'multiway_toggle',
+        default     : 'None',
+        options     : [
+            { value: 'None',      label: 'None'       },
+            { value: 'OpenZones', label: 'Open Zones' },
+            { value: 'Full',      label: 'Full'       }
+        ]
+    },
+    {
+        id          : 'Na__CabinetConfig__MirrorBackThickness_mm',
+        label       : 'Mirror Back Thickness',
+        type        : 'slider',
+        min         : 4,
+        max         : 20,
+        step        : 1,
+        default     : 10,
+        unit        : 'mm'
+    },
+    {
+        id          : 'Na__CabinetConfig__HatShelfDrop_mm',
+        label       : 'Top Shelf Below Carcass Top (0 = None)',
+        type        : 'slider',
+        min         : 0,
         max         : 600,
         step        : 5,
         default     : 300,
@@ -788,10 +1175,13 @@ window.NA_CABINET_HARDWARE_CONFIG = [
         type        : 'select',
         default     : 'Na__Cabinetry__Handle__Type-01__BarHandle__cc128mm',
         options     : [                                                       // <-- Replaced from the asset library by the Ruby bridge
-            { value: 'Na__Cabinetry__Handle__Type-01__BarHandle__cc128mm', label: 'Bar Handle (128mm centres)' },
-            { value: 'Na__Cabinetry__Handle__Type-02__DHandle__cc160mm',   label: 'D Handle (160mm centres)'   },
-            { value: 'Na__Cabinetry__Handle__Type-03__Knob__d30mm',        label: 'Round Knob (30mm)'          },
-            { value: 'None',                                               label: 'No Handles'                 }
+            { value: 'Na__Cabinetry__Handle__Type-01__BarHandle__cc128mm',  label: 'Bar Handle (128mm centres)'  },
+            { value: 'Na__Cabinetry__Handle__Type-02__DHandle__cc160mm',    label: 'D Handle (160mm centres)'    },
+            { value: 'Na__Cabinetry__Handle__Type-03__Knob__d30mm',         label: 'Round Knob (30mm)'           },
+            { value: 'Na__Cabinetry__Handle__Type-04__ShakerPull__cc160mm', label: 'Shaker Pull (160mm centres)' },
+            { value: 'Na__Cabinetry__Handle__Type-05__ShakerPull__cc128mm', label: 'Shaker Pull (128mm centres)' },
+            { value: 'Na__Cabinetry__Handle__Type-06__LongDPull__cc320mm',  label: 'Long D Pull (320mm centres)' },   // <-- V2.7.12
+            { value: 'None',                                                label: 'No Handles'                  }
         ]
     },
     {
@@ -813,6 +1203,18 @@ window.NA_CABINET_HARDWARE_CONFIG = [
         ]
     },
     {
+        id          : 'Na__CabinetConfig__HandleVerticalAlign',               // <-- V2.7.11: Auto | Top | Centre | Bottom vertical door handle placement
+        label       : 'Handle Vertical Position',
+        type        : 'multiway_toggle',
+        default     : 'Auto',
+        options     : [
+            { value: 'Auto',   label: 'Auto'   },
+            { value: 'Top',    label: 'Top'    },
+            { value: 'Centre', label: 'Centre' },
+            { value: 'Bottom', label: 'Bottom' }
+        ]
+    },
+    {
         id          : 'Na__CabinetConfig__HandleEdgeInset_mm',
         label       : 'Handle In From Door Edge',
         type        : 'slider',
@@ -827,9 +1229,19 @@ window.NA_CABINET_HARDWARE_CONFIG = [
         label       : 'Handle From Top / Bottom of Door',
         type        : 'slider',
         min         : 20,
-        max         : 300,
+        max         : 450,
         step        : 1,
         default     : 60,
+        unit        : 'mm'
+    },
+    {
+        id          : 'Na__CabinetConfig__HandleCentreHeight_mm',              // <-- V2.7.12: e.g. on the mid rail line of tall doors
+        label       : 'Door Handle Centre Above Floor',
+        type        : 'slider',
+        min         : 0,
+        max         : 2400,
+        step        : 5,
+        default     : 0,                                                       // <-- 0 = by Handle Vertical Position
         unit        : 'mm'
     }
 ];
@@ -857,6 +1269,26 @@ window.NA_CABINET_FINISH_CONFIG = [
         type            : 'material_cards',
         default         : 'MAT001__Default',
         materialsSource : 'NA_FRAME_FINISH_SWATCHES'
+    },
+    {
+        id          : 'Na__CabinetConfig__GlassMaterialId',                      // <-- V2.7.15: SSOT glass material for glazed doors and glass shelves
+        label       : 'Glass Finish',
+        type        : 'select',
+        default     : 'MAT101__GenericGlass',
+        options     : [
+            { value: 'MAT101__GenericGlass',        label: 'Clear Glass (MAT101)'     },
+            { value: 'MAT704__Glass__ObscureGlass', label: 'Obscure Glass (MAT704)'   },
+            { value: 'MAT705__Glass__BlackenedGlass', label: 'Blackened Glass (MAT705)' }
+        ]
+    },
+    {
+        id          : 'Na__CabinetConfig__MirrorMaterialId',                     // <-- V2.7.15: SSOT mirror material for mirrored doors and mirror backs
+        label       : 'Mirror Finish',
+        type        : 'select',
+        default     : 'MAT140__GenericMirror',
+        options     : [
+            { value: 'MAT140__GenericMirror', label: 'Clear Mirror (MAT140)' }
+        ]
     }
 ];
 
@@ -890,6 +1322,14 @@ window.NA_CABINET_OUTPUT_CONFIG = [
 window.NA_CABINET_PRODUCT_DEFAULTS = {
     drawers  : {
         'Na__CabinetConfig__BaseFrontLayout'   : 'Drawers'
+    },
+    bench    : {                                                               // <-- V2.7.12: a boot room bench, 450 to a cushion's top
+        'Na__CabinetConfig__BaseFrontLayout'   : 'Bench',
+        'Na__CabinetConfig__Width_mm'          : 1500,
+        'Na__CabinetConfig__BaseHeight_mm'     : 420,
+        'Na__CabinetConfig__BaseDepth_mm'      : 400,
+        'Na__CabinetConfig__PlinthEnabled'     : false,
+        'Na__CabinetConfig__LegsEnabled'       : false
     },
     wardrobe : {
         'Na__CabinetConfig__TowerHeight_mm'    : 2150,

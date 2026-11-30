@@ -171,6 +171,7 @@ module Na__AssemblyRunSystem
             )
             return nil unless group
             group.transformation = na_leg_transformation(leg)
+            na_paint_faces(group, item[:material_id]) if item[:material_id] && !item[:material_id].to_s.empty?
             na_paint_edges(group, edge_colour) if edge_colour
             group
         end
@@ -254,6 +255,22 @@ module Na__AssemblyRunSystem
 # -----------------------------------------------------------------------------
 # REGION | Edge Colours
 # -----------------------------------------------------------------------------
+
+        # HELPER FUNCTION | Paint a Group's Faces With a Library Material (V2.7.11)
+        # ------------------------------------------------------------
+        def self.na_paint_faces(group, material_id)
+            return unless group && group.valid? && !material_id.to_s.empty?
+            material = Na__AssemblyStudio::Na__AppData::Na__MaterialManager.na_get_material_by_id(material_id.to_s)
+            return unless material
+            group.entities.grep(Sketchup::Face).each do |face|
+                face.material      = material
+                face.back_material = material
+            end
+        rescue StandardError => e
+            DebugTools.na_debug_warn("Run column finish '#{material_id}' not applied: #{e.message}")
+        end
+        private_class_method :na_paint_faces
+        # ---------------------------------------------------------------
 
         # HELPER FUNCTION | Paint a Group's Edges With a DataLib Edge Colour
         # ------------------------------------------------------------

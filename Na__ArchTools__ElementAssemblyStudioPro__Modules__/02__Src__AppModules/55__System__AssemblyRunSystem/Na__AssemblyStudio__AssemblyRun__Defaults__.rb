@@ -162,25 +162,36 @@ module Na__AssemblyRunSystem
         NA_PLINTH_PRODUCTS     = %w[base drawers tall wardrobe].freeze
         NA_TOP_FILLER_PRODUCTS = %w[tall wardrobe].freeze
 
+        # V2.7.11 / V2.7.15: the units a run's cornice (wall, tall and wardrobe
+        # for kitchen wall runs and fitted dressing rooms) and bottom light
+        # pelmet (wall units only) run along, plus the offered moulding profiles.
+        NA_CORNICE_PRODUCTS       = %w[wall tall wardrobe].freeze
+        NA_LIGHT_PELMET_PRODUCTS  = %w[wall].freeze
+        NA_WALL_TRIM_PRODUCTS     = NA_LIGHT_PELMET_PRODUCTS
+        NA_TRIM_PROFILES          = %w[Cavetto Quirk Square Stepped Chamfered].freeze
+
         NA_ITEM_SPAN                = "Span".freeze
         NA_ITEM_COLUMN              = "Column".freeze
 
         # What can stand between two spans, or at the end of a run.
-        #   None    : nothing. Frames butt jamb to jamb (or share a mullion
-        #             when Fuse Framework is on); cabinets butt side to side.
-        #   Infill  : a plain block of a set width (a pier, a filler panel).
+        #   None     : nothing. Frames butt jamb to jamb (or share a mullion
+        #              when Fuse Framework is on); cabinets butt side to side.
+        #   Infill   : a plain block of a set width (a pier, a filler panel).
+        #   EndPanel : a full-height decorative side panel or inline support
+        #              divider flush with the door plane (Cabinets only, V2.7.11).
         #   Vale260 / Vale290 : Adam's standard library columns, inline, on a
-        #             backing block of the column's own width (Frames only).
-        #   Gap     : a set width left empty (a cooker space, a broken run).
+        #              backing block of the column's own width (Frames only).
+        #   Gap      : a set width left empty (a cooker space, a broken run).
         NA_COLUMN_NONE              = "None".freeze
         NA_COLUMN_INFILL            = "Infill".freeze
+        NA_COLUMN_END_PANEL         = "EndPanel".freeze
         NA_COLUMN_VALE_260          = "Vale260".freeze
         NA_COLUMN_VALE_290          = "Vale290".freeze
         NA_COLUMN_GAP               = "Gap".freeze
-        NA_COLUMN_KINDS             = [NA_COLUMN_NONE, NA_COLUMN_INFILL, NA_COLUMN_VALE_260, NA_COLUMN_VALE_290, NA_COLUMN_GAP].freeze
+        NA_COLUMN_KINDS             = [NA_COLUMN_NONE, NA_COLUMN_INFILL, NA_COLUMN_END_PANEL, NA_COLUMN_VALE_260, NA_COLUMN_VALE_290, NA_COLUMN_GAP].freeze
         NA_COLUMN_KINDS_BY_MODE = {
-            NA_MODE_FRAMES   => NA_COLUMN_KINDS,
-            NA_MODE_CABINETS => [NA_COLUMN_NONE, NA_COLUMN_INFILL, NA_COLUMN_GAP].freeze
+            NA_MODE_FRAMES   => [NA_COLUMN_NONE, NA_COLUMN_INFILL, NA_COLUMN_VALE_260, NA_COLUMN_VALE_290, NA_COLUMN_GAP].freeze,
+            NA_MODE_CABINETS => [NA_COLUMN_NONE, NA_COLUMN_INFILL, NA_COLUMN_GAP, NA_COLUMN_END_PANEL].freeze
         }.freeze
 
         # What stands where two legs meet.
@@ -271,6 +282,7 @@ module Na__AssemblyRunSystem
             "PostInset_mm"         => [-100.0, 300.0],
             "JointWidth_mm"        => [10.0, 5000.0],
             "EndWidth_mm"          => [10.0, 5000.0],
+            "EndPanelProud_mm"     => [0.0, 50.0],                              # <-- V2.7.14: an EndPanel past the door faces beside it
             "CornerPostSize_mm"    => [20.0, 1000.0],
             "UnitDepth_mm"         => [150.0, 1200.0],
             "FrontAllowance_mm"    => [0.0, 200.0],
@@ -284,6 +296,12 @@ module Na__AssemblyRunSystem
             "WorktopOverhang_mm"   => [0.0, 1500.0],                             # <-- V2.7.5: 1500, a table end on a peninsula (600 was too few for SK02's island)
             "WorktopBackOverhang_mm" => [0.0, 1500.0],                           # <-- SK02's island, KT01: 695 behind the hob run
             "WorktopEndOverhang_mm"  => [0.0, 1500.0],
+            "WorktopUpstandHeight_mm"    => [30.0, 300.0],                       # <-- V2.7.11: mitred upstand along the back wall face of every worktop stretch
+            "WorktopUpstandThickness_mm" => [10.0, 40.0],
+            "CorniceHeight_mm"           => [20.0, 120.0],                       # <-- V2.7.11: mitred top cornice along wall unit stretches
+            "CorniceProjection_mm"       => [0.0, 80.0],
+            "LightPelmetHeight_mm"       => [20.0, 100.0],                       # <-- V2.7.11: mitred bottom light pelmet along wall unit stretches
+            "LightPelmetProjection_mm"   => [0.0, 50.0],
             "SoffitHeight_mm"        => [0.0, 6000.0]                            # <-- V2.7.6: 0, no top filler
         }.freeze
 
@@ -326,6 +344,7 @@ module Na__AssemblyRunSystem
             "Na__RunConfig__JointWidth_mm"     => 500,                           # <-- Infill and Gap joints
             "Na__RunConfig__EndColumn"         => NA_COLUMN_NONE,                # <-- At the two free ends of an open run
             "Na__RunConfig__EndWidth_mm"       => 500,
+            "Na__RunConfig__EndPanelProud_mm"  => 0,                             # <-- V2.7.14, Cabinets: how far an EndPanel stands proud of the door faces beside it; 0 flush, as before
             "Na__RunConfig__CornerColumn"      => NA_CORNER_POST,
             "Na__RunConfig__CornerPostSize_mm" => 100,
             "Na__RunConfig__UnitDepth_mm"      => 560,                           # <-- Cabinets: carcass depth (corners and fillers)
@@ -337,6 +356,17 @@ module Na__AssemblyRunSystem
             "Na__RunConfig__WorktopOverhang_mm"     => 25,                       # <-- Past the units' fronts
             "Na__RunConfig__WorktopBackOverhang_mm" => 0,                        # <-- Behind the path (the wall line): an island's far side
             "Na__RunConfig__WorktopEndOverhang_mm"  => 0,                        # <-- Past each free end of an open path
+            "Na__RunConfig__WorktopUpstand"              => false,               # <-- V2.7.11, Cabinets: mitred upstand seated on top of every worktop along its back wall face
+            "Na__RunConfig__WorktopUpstandHeight_mm"     => 100,
+            "Na__RunConfig__WorktopUpstandThickness_mm"  => 20,
+            "Na__RunConfig__Cornice"                     => false,               # <-- V2.7.11, Cabinets: mitred top cornice along wall unit stretches (returns down exposed end panels)
+            "Na__RunConfig__CorniceHeight_mm"            => 70,
+            "Na__RunConfig__CorniceProjection_mm"        => 50,
+            "Na__RunConfig__CorniceProfile"              => "Cavetto",
+            "Na__RunConfig__LightPelmet"                 => false,               # <-- V2.7.11, Cabinets: mitred bottom light pelmet along wall unit stretches (returns down exposed end panels)
+            "Na__RunConfig__LightPelmetHeight_mm"        => 40,
+            "Na__RunConfig__LightPelmetProjection_mm"    => 0,
+            "Na__RunConfig__LightPelmetProfile"          => "Quirk",
             "Na__RunConfig__WorktopMaterialId"      => "",                       # <-- A library material id; empty: the carcass finish of the units under it
             "Na__RunConfig__WorktopCutouts"         => [],                       # <-- V2.7.5: [{ "Label" => "Hob", "Outline_mm" => [[x, y] ...] }] in the run's own plan: holes, or notches where they reach an edge
             "Na__RunConfig__JoinPlinths"            => true,                     # <-- V2.7.6, Cabinets: ONE kickboard per stretch of floor units in place of each unit's own plinth board. A NEW run starts with it on; a run with no stored value (built before 2.7.6) reads it as off

@@ -3,6 +3,231 @@
 
 
 # =============================================================================
+## Element Assembly Studio Pro | V2.7.16 - 30-Nov-2026 - Untiled Per-Pane Mirror UV Mapping & Bundled SSOT Mirror Sheen Texture
+
+### Context
+Adam, 30-Nov-2026, inspecting the SK02 upstairs dressing room demo model in SketchUp 2026:
+- "We need to update Entity Studio Pro and/or probably make some new mirror textures if these are too small, but can you see it's tiling? Which looks bad. Update the plugin so it can create better untiled mirrors. We might have to figure out a way of making these mirror textures be loaded by TrueVision 3D, like it would load the regular mirror texture too."
+
+### Root Cause & TrueVision 3D Alignment
+- In `SK02`, `MAT140__Mirror__ClearDefault` carries a non-seamless `1024 x 1024` diagonal reflection gradient sized `1000 x 1000 mm`, so any mirrored wardrobe door (`2280 mm` tall), 3-door run (`1150 mm` wide), or mirror back (`1560 mm` tall) showed visible horizontal and vertical tile seams.
+- In TrueVision 3D (`Na__MaterialsSystem__MaterialSwap.js` + `Na__AppConfig__Main.json`), mirrors are matched by exact material name (`Scene__Environment__MirrorMaterialName: "MAT140__Mirror__ClearDefault"`), which swaps out SketchUp's viewport gradient texture for a pure PBR mirror (`metalness 1.0`, `roughness 0.14`) driven by the live HDR environment map.
+- By keeping the single canonical SSOT material `MAT140__Mirror__ClearDefault` and fitting clean 3-pin affine `(0,0)..(1,1)` UVs onto every mirror face in EASP, tiling is eliminated at every size in SketchUp while TrueVision 3D loads every EASP mirror automatically with zero new material names or web app changes.
+
+### Changes
+- **`Na__GeometryHelpers.na_fit_face_uv` & `na_fit_group_uv` (`Cabinetry__GeometryHelpers__.rb`):** fits any textured material cleanly across one face using 3 orthonormal affine pins (`Q = 1.0`, zero projective distortion, safe no-op when untextured). Supports an optional `ref_points` span so split grooved mirror doors share one seamless gradient across the finger groove.
+- **`Na__FrontBuilder` (`Cabinetry__FrontBuilder__.rb`):** calls `na_fit_face_uv` on every mirrored Shaker recessed panel face (including multi-rail split panels) and on every flat, recessed-handle, and handleless mirror front plane.
+- **`Na__CarcassBuilder` (`Cabinetry__CarcassBuilder__.rb`):** calls `na_fit_group_uv` on every `:mirror` back panel (`MirrorBack`) solid so open-shelving and full-height mirror backs never tile.
+- **`Na__MaterialManager` (`AppData__MaterialManager__.rb`) + `CoreTextures__`:** bundled `MAT140__Mirror__ClearDefault__Albedo__.png` into `Na__Common__DataLib__CoreSuEntityStandards/Na__DataLib__CoreTextures__/` and auto-attached it at `3000 x 3000 mm` whenever a model's `MAT140__Mirror__ClearDefault` lacks a texture (so brand-new blank files also render a clean mirror sheen without tiling, and `CoreIndex__Materials__.json` stays free of `BaseColorUrl` so TrueVision 3D keeps its pure HDR mirror).
+
+### Files Changed
+- `Na__Common__DataLib__CoreSuEntityStandards/Na__DataLib__CoreTextures__/MAT140__Mirror__ClearDefault__Albedo__.png` (new bundled texture)
+- `02__AppData/`: `...MaterialManager__.rb`, `...AppConfig__Main.json` (`2.7.16`)
+- `45__System__InteriorCabinetry/`: `...GeometryHelpers__.rb`, `...FrontBuilder__.rb`, `...CarcassBuilder__.rb`
+- `85__Docs__AppDocumentation/`: `Na__AssemblyStudio__DEVLOG__.md`
+
+
+# =============================================================================
+## Element Assembly Studio Pro | V2.7.15 - 30-Nov-2026 - Dressing Room Cabinetry: Glazed & Mirrored Shaker Doors, Glass Shelving, Mirror Backs, Multi-Section Towers, Double Hanging, Three Doors Across, and Mixed-Depth Run Cornices
+
+### Context
+Adam, 30-Nov-2026, referencing `MockupCabinets` in `Na__CoreAssetsZoo__.skp`, the upstairs cat-slide dressing room in `EB03`, the loft glass shelving and mirrored Shaker wardrobes in `NP03`, and dressing room concept renders:
+- "I want to be able to create glass door units, mirror back units, glass shelving in units, and different arrangements of door heights on full cabinets, so you can have multiple different row heights of doors, etc. All of this needs to be exposeable to MCP so AI can use it."
+- "Mirrored within Shaker; the Shaker panel within the doors; glass shelving; mirror backs in certain cabinets that are open if the cabinet doesn't have a door, so we can create shelving, etc., like open shelving."
+
+### New: Door Panel Infill & Multi-Bar Shaker Doors (`DoorPanelInfill`, `ShakerMidRail`, `ShakerMidRailWidth_mm`, `GlassMaterialId`, `MirrorMaterialId`)
+- **`DoorPanelInfill` (`Solid` | `Glass` | `Mirror`, default `Solid`):**
+  - `Solid`: unchanged single manifold Shaker door (or flat/grooved slab).
+  - `Mirror` (NP03 mirrored-within-Shaker style): single manifold Shaker door with only the recessed front panel face(s) painted in SSOT `MirrorMaterialId` (`MAT140__GenericMirror` -> `MAT140__Mirror__ClearDefault`, PBR metallic `1.0`, roughness `0.0`), keeping a solid timber back when seen from inside. On Flat, Recessed and Handleless doors, the front plane face takes the mirror finish.
+  - `Glass` (EB03 glazed door style): true hollow closed manifold Shaker frame (`Na__Front__<name>__Frame`) with authentic front and back rail-to-stile joints and full-depth aperture reveals, plus one independent 6 mm closed manifold glass pane solid (`Na__Front__<name>__Glass__01`, etc.) centred inside each aperture in SSOT `GlassMaterialId` (`MAT101__GenericGlass` -> `MAT101__Glass__ClearDefault`, opacity `0.32`, PBR roughness `0.05`) so the interior is clearly visible through the glass.
+- **`ShakerMidRail` (`None` | `One` | `Two` | `Three`) & `ShakerMidRailWidth_mm` (`0` to `120`, default `0` = match outer rail width):**
+  - `One` keeps the V2.7.12 dado-aligned mid rail (`ShakerMidRailHeight_mm`, or door middle at `0`).
+  - `Two` (3 equal panes, EB03 glazed doors) and `Three` (4 equal panes) space slim horizontal glazing bars evenly between top and bottom rails (e.g. `25 mm` wide bars on a `75 mm` Shaker frame).
+- **SSOT PBR Materials (`MaterialManager`):** `na_create_or_update_material` now applies SSOT `PbrMetallic` and `PbrRoughness` via feature-detected SketchUp 2026 PBR setters, adds a safety mirror fallback, and lazy-loads the SSOT library on first lookup when needed.
+
+### New: Glass Shelving & Mirror Back Panels (`ShelfMaterialType`, `GlassShelfThickness_mm`, `MirrorBack`, `MirrorBackThickness_mm`)
+- **`ShelfMaterialType` (`Carcass` | `Glass`, default `Carcass`) & `GlassShelfThickness_mm` (`6` to `20`, default `10`):** adjustable shelves (`role: "shelf"`) build at `GlassShelfThickness_mm` in SSOT `GlassMaterialId` (snapped to the 5 mm grid); structural fixed, bearer and hat shelves stay carcass board.
+- **`MirrorBack` (`None` | `OpenZones` | `Full`, default `None`) & `MirrorBackThickness_mm` (`4` to `20`, default `10`):**
+  - `OpenZones` places a 10 mm SSOT mirror back flush against the carcass back panel inside open cabinets and inside every `Open` section of a multi-section tower.
+  - `Full` places mirror backs in every non-drawer zone (including behind glazed doors and inside split-door cupboards), strictly between fixed dividing shelves.
+  - Shelves, hat shelves and hanging rails inside mirror-backed zones automatically stop at `y_back_panel_front - MirrorBackThickness_mm` for zero collision.
+
+### New: Multi-Section Vertical Tower Stack, Three Doors Across & Double Hanging (`TowerFrontLayout: "Sections"`, `Section1..4*`, `DoorCount: "3"`, `TowerInterior: "DoubleHanging"`)
+- **`TowerFrontLayout: "Sections"`:** stacks up to 4 vertical sections from bottom (`Section1`) to top (`Section4`), separated by full-depth carcass `FixedShelf__01..03`. Each section chooses its own front (`None`, `Open`, `Doors`, `SolidDoors`, `GlassDoors`, `MirrorDoors`, `Drawers`), height (`Section<N>Height_mm`, `0` auto-fills remaining height), interior (`Shelves`, `Hanging`, `DoubleHanging`, `Empty`), and drawer/shelf count (`Section<N>Count`). Tower drawer sections build full drawer boxes clamped cleanly inside their section's clear height.
+- **`DoorCount: "3"`:** adds 3 equal doors across (`Door__Left`, `Door__Centre`, `Door__Right`), honouring `HingeSide` on the centre door, with graceful fallback warnings when too narrow.
+- **`TowerInterior: "DoubleHanging"` (and per-section `DoubleHanging`):** builds upper and lower chrome hanging rails (`HangingRail__Upper` and `HangingRail__Lower`) with optional hat shelf (`HatShelfDrop_mm` now accepts `0` for no hat shelf).
+
+### New: Assembly Run Cornice on Tall/Wardrobe Runs & Mixed-Depth L-Corner Mitres
+- Split `NA_WALL_TRIM_PRODUCTS` into `NA_CORNICE_PRODUCTS = %w[wall tall wardrobe]` and `NA_LIGHT_PELMET_PRODUCTS = %w[wall]` (keeping `NA_WALL_TRIM_PRODUCTS` as an alias for compatibility), so dressing room tall and wardrobe runs receive continuous mitred top cornices while light pelmets remain wall-only.
+- Added `RunCills.na_offset_line_per_leg` and per-leg front depths in `FrameworkBuilder.na_wall_trim_size` so mixed-depth L-corners (such as a 600 mm wardrobe meeting a 350 mm open glass-shelving unit) mitre cleanly at their exact front-plane intersection with flush end-panel returns.
+- Updated `FrameworkBuilder` and `AssemblyRun__GeometryEngine` to use `Cabinetry::Na__LayoutResolver.na_has_fronts?` so all-open multi-section units align to carcass depth while units with drawers or doors align to their front plane.
+
+### MCP Exposure & 2D Dialog Previews
+- Regenerated `02__AppData/Na__AssemblyStudio__ParameterCatalogue__.json` (`cabinet`: 115 controls across 9 sections, up from 91).
+- Extended `McpOperations__Catalogue__.rb` so `tall` and `wardrobe` accept `Width_mm` up to `2400 mm` (for 3-door robes), `GlassMaterialId` and `MirrorMaterialId` accept any valid SSOT material id, `DoubleHanging` maps to `wardrobe`, and `NA_PARAMETER_NOTES` documents every new control.
+- Upgraded `Cabinetry__Viewport__ElevationGenerator__.js` and `SectionGenerator__.js` to render hollow glazed Shaker doors (showing shelves and hanging rails through the panes), mirrored Shaker panels with diagonal glint lines, mirror backs, translucent glass shelves, multiple glazing bars and double hanging rails.
+
+### Verified
+1. Ruby syntax (`su_ruby.py syntax`): 13/13 edited Ruby files compile under Ruby 3.2.2; `su_lint.py`: 0 errors, 0 warnings.
+2. Offline suites: `ParameterCatalogue__.js --check` PASS (115 cabinet controls); `LayoutCoverage__Spec__.js` 26 passed, 0 failed; `CabinetLayout__Spec__.js` 192 passed, 0 failed (including defaults parity and zero-overlap invariants); `AssemblyRunLayout__Spec__.rb.test` 215 passed, 0 failed; Ruby-vs-JS Cabinet parity harness 32/32 configurations with 0 differences (and fault-injection verified).
+3. Live SketchUp 2026 MCP verification (on temporary scratch copy of Arch template): built `MockupCabinets` mixed-depth L-run (`ARN001`), EB03 3-pane glazed double-hanging wardrobe (`ACB005`), NP03 mirrored Shaker wardrobe (`ACB006`), and 3-section open-hanging tower (`ACB007`). Audited 104/104 leaf solids `manifold? == true`, 0 unpainted board edges, 0 overlaps, exact SSOT `MAT101__Glass__ClearDefault` (`alpha 0.32`, `roughness 0.05`) and `MAT140__Mirror__ClearDefault` (`metallic 1.0`, `roughness 0.0`), and visually inspected 7 renders.
+
+### Validation Checklist for Adam
+1. Open Element Assembly Studio Pro -> Cabinetry -> Wardrobe -> Fronts `Sections`, test 2-row solid Shaker doors (3 across) and open glass shelving with `MirrorBack: OpenZones` over 3 equal drawers, checking both 2D previews and 3D build.
+2. Test `DoorPanelInfill: Glass` with `ShakerMidRail: Two` and `ShakerMidRailWidth_mm: 25` over `DoubleHanging` to verify see-through glazed doors (EB03 style).
+3. Test `DoorPanelInfill: Mirror` on a Shaker wardrobe to verify mirrored recessed panels with solid timber backs (NP03 style).
+4. In Assembly Run Studio (Cabinets), build an L-run mixing a 600 mm wardrobe leg and a 350 mm open glass-shelving leg with `EndColumn: EndPanel` and `Cornice: true` (`Cavetto`), confirming the mixed-depth mitre and end returns.
+
+### Files Changed
+- `02__AppData/`: `...MaterialManager__.rb`, `...AppConfig__Main.json` (`2.7.15`), `...ParameterCatalogue__.json`.
+- `45__System__InteriorCabinetry/`: `...Defaults__.rb`, `...LayoutResolver__.rb`, `...Viewport__LayoutResolver__.js`, `...CarcassBuilder__.rb`, `...FrontBuilder__.rb`, `...GeometryEngine__.rb`, `...UiSystem__Config__.js`, `...UiSystem__LayoutMap__.js`, `...Viewport__ElevationGenerator__.js`, `...Viewport__SectionGenerator__.js`.
+- `55__System__AssemblyRunSystem/`: `...Defaults__.rb`, `...RunCills__.rb`, `...LayoutResolver__.rb`, `...FrameworkBuilder__.rb`, `...GeometryEngine__.rb`, `...UiSystem__MainUiLogic__.js`.
+- `60__System__McpOperations/`: `...Catalogue__.rb`, `...Runs__.rb`.
+- `65__Dev__DevTools/`: `...CabinetLayout__Spec__.js`, `...AssemblyRunLayout__Spec__.rb.test`.
+- `85__Docs__AppDocumentation/`: `Na__AssemblyStudio__DEVLOG__.md`.
+
+
+# =============================================================================
+## Element Assembly Studio Pro | V2.7.14 - 29-Nov-2026 - End Panels Proud of the Doors (EndPanelProud_mm)
+
+### Context
+Built as 2.7.13 in staging; renumbered 2.7.14 when the Utility team's Cavetto and Quirk release took 2.7.13 in the live folder (17:00 to 17:08), and re-based on it.
+
+Adam, approving the SK02 Doggy Room 2D (R01-A), 29-Nov-2026: "Ensure you add an end panel to each side of that three-door unit." 2.7.11's EndPanel column stands flush with the door faces beside it; a panel that guards the doors' edges and frames them stands proud of them. The never-installed 2.7.9 design (SK02 kitchen, 23-Nov-2026) had the same setting.
+
+### New: `EndPanelProud_mm` (Assembly Run Studio, Cabinets)
+- A run setting, 0 to 50 (refused outside), 0 the start: every EndPanel column (at a run's end or between spans) stands this far past the door faces of the unit beside it. 0 builds exactly as 2.7.11: runs built before keep flush panels.
+- The panel still runs from the wall line, from the floor to the unit's top, or to the soffit beside a tall unit when the run has `SoffitHeight_mm`; its width along the run is the column's width (20 is Adam's side panel standard, 23-Nov-2026). Kickboards and top fillers stop at it as before.
+- The dialog: an End panel proud field under Columns and Corners when an end or joint column is an EndPanel. The MCP: `assembly_run_edit settings: {EndPanelProud_mm: 10}` (no schema change), with its row in the seam's notes.
+
+### Verified
+- The run spec 211 passed (4 new: the start, 10 taken, 60 refused, nothing moves along the run); every other dev spec unchanged.
+
+### Files Changed
+- `55__System__AssemblyRunSystem/`: `...Defaults__.rb`, `...LayoutResolver__.rb`, `...GeometryEngine__.rb`, `...UiSystem__MainUiLogic__.js`.
+- `60__System__McpOperations/...Runs__.rb`; `65__Dev__DevTools/...AssemblyRunLayout__Spec__.rb.test`; `02__AppData/...AppConfig__Main.json` (2.7.13).
+
+
+# =============================================================================
+## Element Assembly Studio Pro | V2.7.13 - 29-Nov-2026 - Cavetto Wall Cornice Profile and 5 x 5 mm Quirk Flat-Downstand Light Pelmet
+
+### Context
+Adam, 29-Nov-2026, reviewing the SK02 Utility Room 3D wall units (`ARN031`): "The cornice and pelmet in the actual 3D model don't look anything like what was proposed. In the 3D model, it's some kind of weird-looking stepped thing. Instead, the bottom pelmet should be a slight 5 x 5 mm quirk and then just a flat downstand, and then the top profile should be like this Calveto-style cornice."
+
+### New: `Cavetto` Cornice & `Quirk` Light Pelmet Moulding Profiles
+- Added `"Cavetto"` and `"Quirk"` to `NA_TRIM_PROFILES` (`%w[Cavetto Quirk Square Stepped Chamfered]`) and made `"Cavetto"` the default `CorniceProfile` (UK traditional Shaker default `70 mm` height x `50 mm` projection, matching Howdens 63 mm / DIY Kitchens 69 mm / Magnet 70 mm) and `"Quirk"` the default `LightPelmetProfile` (`0 mm` projection = flush downstand, `40 mm` height).
+- **`Cavetto` profile (`RunCills.na_trim_profile`):** proportional bottom riser and horizontal step (`10 mm` at `70 x 50`), sweeping smoothly upward and outward through an 8-segment concave quarter-ellipse cove (`11.25 deg` per facet) into a crisp top vertical crown fascia (`10 mm` at `70 H`). Interior cove seams (`<= 22.5 deg`) are smoothed (`soft = true, smooth = true`) by `FrameworkBuilder.na_smooth_trim_curves` while fillets and mitre corners stay crisp.
+- **`Quirk` profile (`RunCills.na_trim_profile`):** `5 x 5 mm` recessed shadow-line quirk tucked directly beneath the wall door face, stepping cleanly out to a flat vertical downstand (flush with the door plane at `LightPelmetProjection_mm = 0`, or `+p` proud when increased).
+
+### Files Changed
+- `55__System__AssemblyRunSystem/`: `...Defaults__.rb`, `...RunCills__.rb`, `...FrameworkBuilder__.rb`, `...UiSystem__MainUiLogic__.js`.
+- `60__System__McpOperations/`: `...McpOperations__Runs__.rb`.
+- `02__AppData/Na__AssemblyStudio__AppConfig__Main.json` (`2.7.13`).
+
+
+# =============================================================================
+## Element Assembly Studio Pro | V2.7.12 - 29-Nov-2026 - A Boot Room Bench (an Open Frame on Legs), a Shaker Mid Rail, a Door Handle Height, a Long D Pull, Material Ids Checked
+
+### Context
+Adam, SK02 Ascott Gardens, the Doggy Room (IdeaSpace page "Doggy Room", 29-Nov-2026), Ref 03 "02 Olive lockers": an open oak boot bench (legs at each end and between three bays, a seat top, a lower shoe shelf, no doors and no plinth) beside a tall olive shaker cupboard of three doors, each door with a rail across its middle and a long black pull. "We are creating the cabinet shown using the Entity Studio Pro plugin. If it's not possible with its current tooling to create that design, then update the plugin itself and its MCP tools to make it possible to create that unit."
+
+Before this version every base unit was a carcass box (an Open one is SK02's ARN012, six open boxes), the only legs were the 150 plinth leg under a carcass, and a Shaker door had one panel.
+
+### New: the Bench (Cabinetry product `bench`, group Boot Room)
+- A Base unit with Fronts `Bench`. ONE element however many bays: legs front and back at each end and at every bay line (`BenchBays` 1 to 6, 3), `BenchLegSize_mm` square (45); one seat top over the whole length (`BenchTopThickness_mm` 30), `BenchTopOverhang_mm` (10) past the front legs and `BenchTopEndOverhang_mm` (10) past the end legs, its back on the wall line with the back legs; apron rails `BenchApronHeight_mm` (50, 0 = none) under the top, front and back in each bay and across at each leg line; a shoe shelf whose top is `BenchShelfHeight_mm` (120, 0 = none) above the floor, `BenchShelfThickness_mm` (20), between the front and back legs from end leg to end leg, on rails `BenchShelfRailHeight_mm` (40, 0 = none) under its front and back edges and across at each leg line. Cross rails sit flush with the outside of the end legs and on the others as near the middle as whole 5s allow (a 25 rail on a 50 leg sits 15 in, not 12.5, so the bench stays on the 5 mm grid); rails are the carcass board thick.
+- `BaseHeight_mm` is the top of the seat (420: a 50 cushion makes 470), `BaseDepth_mm` the top's depth (400), `Width_mm` its length (1500; up to 3000 for the Bench in the MCP, the resolver's limit; the dialog's slider still drags to 1200, type a longer one). Every part is a box in the carcass finish, built by the carcass builder: `Bench__Top`, `Bench__Leg__Front__01`, `Bench__Apron__Side__02`, `Bench__Shelf`, `Bench__ShelfRail__Back__03` and so on. No fronts, handles, plinth or legs asset; the plinth and legs switches never raise it.
+- Fewer bays when a bay would be under 150 clear, a shelf left out when it would come within 60 of the aprons, a top only when the bench is too small for legs: each with a warning.
+- The dialog: a Bench chip (Boot Room), a Bench Frame section; the Doors & Drawers, Interior, Plinth & Legs and Handles sections are hidden for it. The chip moves the size only while it still holds the other product's starting value. The elevation preview draws every board back to front.
+
+### New: a Shaker Mid Rail (Every Shaker Door)
+- `ShakerMidRail` (`None` by default, so nothing built before changes; `One`) and `ShakerMidRailHeight_mm`: the rail's centre above the floor, so the rails of a row of doors line up; 0 puts it at the middle of each door. The rail is as wide as the door's top and bottom rails, between the stiles, with two recessed panels (twenty faces, still one closed solid). Doors only (not drawer fronts or fillers). A door too short for two panels of 60, or one the height misses, keeps its one panel, with a warning. The elevation preview draws both panels.
+
+### New: a Door Handle's Height (`HandleCentreHeight_mm`)
+- The centre of every door handle (and knob) this far above the floor; 0 (the start) keeps Handle Vertical Position. Ref 03's long pulls sit on the mid rail line, which neither Top, Centre, Bottom nor the tall door's 1050 can reach. A height off a door leaves that handle where the rule puts it, with a warning. Drawer handles are untouched.
+
+### New: Long D Pull (Type-06, 320mm Centres)
+- `Na__Cabinetry__Handle__Type-06__LongDPull__cc320mm`: the D handle's 12mm bar and bends at 320 centres (332 long), 38 proud, from the asset generator's new `na_build_long_d_pull`. Set vertical (`HandleOrientation: "Vertical"`) on tall doors.
+
+### Changed: Adjustable Shelves on the 5 mm Grid (Every Cabinet)
+- Shelves were spread evenly between their limits, so a 2480 larder of four shelves put them at 592.4, 1084.8, 1577.2 and 2069.6 (the SK02 Doggy Room VALIDATOR's grid FAIL, 29-Nov-2026). Each shelf's top now goes to the nearest 5 (that larder: 610, 1105, 1595, 2090), a move of at most 2.5, kept only while the shelf stays inside its space. Fixed shelves, bearers and hat shelves are unchanged.
+- Existing base, wall, tall and wardrobe units take the snap at their next rebuild (any update or run rebuild): their shelves move by at most 2.5 mm, on Adam's 5 mm grid rule. Nothing else about them changes.
+
+### Fixed: a Material Id the SSOT Does Not Hold Is Refused
+- Finishes are SSOT ids (`MAT120__GenericWood`), not the SketchUp names they make (`MAT120__Wood__TimberDefault`). The seam accepted any text, and a SketchUp name built every part unpainted in silence. It now refuses an id the SSOT library does not hold and names the id with the same code (`MAT120 is MAT120__GenericWood`). Any SSOT id already works for any finish key, so a new paint in the SSOT needs no plugin change.
+
+### MCP
+- The seam: product `bench` (`entity_studio_edit build {type: "bench"}`), its width to 3000, product of values and the product switch; every new key through `values`, refused outside the catalogue, never clamped.
+- Na SketchUp MCP 1.0.46: `bench` in the `type` enums of `entity_studio` and `entity_studio_edit` (restart the MCP client).
+
+### Verified (offline)
+- CabinetLayout spec 177 passed (33 new: shelf tops on the grid for SK02's D1 larder and across 48 product, count and board cases, the door handle height on the mid rail line and off the door, SK02's SetOut bench on the 5 mm grid, and the Bench to the millimetre, a 21-way no-overlap and inside-the-bench sweep, fewer bays, no shelf, a shelf too high, the switches; the mid rail at the middle and at 1000, outside the panels, Flat, drawers, a short wall door, parts and handles unchanged; the Type-06 asset closed and planar); every other dev spec unchanged.
+- A Ruby against JS parity run over 116 configurations (56 Bench sizes and builds, 60 mid rail and handle height cases over every product): parts, fronts with their shaker frames and mid rails, handles with their anchors and positions, plinth, legs, warnings and bounds identical. A deliberate 1 mm fault in the JS twin gave 160 differences and one spec failure.
+- The parameter catalogue regenerated and current (cabinet controls 79 to 91, sections 8 to 9); the changed Ruby compiles on SketchUp 2026's Ruby 3.2.2.
+
+### Verified (in SketchUp, a scratch window, the staged files loaded over 2.7.11)
+- SK02's Doggy Room SetOut v1 bench, `entity_studio_edit build {type: "bench"}` along X 8430, Y 23270 to 24730: bounds X 8430 to 8850, Y 23270 to 24730, Z 0 to 410; top 380 to 410; 50 legs to 380; aprons 330 to 380; shoe shelf 100 to 125 on rails 60 to 100; 30 parts, every one a closed solid, every corner on the 5 mm grid, 0 unpainted edges, every face oak.
+- Its tall cupboard, a Cabinets run (a 400 tall unit hinged at the wall, an 800 wardrobe pair) with the run's kickboard and a top filler to the 2605 soffit: doors at 2 gaps, 101 to 2579, face 600 off the wall; each door 20 faces, one closed solid, its mid rail 1230 to 1300; the pulls centred at 1265, 35 in from the opening edges; plinth set back 50; 0 unpainted edges.
+- Note for testers: the cabinetry modules load lazily at the first build. Staged files loaded before that are replaced by the installed ones; call `Na__InteriorCabinetrySystem.na_require_modules` first, then load the staged files.
+
+### Files Changed
+- `45__System__InteriorCabinetry/`: `...LayoutResolver__.rb` and its twin `...Viewport__LayoutResolver__.js` (the Bench region, the mid rail), `...FrontBuilder__.rb` (two panels), `...Defaults__.rb`, `...UiSystem__Config__.js` (eleven controls, the Bench option and starting values, Type-06), `...UiSystem__LayoutMap__.js` (the chip, the Bench Frame section, product lists), `...Viewport__ElevationGenerator__.js`.
+- `60__System__McpOperations/...Catalogue__.rb` (the product, the material id check).
+- `04__Data__AssetLibrary/Cabinetry__Handles__/Na__Cabinetry__Handle__Type-06__LongDPull__cc256mm__.json` (new); `65__Dev__DevTools/...CabinetryAssetGenerator__.js`, `...CabinetLayout__Spec__.js`.
+- `02__AppData/...ParameterCatalogue__.json` (regenerated), `...AppConfig__Main.json` (2.7.12).
+
+### Validation Checklist
+- [ ] Cabinetry tab, Bench chip: a 1500 bench of three bays, eight legs, a shoe shelf at 120; the Doors & Drawers section is gone.
+- [ ] A tall unit, Shaker, Mid Rail One: a rail across each door at its middle; at 1000 above the floor, the rails line up across a run.
+- [ ] Handle Long D Pull, vertical, Door Handle Centre Above Floor 1265 on a mid rail at 1265: the pulls sit on the rail.
+- [ ] `entity_studio_edit build` with `CarcassMaterialId: "MAT120__Wood__TimberDefault"` is refused and names `MAT120__GenericWood`.
+
+
+# =============================================================================
+## Element Assembly Studio Pro | V2.7.11 - 29-Nov-2026 - Wall Cornice and Light Pelmet, Worktop Upstand, Decorative EndPanel Column, Native BelfastSink Base Unit, and Shaker Pulls + Vertical Handle Alignment
+
+### Context
+Adam, 29-Nov-2026, approving the SK02 Utility Room 2D design: "To construct the cabinets and the units, etc., use the Entity Studio Pro MCP and create any new tools, profiles, etc., and assets for that plugin as needed, and use them. This way, we build out more stuff in the plugin as we go. Rather than relying on probabilistic LLM work each time, I will have this in the future if we keep the Entity Studio Pro capable of creating these kinds of units."
+
+### New: Wall Unit Top Cornice and Bottom Light Pelmet (Assembly Run Studio, Cabinets)
+- Added reusable run settings: `Cornice` (`false`), `CorniceHeight_mm` (`40`, `20..120`), `CorniceProjection_mm` (`25`, `0..80`), `CorniceProfile` (`"Square" | "Stepped" | "Chamfered"`, default `"Stepped"`), and `LightPelmet` (`false`), `LightPelmetHeight_mm` (`40`, `20..100`), `LightPelmetProjection_mm` (`15`, `0..50`), `LightPelmetProfile` (`"Square" | "Stepped" | "Chamfered"`, default `"Stepped"`).
+- `Na__RunCills.na_wall_trim_stretches`, `na_trim_centreline`, and `na_trim_profile` (pure Ruby, 5 mm grid exact) sweep one manifold solid per wall stretch in `Na__FrameworkBuilder` (`Na__Run__Cornice` / `Na__Run__LightPelmet`), mitred at L-corners and returning cleanly down exposed `EndPanel` sides back to the wall line. Painted in the wall units' `DoorMaterialId` with `MTE103__LineColour__DarkGrey__L40` edges (`0` unpainted edges).
+
+### New: Worktop Upstand (Assembly Run Studio, Cabinets)
+- Added `WorktopUpstand` (`false`), `WorktopUpstandHeight_mm` (`100`, `30..300`), and `WorktopUpstandThickness_mm` (`20`, `10..40`).
+- `Na__FrameworkBuilder.na_build_upstands` sweeps a manifold, mitred L-corner solid (`Na__Run__WorktopUpstand`) seated flush on top of every worktop stretch along the back wall face, matching `WorktopMaterialId` and `MTE103__LineColour__DarkGrey__L40` edges.
+
+### New: Decorative `EndPanel` Column Kind + Fixed Wall-Infill Heights and Door Finish
+- Added `"EndPanel"` to `NA_COLUMN_KINDS_BY_MODE["Cabinets"]` (`["None", "Infill", "Gap", "EndPanel"]`), usable via `EndColumn: "EndPanel"` and explicit `{column: "EndPanel", width: 20}` leg items (both exposed run ends and inline support dividers between freestanding appliances).
+- Base `EndPanel`s run full height from floor (`Z = 0`, hiding adjustable plinth legs) to worktop underside (`BaseHeight_mm + PlinthHeight_mm`), flush with the door plane (`UnitDepth + FrontStandoff + DoorThickness`). Wall `EndPanel`s run carcass height (`WallMountHeight_mm .. WallMountHeight_mm + WallHeight_mm`), flush with doors and cleanly capped by Cornice and Light Pelmet.
+- `Na__RunCills.na_worktop_item_segment` carries worktops over `EndPanel`s, and `na_extend_free_ends!` applies `WorktopEndOverhang_mm` on `Span`, `Gap`, and `EndPanel` free ends while stopping flush (`0 mm`) at wall-scribe `Infill` ends.
+- Fixed a pre-existing bug in `Na__GeometryEngine.na_fit_infill_heights!` where cabinet `Infill` columns beside wall units kept `z0 = 0.0` instead of the wall mounting height; both `EndPanel` and cabinet `Infill` now take the adjacent unit's `DoorMaterialId` via `Na__ColumnBuilder.na_paint_faces` (with `0` unpainted edges).
+
+### New: Native `BelfastSink` Base Unit Layout (Interior Cabinetry)
+- Added `"BelfastSink"` to `Na__CabinetConfig__BaseFrontLayout`, plus `Na__CabinetConfig__BelfastSinkHeight_mm` (`250`, `150..350`, step `5`) and `Na__CabinetConfig__BelfastBearerThickness_mm` (`40`, `20..60`, step `5`) in exact Ruby and JS `LayoutResolver` parity.
+- Carcass stops sides and back panel at the sink bearing deck (`z1 - BelfastSinkHeight_mm`, e.g. `620 mm`), builds a solid full-depth `BelfastBearer` shelf (`580..620`), omits top rails for a completely clear top sink recess (`620..870`), defaults `DoorCount: "Auto"` to lowered twin doors (`151.5..578.5`), and keeps `bounds.z1` at carcass top (`870`) so run worktops seat flush.
+- Verified `WorktopCutouts` front-edge U-notch (`540 x 410 mm`, leaving `190 mm` solid rear tap deck) cuts cleanly in live SketchUp Pro (`100%` manifold solid, `0` unpainted edges).
+
+### New: Architectural Shaker Pull Assets and `HandleVerticalAlign`
+- Generated two closed manifold rectangular Shaker pull assets via `CabinetryAssetGenerator__.js` in `04__Data__AssetLibrary/Cabinetry__Handles__/`:
+  - `Na__Cabinetry__Handle__Type-04__ShakerPull__cc160mm` (`160 mm` centres, `180 mm` long, `32 mm` projection).
+  - `Na__Cabinetry__Handle__Type-05__ShakerPull__cc128mm` (`128 mm` centres, `150 mm` long, `30 mm` projection).
+- Added `Na__CabinetConfig__HandleVerticalAlign` (`"Auto" | "Top" | "Centre" | "Bottom"`, default `"Auto"`) and raised `Na__CabinetConfig__HandleEndInset_mm` slider maximum from `300` to `450 mm` in exact Ruby and JS parity.
+- Wired dynamic handle library listing into `McpOperations__Catalogue__.rb` (`na_runtime_options`) and regenerated `02__AppData/Na__AssemblyStudio__ParameterCatalogue__.json` (`79` cabinet controls).
+
+### Files Changed
+- `45__System__InteriorCabinetry/`: `...Defaults__.rb`, `...LayoutResolver__.rb`, `...Viewport__LayoutResolver__.js`, `...UiSystem__Config__.js`, `...UiSystem__LayoutMap__.js`.
+- `55__System__AssemblyRunSystem/`: `...Defaults__.rb`, `...RunCills__.rb`, `...LayoutResolver__.rb`, `...GeometryEngine__.rb`, `...ColumnBuilder__.rb`, `...FrameworkBuilder__.rb`, `...RunPipelines__.rb`, `...DialogRouter__.rb`, `...UiSystem__MainUiLogic__.js`, `...Viewport__LayoutDrawer__.js`.
+- `60__System__McpOperations/`: `...Catalogue__.rb`, `...Runs__.rb`.
+- `04__Data__AssetLibrary/Cabinetry__Handles__/`: `...Type-04__ShakerPull__cc160mm__.json` (new), `...Type-05__ShakerPull__cc128mm__.json` (new).
+- `65__Dev__DevTools/`: `...CabinetryAssetGenerator__.js`, `...CabinetLayout__Spec__.js`, `...AssemblyRunLayout__Spec__.rb.test`.
+- `02__Src__AppModules/02__AppData/`: `...ParameterCatalogue__.json` (regenerated), `...AppConfig__Main.json` (`2.7.11`).
+
+### Verification (29-Nov-2026)
+- Offline: `su_ruby.py syntax` `161/161` clean (Ruby 3.2.2); `su_lint.py` `0` errors / `0` warnings across all 12 edited Ruby files; `node --check` clean on all 7 JS files; `ParameterCatalogue__.js --check` PASS (`cabinet 79`); `CabinetLayout__Spec__.js` `144/144` PASS (`196` invariant configs, defaults parity, 6 asset meshes); `LayoutCoverage__Spec__.js` `26/26` PASS; `AssemblyRunLayout__Spec__.rb.test` `207/207` PASS; Ruby-vs-JS cabinet parity `5/5` identical to `0.001 mm`.
+- Live SketchUp 2026.2.243 (`--pid 36052`, SK02 ConceptSketchModel): reloaded `2.7.11` via `entity_studio_edit reload`; zero-trace rolled-back trial built both the SK02 Utility Base L-run (`16,792` edges, `0` unpainted, `0` non-manifold, `BelfastSink` recess `620..870`, `540 x 410` U-notch `manifold: true`, `100 mm` mitred upstand `910..1010`, `EndPanel`s `0..870`, handles exact `R,R|L,L` at `Z=420..600` & `290..440`) and Wall L-run Option B (`1,480` edges, `0` unpainted, `0` non-manifold, stepped mitred Cornice `2210..2250` & Light Pelmet `1370..1410` returning cleanly down both exposed `EndPanel`s, exact bounds `X=8430..11155`, `Y=18740..20515`). Post-rollback residue: `0` (`root_count=27, max_root_pid=40826872`).
+
+
+# =============================================================================
 ## Element Assembly Studio Pro | V2.7.10 - 26-Nov-2026 - Auto-Painted Na_Cill Edges, Cills With Zero Bottom Frame, Compound-Wall Plane Filter, and Single-Step Build Reparent + Instance Naming
 
 ### Context

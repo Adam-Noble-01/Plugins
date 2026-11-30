@@ -52,10 +52,11 @@ module Na__InteriorCabinetrySystem
         DebugTools      = Na__AssemblyStudio::Na__AppUtils::Na__DebugTools
         GeometryHelpers = Na__AssemblyStudio::Na__InteriorCabinetrySystem::Na__GeometryHelpers
 
-        NA_GROUP_NAME      = "Na__Cabinet__Fronts".freeze
-        NA_PART_PREFIX     = "Na__Front__".freeze
-        NA_GROOVE_SEGMENTS = 12                                                # <-- Facets round the groove's half-round bottom
-        NA_FILLET_SEGMENTS = 6                                                 # <-- V2.7.8: a quarter fillet under 10mm (Adam's arc budget: 6 edges)
+        NA_GROUP_NAME              = "Na__Cabinet__Fronts".freeze
+        NA_PART_PREFIX             = "Na__Front__".freeze
+        NA_GROOVE_SEGMENTS         = 12                                        # <-- Facets round the groove's half-round bottom
+        NA_FILLET_SEGMENTS         = 6                                         # <-- V2.7.8: a quarter fillet under 10mm (Adam's arc budget: 6 edges)
+        NA_DOOR_GLASS_THICKNESS_MM = 6.0                                       # <-- V2.7.15: closed manifold glass pane inside glazed Shaker doors
 
 # endregion -------------------------------------------------------------------
 
@@ -69,7 +70,7 @@ module Na__InteriorCabinetrySystem
         def self.na_build(layout, entities, materials)
             return nil if layout[:fronts].empty?
             group = GeometryHelpers.na_add_group(entities, NA_GROUP_NAME)
-            layout[:fronts].each { |front| na_build_front(front, group.entities, materials[:door]) }
+            layout[:fronts].each { |front| na_build_front(front, group.entities, materials) }
             DebugTools.na_debug_geometry("Cabinet fronts: #{layout[:fronts].length} (#{layout[:fronts].first[:style]})")
             group
         end
@@ -81,27 +82,69 @@ module Na__InteriorCabinetrySystem
 # REGION | One Front
 # -----------------------------------------------------------------------------
 
-        # SUB FUNCTION | Build One Front in Its Style
+        # SUB FUNCTION | Build One Front in Its Style and Infill (V2.7.15)
         # ------------------------------------------------------------
-        def self.na_build_front(front, entities, material)
-            name = "#{NA_PART_PREFIX}#{front[:name]}"
+        def self.na_build_front(front, entities, materials)
+            name      = "#{NA_PART_PREFIX}#{front[:name]}"
+            infill    = front[:infill] || "Solid"
+            door_mat  = materials[:door]
+            glass_mat = materials[:glass]
+            mirror_mat = materials[:mirror]
+
             if front[:shaker]
                 group = GeometryHelpers.na_add_group(entities, name)
-                na_build_shaker(front, group.entities, material)
+                if infill == "Glass"
+                    na_build_shaker_glazed(front, group.entities, name, door_mat, glass_mat)
+                else
+                    is_mirror = (infill == "Mirror")
+                    panel_mat = is_mirror ? mirror_mat : door_mat
+                    na_build_shaker(front, group.entities, door_mat, panel_mat, is_mirror)
+                end
                 group
             elsif front[:groove]
                 group = GeometryHelpers.na_add_group(entities, name)
-                na_build_grooved(front, group.entities, material)
+                mat   = (infill == "Glass") ? glass_mat : door_mat
+                na_build_grooved(front, group.entities, mat)
+                na_paint_front_plane(group.entities, front, mirror_mat) if infill == "Mirror"
                 group
             elsif front[:back_groove]
                 group = GeometryHelpers.na_add_group(entities, name)
-                na_build_back_grooved(front, group.entities, material)
+                mat   = (infill == "Glass") ? glass_mat : door_mat
+                na_build_back_grooved(front, group.entities, mat)
+                na_paint_front_plane(group.entities, front, mirror_mat) if infill == "Mirror"
                 group
             else
-                GeometryHelpers.na_add_box_part(entities, front, NA_PART_PREFIX, material)
+                mat   = (infill == "Glass") ? glass_mat : door_mat
+                group = GeometryHelpers.na_add_box_part(entities, front, NA_PART_PREFIX, mat)
+                na_paint_front_plane(group.entities, front, mirror_mat) if group && infill == "Mirror"
+                group
             end
         end
         private_class_method :na_build_front
+        # ---------------------------------------------------------------
+
+        # HELPER FUNCTION | Paint Front-Facing Plane Faces in Mirror Finish (Non-Shaker Doors)
+        # ------------------------------------------------------------
+        # Fits untiled 0..1 mirror UVs continuously across the full front plane
+        # bounds so even split grooved mirror doors show zero tile seams.
+        def self.na_paint_front_plane(entities, front, mirror_mat)
+            return unless mirror_mat
+            yf_mm = front[:y0]
+            yf_in = yf_mm.mm
+            ref_pts = [
+                GeometryHelpers.na_point(front[:x0], yf_mm, front[:z0]),
+                GeometryHelpers.na_point(front[:x1], yf_mm, front[:z0]),
+                GeometryHelpers.na_point(front[:x1], yf_mm, front[:z1]),
+                GeometryHelpers.na_point(front[:x0], yf_mm, front[:z1])
+            ]
+            entities.grep(Sketchup::Face).each do |face|
+                next unless face.normal.y < -0.99
+                next unless face.vertices.all? { |vtx| (vtx.position.y - yf_in).abs < 0.05.mm }
+                face.material = mirror_mat
+                GeometryHelpers.na_fit_face_uv(face, mirror_mat, ref_pts)
+            end
+        end
+        private_class_method :na_paint_front_plane
         # ---------------------------------------------------------------
 
 # endregion -------------------------------------------------------------------
@@ -110,11 +153,31 @@ module Na__InteriorCabinetrySystem
 # REGION | Shaker
 # -----------------------------------------------------------------------------
 
-        # SUB FUNCTION | Frame, Reveals and Recessed Panel (Fourteen Faces)
+        # HELPER FUNCTION | Mid Rails Array and Vertical Aperture/Panel Spans
+        # ------------------------------------------------------------
+        def self.na_shaker_spans(front, zi0, zi1)
+            mids = Array(front[:shaker][:mids])
+            mids = [front[:shaker][:mid]] if mids.empty? && front[:shaker][:mid]
+            spans  = []
+            cursor = zi0
+            mids.each do |m|
+                spans << [cursor, m[:z0]]
+                cursor = m[:z1]
+            end
+            spans << [cursor, zi1]
+            [mids, spans]
+        end
+        private_class_method :na_shaker_spans
+        # ---------------------------------------------------------------
+
+        # SUB FUNCTION | Solid or Mirrored Shaker Door (Single Manifold Solid)
         # ------------------------------------------------------------
         # yf is the front face (most negative Y), yb the back face. The panel
-        # sits at yp = yf + recess.
-        def self.na_build_shaker(front, entities, material)
+        # sits at yp = yf + recess. When panel_material is mirror, only the
+        # recessed front panel face(s) receive the mirror finish; the frame,
+        # reveals and solid timber back stay in the door finish (matching NP03).
+        def self.na_build_shaker(front, entities, frame_material, panel_material = nil, fit_panel_uv = false)
+            panel_mat = panel_material.nil? ? frame_material : panel_material
             x0, x1, z0, z1 = front[:x0], front[:x1], front[:z0], front[:z1]
             yf, yb = front[:y0], front[:y1]
             s  = front[:shaker][:stile]
@@ -123,7 +186,7 @@ module Na__InteriorCabinetrySystem
             xi0, xi1, zi0, zi1 = x0 + s, x1 - s, z0 + r, z1 - r
             p  = ->(x, y, z) { GeometryHelpers.na_point(x, y, z) }
             v  = ->(x, y, z) { Geom::Vector3d.new(x, y, z) }
-            add = ->(pts, out) { GeometryHelpers.na_add_oriented_face(entities, pts, out, material) }
+            add = ->(pts, out, mat = frame_material) { GeometryHelpers.na_add_oriented_face(entities, pts, out, mat) }
 
             add.call([p.(x0, yb, z0), p.(x1, yb, z0), p.(x1, yb, z1), p.(x0, yb, z1)], v.(0, 1, 0))    # <-- Back
             add.call([p.(x0, yf, z0), p.(x0, yb, z0), p.(x0, yb, z1), p.(x0, yf, z1)], v.(-1, 0, 0))   # <-- Left edge
@@ -136,13 +199,83 @@ module Na__InteriorCabinetrySystem
             add.call([p.(xi0, yf, z0), p.(xi1, yf, z0), p.(xi1, yf, zi0), p.(xi0, yf, zi0)], v.(0, -1, 0)) # <-- Bottom rail
             add.call([p.(xi0, yf, zi1), p.(xi1, yf, zi1), p.(xi1, yf, z1), p.(xi0, yf, z1)], v.(0, -1, 0)) # <-- Top rail
 
-            add.call([p.(xi0, yf, zi0), p.(xi0, yp, zi0), p.(xi0, yp, zi1), p.(xi0, yf, zi1)], v.(1, 0, 0))   # <-- Reveal, left
-            add.call([p.(xi1, yf, zi0), p.(xi1, yp, zi0), p.(xi1, yp, zi1), p.(xi1, yf, zi1)], v.(-1, 0, 0))  # <-- Reveal, right
-            add.call([p.(xi0, yf, zi0), p.(xi1, yf, zi0), p.(xi1, yp, zi0), p.(xi0, yp, zi0)], v.(0, 0, 1))   # <-- Reveal, bottom
-            add.call([p.(xi0, yf, zi1), p.(xi1, yf, zi1), p.(xi1, yp, zi1), p.(xi0, yp, zi1)], v.(0, 0, -1))  # <-- Reveal, top
-            add.call([p.(xi0, yp, zi0), p.(xi1, yp, zi0), p.(xi1, yp, zi1), p.(xi0, yp, zi1)], v.(0, -1, 0))  # <-- Panel
+            # V2.7.12 / V2.7.15: 0, 1, 2 or 3 horizontal mid rails split the recess into 1..4 panels.
+            mids, recesses = na_shaker_spans(front, zi0, zi1)
+            mids.each do |m|
+                add.call([p.(xi0, yf, m[:z0]), p.(xi1, yf, m[:z0]), p.(xi1, yf, m[:z1]), p.(xi0, yf, m[:z1])], v.(0, -1, 0))
+            end
+
+            recesses.each do |ra, rb|
+                add.call([p.(xi0, yf, ra), p.(xi0, yp, ra), p.(xi0, yp, rb), p.(xi0, yf, rb)], v.(1, 0, 0))   # <-- Reveal, left
+                add.call([p.(xi1, yf, ra), p.(xi1, yp, ra), p.(xi1, yp, rb), p.(xi1, yf, rb)], v.(-1, 0, 0))  # <-- Reveal, right
+                add.call([p.(xi0, yf, ra), p.(xi1, yf, ra), p.(xi1, yp, ra), p.(xi0, yp, ra)], v.(0, 0, 1))   # <-- Reveal, bottom
+                add.call([p.(xi0, yf, rb), p.(xi1, yf, rb), p.(xi1, yp, rb), p.(xi0, yp, rb)], v.(0, 0, -1))  # <-- Reveal, top
+                panel_face = add.call([p.(xi0, yp, ra), p.(xi1, yp, ra), p.(xi1, yp, rb), p.(xi0, yp, rb)], v.(0, -1, 0), panel_mat) # <-- Panel
+                GeometryHelpers.na_fit_face_uv(panel_face, panel_mat) if fit_panel_uv && panel_face
+            end
         end
         private_class_method :na_build_shaker
+        # ---------------------------------------------------------------
+
+        # SUB FUNCTION | Hollow Glazed Shaker Door (Manifold Frame + Manifold Glass Panes) (V2.7.15)
+        # ------------------------------------------------------------
+        # Builds a true see-through Shaker frame (EB03 dressing room style) as
+        # one closed hollow manifold solid plus one closed manifold glass pane
+        # solid centred inside each aperture so the cabinet interior is clearly
+        # visible through the glass.
+        def self.na_build_shaker_glazed(front, entities, group_name, frame_material, glass_material)
+            x0, x1, z0, z1 = front[:x0], front[:x1], front[:z0], front[:z1]
+            yf, yb = front[:y0], front[:y1]
+            s  = front[:shaker][:stile]
+            r  = front[:shaker][:rail]
+            xi0, xi1, zi0, zi1 = x0 + s, x1 - s, z0 + r, z1 - r
+            mids, panes = na_shaker_spans(front, zi0, zi1)
+
+            frame_group = GeometryHelpers.na_add_group(entities, "#{group_name}__Frame")
+            fe  = frame_group.entities
+            p   = ->(x, y, z) { GeometryHelpers.na_point(x, y, z) }
+            v   = ->(x, y, z) { Geom::Vector3d.new(x, y, z) }
+            add = ->(pts, out) { GeometryHelpers.na_add_oriented_face(fe, pts, out, frame_material) }
+
+            # Outer perimeter (4 faces)
+            add.call([p.(x0, yf, z0), p.(x0, yb, z0), p.(x0, yb, z1), p.(x0, yf, z1)], v.(-1, 0, 0))   # <-- Left outer edge
+            add.call([p.(x1, yf, z0), p.(x1, yb, z0), p.(x1, yb, z1), p.(x1, yf, z1)], v.(1, 0, 0))    # <-- Right outer edge
+            add.call([p.(x0, yf, z0), p.(x1, yf, z0), p.(x1, yb, z0), p.(x0, yb, z0)], v.(0, 0, -1))   # <-- Bottom outer edge
+            add.call([p.(x0, yf, z1), p.(x1, yf, z1), p.(x1, yb, z1), p.(x0, yb, z1)], v.(0, 0, 1))    # <-- Top outer edge
+
+            # Front and back frame faces (matching stiles, rails and glazing bars)
+            [[yf, v.(0, -1, 0)], [yb, v.(0, 1, 0)]].each do |yp, out|
+                add.call([p.(x0, yp, z0), p.(xi0, yp, z0), p.(xi0, yp, z1), p.(x0, yp, z1)], out)      # <-- Left stile
+                add.call([p.(xi1, yp, z0), p.(x1, yp, z0), p.(x1, yp, z1), p.(xi1, yp, z1)], out)      # <-- Right stile
+                add.call([p.(xi0, yp, z0), p.(xi1, yp, z0), p.(xi1, yp, zi0), p.(xi0, yp, zi0)], out)  # <-- Bottom rail
+                add.call([p.(xi0, yp, zi1), p.(xi1, yp, zi1), p.(xi1, yp, z1), p.(xi0, yp, z1)], out)  # <-- Top rail
+                mids.each do |m|
+                    add.call([p.(xi0, yp, m[:z0]), p.(xi1, yp, m[:z0]), p.(xi1, yp, m[:z1]), p.(xi0, yp, m[:z1])], out)
+                end
+            end
+
+            # Full-depth aperture reveals (4 faces per pane opening)
+            panes.each do |ra, rb|
+                add.call([p.(xi0, yf, ra), p.(xi0, yb, ra), p.(xi0, yb, rb), p.(xi0, yf, rb)], v.(1, 0, 0))   # <-- Aperture left
+                add.call([p.(xi1, yf, ra), p.(xi1, yb, ra), p.(xi1, yb, rb), p.(xi1, yf, rb)], v.(-1, 0, 0))  # <-- Aperture right
+                add.call([p.(xi0, yf, ra), p.(xi1, yf, ra), p.(xi1, yb, ra), p.(xi0, yb, ra)], v.(0, 0, 1))   # <-- Aperture bottom
+                add.call([p.(xi0, yf, rb), p.(xi1, yf, rb), p.(xi1, yb, rb), p.(xi0, yb, rb)], v.(0, 0, -1))  # <-- Aperture top
+            end
+
+            # Closed manifold glass panes centred in the frame depth
+            gt  = [[NA_DOOR_GLASS_THICKNESS_MM, (yb - yf) - 2.0].min, 2.0].max
+            ym  = (yf + yb) / 2.0
+            gy0 = ym - gt / 2.0
+            gy1 = ym + gt / 2.0
+            panes.each_with_index do |(ra, rb), idx|
+                pane_box = {
+                    :name => format("Glass__%02d", idx + 1),
+                    :x0 => xi0, :x1 => xi1, :y0 => gy0, :y1 => gy1, :z0 => ra, :z1 => rb
+                }
+                GeometryHelpers.na_add_box_part(entities, pane_box, "#{group_name}__", glass_material)
+            end
+        end
+        private_class_method :na_build_shaker_glazed
         # ---------------------------------------------------------------
 
 # endregion -------------------------------------------------------------------

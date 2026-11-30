@@ -302,6 +302,279 @@ na_suite('Appliance stack (V2.7.8: four slots, a filler below; SK02\'s tall hous
     na_expect('SetOut v4: the band downstand 290-340, no warnings', [v4band && [v4band.z0, v4band.z1], V4.warnings], [[290, 340], []]);
 }
 
+na_suite('Belfast sink base unit and handle alignment (V2.7.11)');
+{
+    const r = n => Math.round(n * 10) / 10;
+    const B = R.na_resolve(na_cfg('base', {
+        BaseFrontLayout: 'BelfastSink',
+        HandleAssetKey: 'Na__Cabinetry__Handle__Type-05__ShakerPull__cc128mm',
+        HandleVerticalAlign: 'Centre',
+        HandleEdgeInset_mm: 35,
+        BaseShelfCount: 0
+    }));
+    na_expect('BelfastSink: open top recess above Z=620 (no top rails/panel)', [na_role(B, 'rail').length, na_role(B, 'top').length], [0, 0]);
+    na_expect('BelfastSink: sides and back stop at Z=620', [na_part(B, 'SidePanel__Left').z1, na_part(B, 'SidePanel__Right').z1, na_part(B, 'BackPanel').z1], [620, 620, 620]);
+    const bearer = na_part(B, 'BelfastBearer');
+    na_expect('BelfastSink: 40mm solid bearer shelf at Z=580..620 full carcass depth', bearer && [bearer.x0, bearer.x1, bearer.y0, bearer.y1, bearer.z0, bearer.z1], [20, 580, -560, -29, 580, 620]);
+    na_expect('BelfastSink: auto twin lowered Shaker doors at Z=151.5..578.5', B.fronts.map(f => [f.name, r(f.x0), r(f.x1), r(f.z0), r(f.z1)]),
+              [['Door__Lower__Left', 1.5, 298.5, 151.5, 578.5], ['Door__Lower__Right', 301.5, 598.5, 151.5, 578.5]]);
+    na_expect('BelfastSink: twin handles centred vertically at Z=365 (290..440 for 150mm pull) and 35mm on stiles',
+              B.handles.map(h => [h.anchor, r(h.x), r(h.z)]), [['centre', 263.5, 365], ['centre', 336.5, 365]]);
+    na_expect('BelfastSink: bounds top stays 870 so run worktop sits flush', [B.bounds.z0, B.bounds.z1, B.warnings], [0, 870, []]);
+
+    const BShelf = R.na_resolve(na_cfg('base', { BaseFrontLayout: 'BelfastSink', BaseShelfCount: 1 }));
+    na_expect('BelfastSink with 1 shelf: shelf sits cleanly below bearer (170..580)',
+              [na_role(BShelf, 'shelf').length, na_role(BShelf, 'shelf').every(s => s.z0 >= 170 && s.z1 <= 580)], [1, true]);
+
+    const midBase = R.na_resolve(na_cfg('base', { Width_mm: 500, HandleVerticalAlign: 'Centre', HandleEdgeInset_mm: 35 }));
+    na_expect('Base door with HandleVerticalAlign=Centre: Z=510 (420..600 for 180mm pull)',
+              [midBase.handles[0].anchor, r(midBase.handles[0].x), r(midBase.handles[0].z)], ['centre', 463.5, 510]);
+    const lowWall = R.na_resolve(na_cfg('wall', { WallHeight_mm: 800, WallMountHeight_mm: 1410, HandleVerticalAlign: 'Bottom', HandleEndInset_mm: 120, HandleEdgeInset_mm: 35 }));
+    na_expect('Wall door with HandleVerticalAlign=Bottom and end inset 120',
+              [lowWall.handles[0].anchor, r(lowWall.handles[0].z)], ['bottom', 1531.5]);
+}
+
+na_suite('Bench (V2.7.12: SK02 Doggy Room, Ref 03 "02 Olive lockers", 29-Nov-2026)');
+{
+    const r = n => Math.round(n * 1000) / 1000;
+    const B = R.na_resolve(na_cfg('bench'));
+    na_expect('Bench: 1500 x 420 x 400 on the floor; no fronts, handles, plinth or legs',
+              [B.values.width, B.values.height, B.values.depth, B.values.zBase, B.fronts.length, B.handles.length, B.plinth, B.legs.length],
+              [1500, 420, 400, 0, 0, 0, null, 0]);
+    const top = na_part(B, 'Bench__Top');
+    na_expect('Bench: one top over the whole length, 30 thick', top && [top.x0, top.x1, top.y0, top.y1, top.z0, top.z1], [0, 1500, -400, 0, 390, 420]);
+    const legs = na_role(B, 'benchLeg');
+    na_expect('Bench: 3 bays, so 4 leg lines front and back (8 legs)', legs.length, 8);
+    na_expect('Bench: leg lines 10 in from the ends, evenly spaced',
+              legs.filter(l => l.name.indexOf('Front') !== -1).map(l => r(l.x0)), [10, 488.333, 966.667, 1445]);
+    const f1 = na_part(B, 'Bench__Leg__Front__01'), b1 = na_part(B, 'Bench__Leg__Back__01');
+    na_expect('Bench: front legs 10 behind the top\'s edge, back legs on the wall line, 45 square, up to the top',
+              [f1.y0, f1.y1, b1.y0, b1.y1, f1.z0, f1.z1], [-390, -345, -45, 0, 0, 390]);
+    const shelf = na_part(B, 'Bench__Shelf');
+    na_expect('Bench: shoe shelf top at 120, between the leg rows, end legs to end legs',
+              shelf && [shelf.x0, shelf.x1, shelf.y0, shelf.y1, shelf.z0, shelf.z1], [10, 1490, -345, -45, 100, 120]);
+    na_expect('Bench: aprons 50 under the top (3 front, 3 back, 4 side)',
+              [B.parts.filter(p => p.name.indexOf('__Apron__') !== -1).length, na_part(B, 'Bench__Apron__Front__01').z0], [10, 340]);
+    na_expect('Bench: shelf rails 40 under the shelf (3 front, 3 back, 4 side)',
+              [B.parts.filter(p => p.name.indexOf('__ShelfRail__') !== -1).length, na_part(B, 'Bench__ShelfRail__Side__02').z0], [10, 60]);
+    na_expect('Bench: end cross rails flush with the outside, the middle ones centred to the nearest 5',
+              [na_part(B, 'Bench__Apron__Side__01').x0, r(na_part(B, 'Bench__Apron__Side__02').x0), na_part(B, 'Bench__Apron__Side__04').x1], [10, 503.333, 1490]);
+    const setout = R.na_resolve(na_cfg('bench', { Width_mm: 1460, BaseHeight_mm: 410, BaseDepth_mm: 420, BenchLegSize_mm: 50, BenchTopOverhang_mm: 0,
+                                                  BenchTopEndOverhang_mm: 0, BenchShelfHeight_mm: 125, BenchShelfThickness_mm: 25, BoardThickness_mm: 25 }));
+    const onGrid = setout.parts.every(p => ['x0', 'x1', 'y0', 'y1', 'z0', 'z1'].every(k => Math.abs(p[k] / 5 - Math.round(p[k] / 5)) < 1e-9));
+    na_expect('SK02 SetOut v1 bench (1460 x 410 x 420, 50 legs, 25 rails): every corner on the 5 mm grid, 30 parts', [onGrid, setout.parts.length], [true, 30]);
+    na_expect('Bench: every part a bench board, no warnings',
+              [B.parts.every(p => ['benchTop', 'benchLeg', 'benchRail', 'benchShelf'].indexOf(p.role) !== -1), B.warnings], [true, []]);
+    na_expect('Bench: bounds are the top', [B.bounds.x0, B.bounds.x1, B.bounds.y0, B.bounds.y1, B.bounds.z0, B.bounds.z1], [0, 1500, -400, 0, 0, 420]);
+
+    const problems = [];
+    [[600, 1], [1500, 3], [2300, 3], [2600, 4], [3000, 6], [900, 6], [1200, 2]].forEach(size => {
+        [[45, 30], [70, 40], [30, 18]].forEach(build => {
+            const L = R.na_resolve(na_cfg('bench', { Width_mm: size[0], BenchBays: size[1], BenchLegSize_mm: build[0], BenchTopThickness_mm: build[1] }));
+            for (let i = 0; i < L.parts.length; i++) {
+                for (let j = i + 1; j < L.parts.length; j++) {
+                    if (na_overlap(L.parts[i], L.parts[j])) problems.push(size.join('/') + ': ' + L.parts[i].name + ' overlaps ' + L.parts[j].name);
+                }
+                const p = L.parts[i];
+                if (p.x0 < -1e-6 || p.x1 > size[0] + 1e-6 || p.y0 < -L.values.depth - 1e-6 || p.y1 > 1e-6 || p.z0 < -1e-6 || p.z1 > L.values.height + 1e-6)
+                    problems.push(size.join('/') + ': ' + p.name + ' outside the bench');
+            }
+        });
+    });
+    na_expect('Bench: no boards overlap or leave the bench (21 sizes, bays and builds)', problems.slice(0, 8), []);
+
+    const short = R.na_resolve(na_cfg('bench', { Width_mm: 900, BenchBays: 6 }));
+    na_expect('Bench: 900 is too short for 6 bays, so it has 4, with a warning',
+              [na_role(short, 'benchLeg').length, short.warnings], [10, ['The bench is too short for 6 bays, so it has 4.']]);
+    const bare = R.na_resolve(na_cfg('bench', { BenchShelfHeight_mm: 0, BenchApronHeight_mm: 0 }));
+    na_expect('Bench: no shelf and no aprons leaves the top and 8 legs', bare.parts.length, 9);
+    const high = R.na_resolve(na_cfg('bench', { BenchShelfHeight_mm: 300 }));
+    na_expect('Bench: a shelf within 60 of the aprons is left out, with a warning',
+              [!!na_part(high, 'Bench__Shelf'), high.warnings], [false, ['The shoe shelf does not fit under the seat, so it is left out.']]);
+    const raised = R.na_resolve(na_cfg('bench', { PlinthEnabled: true, LegsEnabled: true }));
+    na_expect('Bench: the plinth and legs switches never raise it', [raised.values.zBase, raised.plinth, raised.legs.length], [0, null, 0]);
+    const doggy = R.na_resolve(na_cfg('bench', { Width_mm: 2300, BenchBays: 3 }));
+    na_expect('Bench: a 2300 bench of 3 bays has its leg lines 10 in, 745 apart (700 clear)',
+              na_role(doggy, 'benchLeg').filter(l => l.name.indexOf('Front') !== -1).map(l => r(l.x0)), [10, 755, 1500, 2245]);
+}
+
+na_suite('Shelves on the 5 mm grid (V2.7.12: SK02 Doggy Room VALIDATOR, 29-Nov-2026)');
+{
+    const onFive = z => Math.abs(z / 5 - Math.round(z / 5)) < 1e-9;
+    const d1 = R.na_resolve(na_cfg('tall', { TowerFrontLayout: 'Doors', Width_mm: 400, DoorCount: '1', TowerHeight_mm: 2480, TowerDepth_mm: 580,
+                                            BoardThickness_mm: 18, PlinthHeight_mm: 100, LegsEnabled: false, TowerShelfCount: 4 }));
+    na_expect('SK02 D1 larder (2480, 18 board, 4 shelves): every shelf top on the grid', na_role(d1, 'shelf').map(p => p.z1), [610, 1105, 1595, 2090]);
+    const problems = [];
+    ['base', 'wall', 'tall', 'wardrobe'].forEach(product => [0, 1, 2, 3, 4, 6].forEach(count => [18, 20].forEach(board => {
+        const key = product === 'wall' ? 'WallShelfCount' : (product === 'base' ? 'BaseShelfCount' : 'TowerShelfCount');
+        const L = R.na_resolve(na_cfg(product, { [key]: count, BoardThickness_mm: board }));
+        na_role(L, 'shelf').forEach(p => { if (!onFive(p.z1)) problems.push(product + '/' + count + '/' + board + ': ' + p.name + ' top ' + p.z1); });
+    })));
+    na_expect('Every adjustable shelf top on the grid (4 products, 6 counts, 2 boards)', problems.slice(0, 6), []);
+}
+
+na_suite('Shaker mid rail (V2.7.12)');
+{
+    const tall = extra => R.na_resolve(na_cfg('tall', Object.assign({ TowerFrontLayout: 'Doors', Width_mm: 900, DoorCount: '2' }, extra || {})));
+    const off = tall();
+    na_expect('Default None: no mid rail on any door', off.fronts.map(f => !!(f.shaker && f.shaker.mid)), [false, false]);
+    const mid = tall({ ShakerMidRail: 'One' });
+    na_expect('One: each door gets a 70 rail centred on its middle (1135)', mid.fronts.map(f => [f.shaker.mid.z0, f.shaker.mid.z1]), [[1100, 1170], [1100, 1170]]);
+    const set = tall({ ShakerMidRail: 'One', ShakerMidRailHeight_mm: 1000 });
+    na_expect('ShakerMidRailHeight_mm 1000: the rail centred 1000 above the floor', set.fronts.map(f => [f.shaker.mid.z0, f.shaker.mid.z1]), [[965, 1035], [965, 1035]]);
+    const low = tall({ ShakerMidRail: 'One', ShakerMidRailHeight_mm: 300 });
+    na_expect('A height outside the panels leaves one panel, with a warning',
+              [low.fronts.map(f => !!f.shaker.mid), low.warnings.length], [[false, false], 2]);
+    const flat = tall({ ShakerMidRail: 'One', DoorStyle: 'Flat' });
+    na_expect('Flat doors take no mid rail', flat.fronts.map(f => f.shaker), [null, null]);
+    const drawers = R.na_resolve(na_cfg('drawers', { ShakerMidRail: 'One' }));
+    na_expect('Drawer fronts take no mid rail', drawers.fronts.some(f => f.shaker && f.shaker.mid), false);
+    const wall = R.na_resolve(na_cfg('wall', { WallHeight_mm: 250, ShakerMidRail: 'One' }));
+    na_expect('A wall door too short for two panels keeps one, with a warning', [wall.fronts.some(f => f.shaker && f.shaker.mid), wall.warnings.length > 0], [false, true]);
+    const pulls = tall({ ShakerMidRail: 'One', ShakerMidRailHeight_mm: 1265, HandleOrientation: 'Vertical', HandleCentreHeight_mm: 1265,
+                         HandleAssetKey: 'Na__Cabinetry__Handle__Type-06__LongDPull__cc320mm' });
+    na_expect('HandleCentreHeight_mm 1265: both pulls centred on the mid rail line',
+              pulls.handles.map(h => [h.orientation, h.anchor, h.z]), [['vertical', 'centre', 1265], ['vertical', 'centre', 1265]]);
+    const offDoor = tall({ HandleCentreHeight_mm: 2400 });
+    na_expect('A handle height off the door keeps the rule, with a warning',
+              [offDoor.handles.map(h => h.z), offDoor.warnings.length], [off.handles.map(h => h.z), 2]);
+    na_expect('The mid rail never changes the parts, handles or bounds',
+              [JSON.stringify(mid.parts) === JSON.stringify(off.parts), JSON.stringify(mid.handles) === JSON.stringify(off.handles), JSON.stringify(mid.bounds) === JSON.stringify(off.bounds)],
+              [true, true, true]);
+}
+
+na_suite('Dressing room upgrades: Glass/Mirror doors, multi-bars, 3 doors, glass shelves, mirror back, Sections & DoubleHanging (V2.7.15)');
+{
+    const r = n => Math.round(n * 10) / 10;
+    const onFive = z => Math.abs(z / 5 - Math.round(z / 5)) < 1e-9;
+
+    // 1. DoorPanelInfill + 2/3 glazing bars + custom bar width (EB03 glazed doors)
+    const glazed = R.na_resolve(na_cfg('wardrobe', {
+        Width_mm: 1000, TowerHeight_mm: 1970, DoorStyle: 'Shaker', DoorPanelInfill: 'Glass',
+        ShakerFrameWidth_mm: 75, ShakerMidRail: 'Two', ShakerMidRailWidth_mm: 25
+    }));
+    na_expect('Glazed Shaker doors: both doors have infill Glass and 2 glazing bars (25mm wide)',
+              glazed.fronts.map(f => [f.infill, f.shaker.mids.length, r(f.shaker.mids[0].z1 - f.shaker.mids[0].z0), f.shaker.mid]),
+              [['Glass', 2, 25, undefined], ['Glass', 2, 25, undefined]]);
+    const f0 = glazed.fronts[0];
+    const p1 = f0.shaker.mids[0].z0 - (f0.z0 + f0.shaker.rail);
+    const p2 = f0.shaker.mids[1].z0 - f0.shaker.mids[0].z1;
+    const p3 = (f0.z1 - f0.shaker.rail) - f0.shaker.mids[1].z1;
+    na_expect('Glazed 2-bar Shaker: 3 equal panes', [r(p1), r(p2), r(p3)], [r(p1), r(p1), r(p1)]);
+
+    const threeBars = R.na_resolve(na_cfg('wardrobe', { ShakerMidRail: 'Three', ShakerMidRailWidth_mm: 20, DoorPanelInfill: 'Mirror' }));
+    na_expect('Mirrored 3-bar Shaker: infill Mirror and 3 bars of 20mm',
+              [threeBars.fronts[0].infill, threeBars.fronts[0].shaker.mids.length, r(threeBars.fronts[0].shaker.mids[0].z1 - threeBars.fronts[0].shaker.mids[0].z0)],
+              ['Mirror', 3, 20]);
+
+    const shortTwo = R.na_resolve(na_cfg('wall', { WallHeight_mm: 300, ShakerMidRail: 'Two' }));
+    na_expect('Too short for 2 bars: warns and skips bars', [shortTwo.fronts[0].shaker.mids, shortTwo.warnings.length > 0], [undefined, true]);
+
+    // 2. Three doors across
+    const triple = R.na_resolve(na_cfg('wardrobe', { Width_mm: 1350, DoorCount: '3', HingeSide: 'Left' }));
+    na_expect('3 doors across: Left, Centre, Right with equal widths and outward/centre hinges',
+              triple.fronts.map(f => [f.name, r(f.x1 - f.x0), f.hinge]),
+              [['Door__Left', 447, 'Left'], ['Door__Centre', 447, 'Left'], ['Door__Right', 447, 'Right']]);
+    const narrowTriple = R.na_resolve(na_cfg('base', { Width_mm: 280, DoorCount: '3' }));
+    na_expect('280mm too narrow for 3 doors: falls back to 2 with warning',
+              [narrowTriple.fronts.length, narrowTriple.warnings], [2, ['Too narrow for three doors, so it has two.']]);
+
+    // 3. Glass shelving + Mirror back (NP03 loft & MockupCabinets)
+    const loftGlass = R.na_resolve(na_cfg('tall', {
+        Width_mm: 930, TowerHeight_mm: 2000, TowerDepth_mm: 350, PlinthHeight_mm: 100,
+        TowerFrontLayout: 'Open', TowerShelfCount: 4,
+        ShelfMaterialType: 'Glass', GlassShelfThickness_mm: 10,
+        MirrorBack: 'OpenZones', MirrorBackThickness_mm: 10
+    }));
+    const mb = na_part(loftGlass, 'MirrorBack');
+    const gShelves = na_role(loftGlass, 'shelf');
+    na_expect('Open glass shelving: MirrorBack 10mm thick flush against back panel, material mirror',
+              mb && [mb.role, mb.material, mb.y1 - mb.y0, mb.y1 === loftGlass.yBackPanelFront], ['mirrorBack', 'mirror', 10, true]);
+    na_expect('Open glass shelving: 4 glass shelves, 10mm thick, stopping flush at mirror front, all on 5mm grid',
+              [gShelves.length, gShelves.every(s => s.material === 'glass' && Math.abs((s.z1 - s.z0) - 10) < 1e-6),
+               gShelves.every(s => Math.abs(s.y1 - mb.y0) < 1e-6), gShelves.every(s => onFive(s.z1) && onFive(s.z0))],
+              [4, true, true, true]);
+    const closedOpenZones = R.na_resolve(na_cfg('tall', { TowerFrontLayout: 'Doors', MirrorBack: 'OpenZones' }));
+    const closedFull      = R.na_resolve(na_cfg('tall', { TowerFrontLayout: 'SplitDoors', MirrorBack: 'Full' }));
+    na_expect('MirrorBack OpenZones skips closed doors; Full adds one mirror per SplitDoors zone',
+              [na_role(closedOpenZones, 'mirrorBack').length, na_role(closedFull, 'mirrorBack').length], [0, 2]);
+
+    // 4. MockupCabinets Right Unit (Sections: 3 drawers at bottom 720mm + open glass shelving with mirror back above)
+    const mockupRight = R.na_resolve(na_cfg('tall', {
+        Width_mm: 930, TowerHeight_mm: 2000, TowerDepth_mm: 350, PlinthHeight_mm: 100,
+        TowerFrontLayout: 'Sections', DrawerLayout: 'Equal',
+        Section1Front: 'Drawers', Section1Height_mm: 720, Section1Count: 3,
+        Section2Front: 'Open', Section2Height_mm: 0, Section2Interior: 'Shelves', Section2Count: 3,
+        Section3Front: 'None', Section4Front: 'None',
+        ShelfMaterialType: 'Glass', GlassShelfThickness_mm: 10,
+        MirrorBack: 'OpenZones', MirrorBackThickness_mm: 10
+    }));
+    na_expect('MockupCabinets right: 3 equal drawer fronts (237mm each) + 3 drawer boxes + 1 fixed shelf',
+              [mockupRight.fronts.map(f => r(f.z1 - f.z0)), mockupRight.drawerBoxes.length, na_role(mockupRight, 'fixedShelf').length],
+              [[237, 237, 237], 3, 1]);
+    na_expect('MockupCabinets right: mirror back only in Open Sec2, 3 glass shelves in Sec2, zero warnings',
+              [na_role(mockupRight, 'mirrorBack').map(p => p.name), na_role(mockupRight, 'shelf').length,
+               na_role(mockupRight, 'shelf').every(s => s.material === 'glass' && s.z0 > na_part(mockupRight, 'FixedShelf__01').z1),
+               mockupRight.warnings],
+              [['MirrorBack__Sec2'], 3, true, []]);
+
+    // 5. MockupCabinets Left Unit (Sections: 2 rows of 3 Shaker doors of different heights)
+    const mockupLeft = R.na_resolve(na_cfg('wardrobe', {
+        Width_mm: 1310, TowerHeight_mm: 2000, TowerDepth_mm: 600, PlinthHeight_mm: 100,
+        TowerFrontLayout: 'Sections', DoorCount: '3', DoorStyle: 'Shaker',
+        Section1Front: 'SolidDoors', Section1Height_mm: 705, Section1Interior: 'Shelves', Section1Count: 1,
+        Section2Front: 'SolidDoors', Section2Height_mm: 0, Section2Interior: 'Hanging',
+        Section3Front: 'None', Section4Front: 'None'
+    }));
+    na_expect('MockupCabinets left: 6 Shaker doors (3 lower 702mm, 3 upper 1292mm), 1 fixed shelf, 1 rail',
+              [mockupLeft.fronts.length, r(mockupLeft.fronts[0].z1 - mockupLeft.fronts[0].z0),
+               r(mockupLeft.fronts[3].z1 - mockupLeft.fronts[3].z0), na_role(mockupLeft, 'fixedShelf').length, mockupLeft.rails.length],
+              [6, 702, 1292, 1, 1]);
+
+    // 6. EB03 Glazed Wardrobe (2 drawers + 3-pane glazed Shaker doors + double hanging)
+    const eb03 = R.na_resolve(na_cfg('wardrobe', {
+        Width_mm: 1000, TowerHeight_mm: 2100, TowerDepth_mm: 600, PlinthHeight_mm: 100,
+        TowerFrontLayout: 'Sections', DoorStyle: 'Shaker', DrawerLayout: 'Equal',
+        ShakerMidRail: 'Two', ShakerMidRailWidth_mm: 25, HatShelfDrop_mm: 0,
+        Section1Front: 'Drawers', Section1Height_mm: 500, Section1Count: 2,
+        Section2Front: 'GlassDoors', Section2Height_mm: 0, Section2Interior: 'DoubleHanging',
+        Section3Front: 'None', Section4Front: 'None'
+    }));
+    const ebDoors = eb03.fronts.filter(f => f.kind === 'door');
+    na_expect('EB03 glazed robe: 2 drawers + 2 glazed 2-bar Shaker doors + 2 hanging rails (Upper & Lower)',
+              [eb03.fronts.filter(f => f.kind === 'drawer').length, ebDoors.map(f => [f.infill, f.shaker.mids.length]),
+               eb03.rails.map(rl => rl.name), eb03.rails[0].z > eb03.rails[1].z, eb03.warnings],
+              [2, [['Glass', 2], ['Glass', 2]], ['HangingRail__Sec2__Upper', 'HangingRail__Sec2__Lower'], true, []]);
+
+    // 7. Reference Render Panel C (3-section tower: shoe shelves + open hanging + upper cupboard doors)
+    const panelC = R.na_resolve(na_cfg('wardrobe', {
+        Width_mm: 1000, TowerHeight_mm: 2200, TowerDepth_mm: 580, PlinthHeight_mm: 100,
+        TowerFrontLayout: 'Sections', HatShelfDrop_mm: 0,
+        Section1Front: 'Open', Section1Height_mm: 400, Section1Interior: 'Shelves', Section1Count: 2,
+        Section2Front: 'Open', Section2Height_mm: 0, Section2Interior: 'Hanging',
+        Section3Front: 'SolidDoors', Section3Height_mm: 450, Section3Interior: 'Shelves', Section3Count: 1,
+        Section4Front: 'None'
+    }));
+    na_expect('Panel C 3-section tower: 2 fixed shelves, 3 adjustable shelves, 1 hanging rail, 2 upper doors',
+              [na_role(panelC, 'fixedShelf').length, na_role(panelC, 'shelf').length, panelC.rails.length, panelC.fronts.length, panelC.warnings],
+              [2, 3, 1, 2, []]);
+
+    // 8. Zero collisions across all V2.7.15 dressing room configurations
+    const v15Cases = [glazed, threeBars, triple, loftGlass, closedFull, mockupRight, mockupLeft, eb03, panelC];
+    const v15Problems = [];
+    v15Cases.forEach((L, idx) => {
+        for (let i = 0; i < L.parts.length; i++) {
+            for (let j = i + 1; j < L.parts.length; j++) {
+                if (na_overlap(L.parts[i], L.parts[j])) v15Problems.push('case ' + idx + ': ' + L.parts[i].name + ' overlaps ' + L.parts[j].name);
+            }
+        }
+        L.drawerBoxes.forEach(box => box.parts.forEach(part => L.parts.forEach(board => {
+            if (na_overlap(part, board)) v15Problems.push('case ' + idx + ': ' + part.name + ' hits ' + board.name);
+        })));
+    });
+    na_expect('V2.7.15 dressing room configs: zero board, mirror back, glass shelf or drawer box overlaps', v15Problems, []);
+}
+
 na_suite('Widths');
 {
     const w400  = R.na_resolve(na_cfg('base', { Width_mm: 400 }));
@@ -362,11 +635,12 @@ na_suite('Invariants');
 {
     const problems = [];
     let cases = 0;
-    ['base', 'drawers', 'wall', 'tall', 'wardrobe', 'housing'].forEach(product => {
+    ['base', 'drawers', 'belfast', 'wall', 'tall', 'wardrobe', 'housing'].forEach(product => {
         ['Flat', 'Shaker', 'Recessed', 'Handleless'].forEach(style => {
             [150, 300, 450, 600, 800, 1000, 1200].forEach(width => {
-                const extra = (product === 'housing') ? { TowerFrontLayout: 'Housing' } : {};
-                const L = R.na_resolve(na_cfg(product === 'housing' ? 'tall' : product, Object.assign({ DoorStyle: style, Width_mm: width }, extra)));
+                const extra = (product === 'housing') ? { TowerFrontLayout: 'Housing' } : ((product === 'belfast') ? { BaseFrontLayout: 'BelfastSink' } : {});
+                const baseProduct = (product === 'housing') ? 'tall' : ((product === 'belfast') ? 'base' : product);
+                const L = R.na_resolve(na_cfg(baseProduct, Object.assign({ DoorStyle: style, Width_mm: width }, extra)));
                 const tag = product + '/' + style + '/' + width;
                 cases += 1;
                 for (let i = 0; i < L.parts.length; i++) {

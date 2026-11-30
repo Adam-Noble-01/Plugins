@@ -106,17 +106,25 @@ module Na__AssemblyRunSystem
             counts[:boards]       = FrameworkBuilder.na_build_boards(definition.entities, layout, elements, config)
             worktops              = FrameworkBuilder.na_build_worktops(definition.entities, layout, elements)
             counts[:worktops]     = worktops.length
-            plinths               = FrameworkBuilder.na_build_plinths(definition.entities, layout, elements)        # <-- V2.7.6
+            upstands              = FrameworkBuilder.na_build_upstands(definition.entities, layout, elements)        # <-- V2.7.11
+            counts[:upstands]     = upstands.length
+            cornices              = FrameworkBuilder.na_build_cornices(definition.entities, layout, elements)        # <-- V2.7.11
+            counts[:cornices]     = cornices.length
+            light_pelmets         = FrameworkBuilder.na_build_light_pelmets(definition.entities, layout, elements)   # <-- V2.7.11
+            counts[:light_pelmets]= light_pelmets.length
+            plinths               = FrameworkBuilder.na_build_plinths(definition.entities, layout, elements)         # <-- V2.7.6
             counts[:plinths]      = plinths.length
-            top_fillers           = FrameworkBuilder.na_build_top_fillers(definition.entities, layout, elements)    # <-- V2.7.6
+            top_fillers           = FrameworkBuilder.na_build_top_fillers(definition.entities, layout, elements)     # <-- V2.7.6
             counts[:top_fillers]  = top_fillers.length
             counts[:spans]        = components.length
 
             elements[:temporary].each { |instance| instance.erase! if instance.valid? }
             DebugTools.na_debug_geometry("Run #{run_id}: #{counts[:spans]} spans, #{counts[:posts]} posts, #{counts[:columns]} columns, " \
                                          "#{counts[:corners]} corner blocks, #{counts[:corner_units]} corner units, framework #{counts[:framework]} members, " \
-                                         "#{counts[:cills]} cills, #{counts[:boards]} window boards, #{counts[:worktops]} worktops")
+                                         "#{counts[:cills]} cills, #{counts[:boards]} window boards, #{counts[:worktops]} worktops, " \
+                                         "#{counts[:upstands]} upstands, #{counts[:cornices]} cornices, #{counts[:light_pelmets]} light pelmets")
             { :components => components, :warnings => elements[:warnings], :counts => counts, :worktops => worktops,
+              :upstands => upstands, :cornices => cornices, :light_pelmets => light_pelmets,
               :plinths => plinths, :top_fillers => top_fillers }
         end
         # ---------------------------------------------------------------
@@ -170,32 +178,55 @@ module Na__AssemblyRunSystem
 # REGION | Cabinet Infill Blocks
 # -----------------------------------------------------------------------------
 
-        # SUB FUNCTION | Stand a Cabinet Infill Block as Tall as the Unit Beside It
+        # SUB FUNCTION | Fit Cabinet Infill Blocks and Decorative End Panels to Adjacent Units
         # ------------------------------------------------------------
-        # The resolver gives every infill block the run's Infill Height (a
-        # base unit's 870), because it does not know the units' heights. A
-        # block beside a 2120 wardrobe stood 870 tall (16-Nov-2026), so here,
-        # with the elements built, each block takes the top of the nearest
-        # span on its leg. A block with no span beside it keeps the setting.
+        # The resolver gives every infill / end panel the run's default extents
+        # because it does not know the built units' heights, depths or finishes.
+        # Here, with the elements built, each takes the vertical bounds, door
+        # front depth and door finish of the nearest span on its leg (fixing
+        # wall-unit infills and sizing floor-to-worktop EndPanels accurately).
         def self.na_fit_infill_heights!(layout, type_values)
             return if layout[:settings][:frames]
-            resolver = Na__AssemblyStudio::Na__InteriorCabinetrySystem::Na__LayoutResolver
-            tops     = type_values.transform_values do |values|
-                effective = resolver.na_effective(values)
-                effective[:z_base] + effective[:height]
-            end
-            towers   = type_values.transform_values { |values| resolver.na_effective(values)[:type] == "Tower" }
-            soffit   = layout[:settings][:soffit_height].to_f
+            resolver   = Na__AssemblyStudio::Na__InteriorCabinetrySystem::Na__LayoutResolver
+            effectives = type_values.transform_values { |values| resolver.na_effective(values) }
+            soffit     = layout[:settings][:soffit_height].to_f
+            corners    = Array(layout[:corners])
             layout[:legs].each do |leg|
                 items = Array(leg[:items])
                 items.each_with_index do |item, index|
-                    next unless item[:kind] == Defaults::NA_ITEM_COLUMN && item[:role] == Defaults::NA_COLUMN_INFILL
+                    next unless item[:kind] == Defaults::NA_ITEM_COLUMN &&
+                                [Defaults::NA_COLUMN_INFILL, Defaults::NA_COLUMN_END_PANEL].include?(item[:role])
                     beside = (items[0...index].reverse + items[(index + 1)..]).find { |other| other[:kind] == Defaults::NA_ITEM_SPAN }
-                    item[:z1] = tops[beside[:type]] if beside && tops[beside[:type]]
-                    # V2.7.6: beside a tall unit with a soffit set, the block
-                    # stands to the soffit (the lining of a recess)
-                    next unless beside && soffit > 0.0 && towers[beside[:type]]
-                    item[:z1] = [soffit, item[:z1].to_f].max
+                    code   = beside ? beside[:type] : type_values.keys.first
+                    eff    = code ? effectives[code] : nil
+                    values = code ? type_values[code] : nil
+                    next unless eff && values
+
+                    has_fronts   = Na__AssemblyStudio::Na__InteriorCabinetrySystem::Na__LayoutResolver.na_has_fronts?(eff)
+                    front_depth  = has_fronts ? (eff[:front_standoff].to_f + eff[:front_thickness]) : 0.0
+                    is_end_panel = (item[:role] == Defaults::NA_COLUMN_END_PANEL)
+                    if eff[:type] == "Wall"
+                        drop      = (eff[:style] == "Handleless" && has_fronts && eff[:wall_downstand]) ? eff[:wall_overhang] : 0.0
+                        item[:z0] = eff[:z_base] - drop
+                        item[:z1] = eff[:z_base] + eff[:height]
+                    else
+                        item[:z0] = 0.0
+                        item[:z1] = eff[:z_base] + eff[:height]
+                        item[:z1] = [soffit, item[:z1].to_f].max if soffit > 0.0 && eff[:type] == "Tower"
+                    end
+
+                    open_corner = !is_end_panel && (
+                        (leg[:corner_start] && corners[leg[:corner_start]] && corners[leg[:corner_start]][:kind] == Defaults::NA_CORNER_OPEN &&
+                            item[:s0].to_f <= leg[:setback_start].to_f + 0.5) ||
+                        (leg[:corner_end] && corners[leg[:corner_end]] && corners[leg[:corner_end]][:kind] == Defaults::NA_CORNER_OPEN &&
+                            item[:s1].to_f >= leg[:length].to_f - leg[:setback_end].to_f - 0.5)
+                    )
+                    # V2.7.14: an EndPanel stands EndPanelProud_mm past the door faces
+                    # beside it (0 flush, as 2.7.11 built it), so it guards the doors'
+                    # edges and reads as a frame (SK02 Doggy Room, 29-Nov-2026).
+                    proud              = is_end_panel ? layout[:settings][:end_panel_proud].to_f : 0.0
+                    item[:y0]          = open_corner ? -eff[:depth] : -(eff[:depth] + front_depth + proud)
+                    item[:material_id] = values["Na__CabinetConfig__DoorMaterialId"].to_s
                 end
             end
         end

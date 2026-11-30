@@ -131,6 +131,71 @@ module Na__InteriorCabinetrySystem
         end
         # ---------------------------------------------------------------
 
+        # FUNCTION | Fit a Textured Material Exactly 0..1 Across One Face (V2.7.16)
+        # ------------------------------------------------------------
+        # Uses 3 affine pins (bottom-left -> 0,0, bottom-right -> 1,0,
+        # top-left -> 0,1) so textured materials such as MAT140__Mirror__ClearDefault
+        # span each individual pane once without tiling seams or projective
+        # distortion (Q = 1.0 everywhere, preserving the single shared SSOT
+        # material in SketchUp and TrueVision 3D GLB export). Optional
+        # ref_points allow split front planes (e.g. a grooved mirror door) to
+        # share one seamless continuous UV span.
+        #
+        # @param face       [Sketchup::Face, nil]
+        # @param material   [Sketchup::Material, nil]
+        # @param ref_points [Array<Geom::Point3d>, nil] optional span reference points
+        # @return [Boolean]
+        def self.na_fit_face_uv(face, material, ref_points = nil)
+            return false unless face && face.valid? && material && material.valid?
+            return false unless material.texture && material.texture.valid?
+
+            verts = face.vertices
+            return false if verts.length < 3
+
+            n = face.normal
+            if n.z.abs < 0.99
+                u_axis = Geom::Vector3d.new(0, 0, 1).cross(n).normalize
+                v_axis = n.cross(u_axis).normalize
+            else
+                u_axis = Geom::Vector3d.new(1, 0, 0)
+                v_axis = n.cross(u_axis).normalize
+            end
+
+            origin = verts.first.position
+            pts    = (ref_points && !ref_points.empty?) ? ref_points : verts.map(&:position)
+            u_vals = pts.map { |pt| (pt - origin).dot(u_axis) }
+            v_vals = pts.map { |pt| (pt - origin).dot(v_axis) }
+            u_min, u_max = u_vals.min, u_vals.max
+            v_min, v_max = v_vals.min, v_vals.max
+            return false if (u_max - u_min) < 1e-4 || (v_max - v_min) < 1e-4
+
+            p_bl = origin.offset(u_axis, u_min).offset(v_axis, v_min)
+            p_br = origin.offset(u_axis, u_max).offset(v_axis, v_min)
+            p_tl = origin.offset(u_axis, u_min).offset(v_axis, v_max)
+
+            uv_map = [
+                p_bl, Geom::Point3d.new(0.0, 0.0, 0.0),
+                p_br, Geom::Point3d.new(1.0, 0.0, 0.0),
+                p_tl, Geom::Point3d.new(0.0, 1.0, 0.0)
+            ]
+            face.position_material(material, uv_map, true)
+            true
+        rescue StandardError => e
+            DebugTools.na_debug_warn("Cabinetry mirror UV fit skipped: #{e.message}")
+            false
+        end
+        # ---------------------------------------------------------------
+
+        # FUNCTION | Fit Untiled 0..1 UVs Across Every Face of a Solid Group (V2.7.16)
+        # ------------------------------------------------------------
+        def self.na_fit_group_uv(group, material)
+            return false unless group && group.valid? && material && material.valid?
+            return false unless material.texture && material.texture.valid?
+            group.entities.grep(Sketchup::Face).each { |face| na_fit_face_uv(face, material) }
+            true
+        end
+        # ---------------------------------------------------------------
+
 # endregion -------------------------------------------------------------------
 
 # -----------------------------------------------------------------------------

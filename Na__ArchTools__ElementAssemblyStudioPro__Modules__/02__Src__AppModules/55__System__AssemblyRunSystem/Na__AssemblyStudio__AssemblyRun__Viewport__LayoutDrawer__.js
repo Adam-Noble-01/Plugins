@@ -83,8 +83,9 @@
     // span of a type reads alike in both drawings.
     var NA_TYPE_TINTS      = ['#cfe3f7', '#d8efd2', '#fbe3c2', '#e6d9f3', '#f7d5d9', '#cdeeee', '#eee9c4', '#dcdfe6'];
     var NA_TYPE_INKS       = ['#245fa8', '#2b7535', '#9c5d00', '#6a4696', '#a23645', '#1f7d7d', '#7d7420', '#4a5563'];
-    var NA_COLOUR_INFILL   = '#c9ced4';
-    var NA_COLOUR_LIBRARY  = '#cbbd9f';
+    var NA_COLOUR_INFILL    = '#c9ced4';
+    var NA_COLOUR_END_PANEL = '#b5c2ce';
+    var NA_COLOUR_LIBRARY   = '#cbbd9f';
     var NA_COLOUR_POST     = '#5d6670';
     var NA_COLOUR_CORNER   = '#aab2bb';
     var NA_COLOUR_CILL     = '#e6d3b3';                                         // <-- The window tab's Sapele cill, lightened for a drawing
@@ -326,6 +327,7 @@
 
     function na_item_fill(item) {
         if (item.kind === 'Post') return NA_COLOUR_POST;
+        if (item.role === 'EndPanel') return NA_COLOUR_END_PANEL;
         if (item.role === 'Vale260' || item.role === 'Vale290') return NA_COLOUR_LIBRARY;
         return NA_COLOUR_INFILL;
     }

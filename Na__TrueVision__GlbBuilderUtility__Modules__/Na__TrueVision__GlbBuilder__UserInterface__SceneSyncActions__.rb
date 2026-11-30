@@ -51,6 +51,12 @@ module TrueVision3D
             when 'scenesync_set_type'
                 result = self.Na__SceneSync__SetType(model, params['pid'], params['type'].to_s.empty? ? nil : params['type'].to_s)
                 self.Na__UserInterface__PushStatus(dialog, result[:message], 'error') unless result[:success]
+            when 'scenesync_set_presentation'
+                result = self.Na__SceneSync__SetPresentation(model, params['pid'], params)
+                self.Na__UserInterface__PushStatus(dialog, result[:message], 'error') unless result[:success]
+            when 'scenesync_enable_coded'
+                result = self.Na__SceneSync__EnableCodedScenes(model)
+                self.Na__UserInterface__PushStatus(dialog, result[:success] ? "Switched on #{result[:count]} coded tour scene(s)." : result[:message], result[:success] ? 'info' : 'error')
             when 'scenesync_detach'
                 result = self.Na__SceneSync__Detach(model, params['pid'])
                 self.Na__UserInterface__PushStatus(dialog, result[:success] ?

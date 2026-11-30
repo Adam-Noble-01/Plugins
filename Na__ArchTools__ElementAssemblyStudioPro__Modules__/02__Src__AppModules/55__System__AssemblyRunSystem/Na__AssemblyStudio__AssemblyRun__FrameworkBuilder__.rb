@@ -96,6 +96,9 @@ module Na__AssemblyRunSystem
         NA_CILL_GROUP        = "Na__Run__Cill".freeze
         NA_BOARD_GROUP       = "Na__Run__WindowBoard".freeze
         NA_WORKTOP_GROUP     = "Na__Run__Worktop".freeze
+        NA_UPSTAND_GROUP     = "Na__Run__WorktopUpstand".freeze                  # <-- V2.7.11 WorktopUpstand: mitred upstand along back wall face
+        NA_CORNICE_GROUP     = "Na__Run__Cornice".freeze                         # <-- V2.7.11 Cornice: mitred wall unit top cornice
+        NA_LIGHT_PELMET_GROUP = "Na__Run__LightPelmet".freeze                    # <-- V2.7.11 LightPelmet: mitred wall unit bottom light pelmet
         NA_PLINTH_GROUP      = "Na__Run__Plinth".freeze                          # <-- V2.7.6 JoinPlinths: one kickboard per stretch of floor units
         NA_EDGE_JOINERY      = "MTE103__LineColour__DarkGrey__L40".freeze        # <-- V2.7.6: a Cabinets run's worktop, kickboard and top filler, as the cabinets' boards
         NA_TOP_FILLER_GROUP  = "Na__Run__TopFiller".freeze                       # <-- V2.7.6 SoffitHeight_mm: one filler per stretch of tall units
@@ -331,6 +334,122 @@ module Na__AssemblyRunSystem
             holder.erase! if holder && holder.valid? && holder.entities.length.zero?
             built
         end
+        # ---------------------------------------------------------------
+
+        # FUNCTION | ONE Mitred Upstand Along the Back Wall Face of Every Worktop (V2.7.11)
+        # ------------------------------------------------------------
+        # Sits flush on top of the worktop (worktop_top .. worktop_top + height)
+        # along y = -thickness..0 of the worktop stretch centreline, matching
+        # WorktopMaterialId and NA_EDGE_JOINERY.
+        # @return [Array<Hash>] one row per upstand built (string keys, mm)
+        def self.na_build_upstands(entities, layout, elements)
+            v = layout[:settings]
+            return [] unless v[:worktop] && v[:worktop_upstand] && !Array(layout[:worktops]).empty?
+            holder = nil
+            built  = []
+            height    = v[:worktop_upstand_height].to_f
+            thickness = v[:worktop_upstand_thickness].to_f
+            layout[:worktops].each do |stretch|
+                size = na_worktop_size(stretch, elements)
+                next unless size
+                z0      = size[:top] + v[:worktop_thickness].to_f
+                z1      = z0 + height
+                profile = [[-thickness, z0], [0.0, z0], [0.0, z1], [-thickness, z1]]
+                name    = format("Na__RunUpstand__%02d", stretch[:index] + 1)
+                holder ||= na_holder(entities, NA_UPSTAND_GROUP)
+                solid   = na_sweep(holder.entities, name, stretch[:centreline], stretch[:closed], profile)
+                unless solid
+                    elements[:warnings] << "The worktop upstand over #{stretch[:spans].first}...#{stretch[:spans].last} could not be drawn."
+                    next
+                end
+                material = na_worktop_material(v, size[:values], elements[:warnings])
+                na_finish(solid, material, NA_EDGE_JOINERY)
+                built << { "name" => name, "spans" => stretch[:spans], "bottom_mm" => z0.round(1), "top_mm" => z1.round(1),
+                           "height_mm" => height.round(1), "thickness_mm" => thickness.round(1), "solid" => solid.manifold? }
+            end
+            holder.erase! if holder && holder.valid? && holder.entities.length.zero?
+            built
+        end
+        # ---------------------------------------------------------------
+
+        # FUNCTION | ONE Mitred Top Cornice Along Every Wall, Tall or Wardrobe Stretch (V2.7.11 / V2.7.15)
+        # ------------------------------------------------------------
+        # @return [Array<Hash>] one row per cornice built (string keys, mm)
+        def self.na_build_cornices(entities, layout, elements)
+            v = layout[:settings]
+            stretches = layout.key?(:cornice_trims) ? Array(layout[:cornice_trims]) : Array(layout[:wall_trims])
+            return [] unless v[:cornice] && !stretches.empty?
+            na_build_wall_trim_set(entities, stretches, elements, :cornice, NA_CORNICE_GROUP, "Na__RunCornice",
+                                   v[:cornice_height].to_f, v[:cornice_projection].to_f, v[:cornice_profile].to_s)
+        end
+        # ---------------------------------------------------------------
+
+        # FUNCTION | ONE Mitred Bottom Light Pelmet Along Every Wall Unit Stretch (V2.7.11)
+        # ------------------------------------------------------------
+        # @return [Array<Hash>] one row per light pelmet built (string keys, mm)
+        def self.na_build_light_pelmets(entities, layout, elements)
+            v = layout[:settings]
+            stretches = layout.key?(:pelmet_trims) ? Array(layout[:pelmet_trims]) : Array(layout[:wall_trims])
+            return [] unless v[:light_pelmet] && !stretches.empty?
+            na_build_wall_trim_set(entities, stretches, elements, :light_pelmet, NA_LIGHT_PELMET_GROUP, "Na__RunLightPelmet",
+                                   v[:light_pelmet_height].to_f, v[:light_pelmet_projection].to_f, v[:light_pelmet_profile].to_s)
+        end
+        # ---------------------------------------------------------------
+
+        # SUB FUNCTION | Sweep Either Cornices or Light Pelmets Along Trim Stretches (V2.7.11 / V2.7.15)
+        # ------------------------------------------------------------
+        def self.na_build_wall_trim_set(entities, stretches, elements, kind, group_name, item_prefix, height, projection, style)
+            holder = nil
+            built  = []
+            stretches.each do |stretch|
+                size = na_wall_trim_size(stretch, elements)
+                next unless size
+                z0   = (kind == :cornice) ? size[:top] : (size[:bottom] - height)
+                z1   = (kind == :cornice) ? (size[:top] + height) : size[:bottom]
+                fronts = size[:front_per_leg] || size[:front]
+                path = RunCills.na_trim_centreline(stretch[:centreline], fronts, stretch[:closed],
+                                                   stretch[:return_start] == true, stretch[:return_end] == true)
+                next if path.length < 2
+                seat_ref  = fronts.is_a?(Array) ? fronts.min : fronts
+                back_seat = na_trim_back_seat(path, seat_ref, stretch[:closed])
+                profile   = RunCills.na_trim_profile(kind, style, z0, z1, projection, back_seat)
+                name      = format("%s__%02d", item_prefix, stretch[:index] + 1)
+                holder  ||= na_holder(entities, group_name)
+                solid     = na_sweep(holder.entities, name, path, stretch[:closed], profile)
+                unless solid
+                    elements[:warnings] << "The #{kind == :cornice ? 'cornice' : 'light pelmet'} along #{stretch[:spans].first}...#{stretch[:spans].last} could not be drawn."
+                    next
+                end
+                na_finish(solid, size[:material], NA_EDGE_JOINERY)
+                na_smooth_trim_curves(solid, 22.5) if style == "Cavetto"
+                built << { "name" => name, "spans" => stretch[:spans], "bottom_mm" => z0.round(1), "top_mm" => z1.round(1),
+                           "height_mm" => height.round(1), "projection_mm" => projection.round(1), "profile" => style,
+                           "return_start" => stretch[:return_start] == true, "return_end" => stretch[:return_end] == true,
+                           "solid" => solid.manifold? }
+            end
+            holder.erase! if holder && holder.valid? && holder.entities.length.zero?
+            built
+        end
+        private_class_method :na_build_wall_trim_set
+        # ---------------------------------------------------------------
+
+        # HELPER FUNCTION | Smooth Curved Moulding Seams Under Threshold Angle (V2.7.13)
+        # ------------------------------------------------------------
+        # Keeps sharp fillets, top/bottom arrises and 90-degree mitre corners crisp
+        # while smoothing interior concave cove facets (22.5 deg standard).
+        def self.na_smooth_trim_curves(group, max_deg = 22.5)
+            return unless group && group.valid?
+            limit = max_deg.degrees
+            group.entities.grep(Sketchup::Edge).each do |edge|
+                faces = edge.faces
+                next unless faces.length == 2
+                angle = faces[0].normal.angle_between(faces[1].normal)
+                next unless angle > 0.001 && angle <= limit
+                edge.soft   = true
+                edge.smooth = true
+            end
+        end
+        private_class_method :na_smooth_trim_curves
         # ---------------------------------------------------------------
 
         # FUNCTION | ONE Kickboard Along Each Stretch of Floor Units (V2.7.6)
@@ -720,8 +839,9 @@ module Na__AssemblyRunSystem
                 values = elements[:values][code]
                 next nil unless values
                 unit = resolver.na_effective(values)
+                has_fronts = resolver.na_has_fronts?(unit)
                 { :code => code, :values => values, :top => unit[:z_base] + unit[:height],
-                  :front => unit[:depth] + (unit[:layout] == "Open" ? 0.0 : unit[:front_standoff].to_f + unit[:front_thickness]) }   # <-- V2.7.8: a gap behind the fronts
+                  :front => unit[:depth] + (has_fronts ? unit[:front_standoff].to_f + unit[:front_thickness] : 0.0) }   # <-- V2.7.8 / V2.7.15
             end
             return nil if sizes.empty?
 
@@ -784,6 +904,56 @@ module Na__AssemblyRunSystem
               :thickness => sizes.first[:thickness], :material => na_material(sizes.first[:values]["Na__CabinetConfig__DoorMaterialId"]) }
         end
         private_class_method :na_top_filler_size
+        # ---------------------------------------------------------------
+
+        # HELPER FUNCTION | The Trim Units' Vertical Bounds, Per-Leg Door Front Depth and Finish (V2.7.11 / V2.7.15)
+        # ------------------------------------------------------------
+        # @return [Hash, nil] { :bottom, :top, :front, :front_per_leg, :material }
+        def self.na_wall_trim_size(stretch, elements)
+            resolver = Na__AssemblyStudio::Na__InteriorCabinetrySystem::Na__LayoutResolver
+            by_code  = {}
+            sizes = stretch[:types].filter_map do |code|
+                values = elements[:values][code]
+                next nil unless values
+                unit       = resolver.na_effective(values)
+                has_fronts = resolver.na_has_fronts?(unit)
+                drop       = (unit[:type] == "Wall" && unit[:style] == "Handleless" && has_fronts && unit[:wall_downstand]) ? unit[:wall_overhang] : 0.0
+                row        = { :values => values, :bottom => unit[:z_base] - drop, :top => unit[:z_base] + unit[:height],
+                               :front => unit[:depth] + (has_fronts ? unit[:front_standoff].to_f + unit[:front_thickness] : 0.0) }
+                by_code[code] = row
+                row
+            end
+            return nil if sizes.empty?
+
+            max_front = sizes.map { |size| size[:front] }.max
+            seg_count = stretch[:closed] ? stretch[:centreline].length : [stretch[:centreline].length - 1, 0].max
+            leg_types = Array(stretch[:leg_types])
+            front_per_leg = if leg_types.length == seg_count && seg_count > 1
+                                leg_types.map do |codes|
+                                    leg_fronts = Array(codes).filter_map { |c| by_code[c] && by_code[c][:front] }
+                                    leg_fronts.empty? ? max_front : leg_fronts.max
+                                end
+                            else
+                                nil
+                            end
+            { :bottom => sizes.map { |size| size[:bottom] }.min, :top => sizes.map { |size| size[:top] }.max,
+              :front => max_front, :front_per_leg => front_per_leg,
+              :material => na_material(sizes.first[:values]["Na__CabinetConfig__DoorMaterialId"]) }
+        end
+        private_class_method :na_wall_trim_size
+        # ---------------------------------------------------------------
+
+        # HELPER FUNCTION | Seating Width of a Wall Trim Back Over the Cabinet (V2.7.11)
+        # ------------------------------------------------------------
+        def self.na_trim_back_seat(path, front_depth, closed)
+            count = closed ? path.length : path.length - 1
+            shortest = (0...count).map do |index|
+                Na__AssemblyStudio::Na__AssemblyRunSystem::Na__PathMath.na_distance(path[index], path[(index + 1) % path.length])
+            end.min.to_f
+            limit = [40.0, front_depth.to_f * 0.45, shortest * 0.4].min
+            shortest < 37.5 ? [limit, 10.0].max : [limit, 15.0].max
+        end
+        private_class_method :na_trim_back_seat
         # ---------------------------------------------------------------
 
         # HELPER FUNCTION | The Worktop's Finish: Its Own, Else the Units' Carcass

@@ -23,7 +23,7 @@
 # PRODUCTS (the 'type' an agent passes)
 #   casement, sash, single, double, bifold, sliding   windows and exterior doors (one flat config)
 #   interior_door                                     interior doors (Na__DoorConfig__ keys)
-#   base, drawers, wall, tall, wardrobe               cabinets (Na__CabinetConfig__ keys)
+#   base, drawers, wall, tall, wardrobe, bench        cabinets (Na__CabinetConfig__ keys; bench from V2.7.12)
 #   Door and cabinet keys may be given without their prefix.
 #
 # WHAT A NEW ELEMENT STARTS FROM (what the dialog would send)
@@ -63,7 +63,8 @@ module Na__McpOperations
         'drawers'       => { 'system' => 'cabinet',       'family' => 'Cabinet',      'type' => 'Drawers' },
         'wall'          => { 'system' => 'cabinet',       'family' => 'Cabinet',      'type' => 'Wall' },
         'tall'          => { 'system' => 'cabinet',       'family' => 'Cabinet',      'type' => 'Tall' },
-        'wardrobe'      => { 'system' => 'cabinet',       'family' => 'Cabinet',      'type' => 'Wardrobe' }
+        'wardrobe'      => { 'system' => 'cabinet',       'family' => 'Cabinet',      'type' => 'Wardrobe' },
+        'bench'         => { 'system' => 'cabinet',       'family' => 'Cabinet',      'type' => 'Bench' }     # <-- V2.7.12: an open boot room bench (a Base unit, fronts Bench)
     }.freeze
 
     NA_SYSTEM_LABELS = {
@@ -121,16 +122,34 @@ module Na__McpOperations
     NA_WIDE_PRODUCTS  = %w[double bifold sliding].freeze
     NA_WIDE_WIDTH_MAX = 8000
 
+    # V2.7.12 / V2.7.15: a Bench runs to 3000; tall / wardrobe units run to 2400
+    # so 3-door dressing room robes (e.g. 1310-1800 mm) are accepted directly.
+    NA_BENCH_WIDTH_MAX = 3000
+    NA_TOWER_WIDTH_MAX = 2400
+
     # What an agent must know about a setting that its control does not say.
     NA_TRANSOM_NOTE = 'Given and stored from the BOTTOM of the clear frame opening to the underside of the transom; ' \
                       'the dialog box shows it from the top. Setting transoms from 0 to 1 seeds transom 1 as the dialog does.'
+    NA_SECTION_NOTE = 'Multi-Section Tower (TowerFrontLayout: "Sections"): Section 1 is at the bottom up to Section 4 at the top. ' \
+                      'Set Section<N>Height_mm to 0 to auto-fill remaining carcass height. Section<N>Count sets drawer count (when Drawers) or shelf count (when Shelves). ' \
+                      'Doors inherits DoorPanelInfill; SolidDoors, GlassDoors and MirrorDoors override the infill for that section.'
     NA_PARAMETER_NOTES = {
         'transom_1_y_mm'                   => NA_TRANSOM_NOTE,
         'transom_2_y_mm'                   => NA_TRANSOM_NOTE,
         'transom_3_y_mm'                   => NA_TRANSOM_NOTE,
         'double_door_active_leaf_width_mm' => "'EQ' for equal leaves, or the active leaf's width in mm (both leaves at least 300).",
         'casement_overrides'               => 'Per Casement Settings: an object keyed "opening:cell:panel" (e.g. "0:0:0"), each holding the fields in the catalogue pattern (left_stile_mm, ...).',
-        'removed_casements'                => 'Casements clicked off in the preview: a list of "opening:cell:panel" keys.'
+        'removed_casements'                => 'Casements clicked off in the preview: a list of "opening:cell:panel" keys.',
+        'Na__CabinetConfig__DoorPanelInfill' => 'Solid (default), Glass (hollow manifold Shaker frame + 6 mm SSOT glass panes so the interior is visible), or Mirror (mirrored recessed Shaker panel faces with solid timber back, or mirror front face on Flat).',
+        'Na__CabinetConfig__ShakerMidRail'   => 'Horizontal rails / glazing bars across Shaker doors: None, One (centred at ShakerMidRailHeight_mm or door middle), Two (3 equal panes, e.g. EB03 glazed doors), or Three (4 equal panes).',
+        'Na__CabinetConfig__ShakerMidRailWidth_mm' => 'Height of horizontal mid rails / glazing bars in mm (0 matches the outer Shaker rail width; e.g. 25 for slim glazing bars).',
+        'Na__CabinetConfig__TowerFrontLayout' => 'Doors (full height), SplitDoors (two rows), Sections (up to 4 stacked sections mixing Doors/SolidDoors/GlassDoors/MirrorDoors/Drawers/Open), Housing (appliances), or Open.',
+        'Na__CabinetConfig__Section1Front'   => NA_SECTION_NOTE,
+        'Na__CabinetConfig__Section2Front'   => NA_SECTION_NOTE,
+        'Na__CabinetConfig__Section3Front'   => NA_SECTION_NOTE,
+        'Na__CabinetConfig__Section4Front'   => NA_SECTION_NOTE,
+        'Na__CabinetConfig__ShelfMaterialType' => 'Carcass (board shelves) or Glass (SSOT clear glass adjustable shelves using GlassShelfThickness_mm, default 10 mm; structural fixed/hat shelves stay carcass board).',
+        'Na__CabinetConfig__MirrorBack'      => 'None, OpenZones (SSOT mirror back inside open units and Open sections of Sections towers, stopping shelves flush in front of the mirror), or Full (all non-drawer interior zones, e.g. behind glass doors).'
     }.freeze
 
 # endregion -------------------------------------------------------------------
@@ -203,7 +222,9 @@ module Na__McpOperations
         when 'cabinet'
             type = values['Na__CabinetConfig__UnitType'].to_s
             return 'wall' if type == 'Wall'
-            return (values['Na__CabinetConfig__TowerInterior'] == 'Hanging' ? 'wardrobe' : 'tall') if type == 'Tower'
+            return (%w[Hanging DoubleHanging].include?(values['Na__CabinetConfig__TowerInterior']) ? 'wardrobe' : 'tall') if type == 'Tower'
+
+            return 'bench' if values['Na__CabinetConfig__BaseFrontLayout'] == 'Bench'   # <-- V2.7.12
 
             values['Na__CabinetConfig__BaseFrontLayout'] == 'Drawers' ? 'drawers' : 'base'
         else
@@ -256,11 +277,13 @@ module Na__McpOperations
         k = NA_KEY_PREFIX['cabinet']
         defaults = na_system_catalogue('cabinet')['product_defaults'] || {}
         case product_key
+        when 'bench'                                                           # <-- V2.7.12: the product defaults below set its frame
+            block[k + 'UnitType'] = 'Base'
         when 'base', 'drawers'
             block[k + 'UnitType'] = 'Base'
             if product_key == 'drawers'
                 block[k + 'BaseFrontLayout'] = 'Drawers'
-            elsif block[k + 'BaseFrontLayout'] == 'Drawers'
+            elsif %w[Drawers Bench].include?(block[k + 'BaseFrontLayout'])
                 block[k + 'BaseFrontLayout'] = 'Doors'
             end
         when 'wall'
@@ -443,18 +466,43 @@ module Na__McpOperations
             control.key?('default') ? na_check_like(control['default'], value) : ([true, false].include?(value) ? nil : 'must be true or false')
         when 'select', 'binary_toggle', 'multiway_toggle'
             options = na_option_values(control)
-            options = na_runtime_options(key) if options.empty?
+            runtime = na_runtime_options(key)
+            options = options | runtime if runtime && !runtime.empty?
             return na_check_like(control['default'], value) if options.nil? || options.empty?
             return nil if options.include?(value)
 
             "#{value.inspect} is not offered: #{options.first(12).map(&:inspect).join(', ')}#{options.length > 12 ? " and #{options.length - 12} more (entity_studio assets)" : ''}"
         when 'material_cards'
-            value.is_a?(String) && !value.strip.empty? ? nil : 'must be a material id (entity_studio assets kind: finishes)'
+            return 'must be a material id (entity_studio assets kind: finishes)' unless value.is_a?(String) && !value.strip.empty?
+
+            # V2.7.12: an id the SSOT library does not hold built its parts
+            # unpainted in silence (SK02 Doggy Room, 29-Nov-2026: the SketchUp
+            # name MAT120__Wood__TimberDefault given for the id MAT120__GenericWood).
+            known = na_material_ids
+            return nil if known.empty? || known.include?(value)
+
+            near = known.select { |id| id[0, 6] == value[0, 6] }
+            "#{value.inspect} is not a material id in the SSOT library#{near.empty? ? '' : " (#{value[0, 6]} is #{near.first(3).join(', ')})"}: " \
+                'ids, not SketchUp names (entity_studio assets kind: finishes)'
         else
             na_check_like(control['default'], value)
         end
     end
     private_class_method :na_check_control
+    # ---------------------------------------------------------------
+
+    # HELPER FUNCTION | Every Material Id the SSOT Library Holds (V2.7.12; Empty When Unknown)
+    # ------------------------------------------------------------
+    # Empty when the library is not loaded, so nothing is refused for want of it.
+    def self.na_material_ids
+        manager = defined?(Na__AssemblyStudio::Na__AppData::Na__MaterialManager) ? Na__AssemblyStudio::Na__AppData::Na__MaterialManager : nil
+        return [] unless manager && manager.respond_to?(:na_get_all_material_ids)
+
+        manager.na_get_all_material_ids
+    rescue StandardError
+        []
+    end
+    private_class_method :na_material_ids
     # ---------------------------------------------------------------
 
     # HELPER FUNCTION | A Value Must Be the Same Kind as Its Reference
@@ -477,7 +525,9 @@ module Na__McpOperations
     def self.na_range(control, key, product_key)
         min = control['min']
         max = control['max']
-        max = NA_WIDE_WIDTH_MAX if key == 'width_mm' && NA_WIDE_PRODUCTS.include?(product_key)
+        max = NA_WIDE_WIDTH_MAX  if key == 'width_mm' && NA_WIDE_PRODUCTS.include?(product_key)
+        max = NA_BENCH_WIDTH_MAX if key == 'Na__CabinetConfig__Width_mm' && product_key == 'bench'
+        max = NA_TOWER_WIDTH_MAX if key == 'Na__CabinetConfig__Width_mm' && %w[tall wardrobe].include?(product_key)
         [min, max]
     end
     private_class_method :na_range
@@ -508,6 +558,11 @@ module Na__McpOperations
         when 'Na__CabinetConfig__LegAssetKey'
             na_require_modules_for('cabinet')
             Array(Na__AssemblyStudio::Na__InteriorCabinetrySystem::Na__AssetLibrary.na_list(:legs))
+        when 'Na__CabinetConfig__HandleAssetKey'
+            na_require_modules_for('cabinet')
+            Array(Na__AssemblyStudio::Na__InteriorCabinetrySystem::Na__AssetLibrary.na_list(:handles)) + ['None']
+        when 'Na__CabinetConfig__GlassMaterialId', 'Na__CabinetConfig__MirrorMaterialId'
+            na_material_ids
         end
     rescue StandardError
         nil

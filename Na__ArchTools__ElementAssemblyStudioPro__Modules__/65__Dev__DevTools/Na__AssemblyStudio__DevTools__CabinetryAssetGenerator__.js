@@ -27,6 +27,8 @@
    - Handle 01    : T-bar handle, 12mm bar, 128mm centres, 188 long, 35 proud.
    - Handle 02    : D handle, 10mm round bar, 160mm centres, 32 proud.
    - Handle 03    : round knob, 30mm, 28.5 proud.
+   - Handle 04    : Shaker pull, 10x7mm flat bar, 160mm centres, 180 long, 32 proud.
+   - Handle 05    : Shaker pull, 10x7mm flat bar, 128mm centres, 150 long, 30 proud.
 
    FRAMES (millimetres)
    - Legs    : origin at the centre of the foot on the floor, Z up.
@@ -224,6 +226,27 @@ function na_arc(centre, radius, startDeg, endDeg, steps) {
 }
 // ---------------------------------------------------------------
 
+// HELPER FUNCTION | Extrude a Simple CCW Polygon in XZ Along Y (-halfW..+halfW)
+// ------------------------------------------------------------
+// Produces one closed, planar, outward-oriented manifold shell with crisp hard
+// edges. In right-handed (X, Y, Z), X x Z = -Y, so CCW order in XZ faces -Y
+// and reversed order faces +Y.
+function na_extrude_xz(mesh, points, halfWidth) {
+    const neg = points.map(([x, z]) => na_add_vertex(mesh, x, -halfWidth, z));
+    const pos = points.map(([x, z]) => na_add_vertex(mesh, x,  halfWidth, z));
+    const n   = points.length;
+    na_add_face(mesh, neg.slice());                                            // <-- -Y side face
+    na_add_face(mesh, pos.slice().reverse());                                  // <-- +Y side face
+    for (let i = 0; i < n; i += 1) {
+        const j = (i + 1) % n;
+        na_add_face(mesh, [neg[j], neg[i], pos[i], pos[j]]);                   // <-- Perimeter quad
+        na_flag_edge(mesh, neg[i], neg[j], false);
+        na_flag_edge(mesh, pos[i], pos[j], false);
+        na_flag_edge(mesh, neg[i], pos[i], false);
+    }
+}
+// ---------------------------------------------------------------
+
 // FUNCTION | Finish a Mesh Into the Na__Asset__Mesh3D Block
 // ------------------------------------------------------------
 function na_mesh_block(mesh, originNote) {
@@ -328,14 +351,14 @@ function na_view_block(originNote, coordSystem, paths) {
 
 // FUNCTION | Assemble and Write One Asset File
 // ------------------------------------------------------------
-function na_write_asset(folder, key, description, metadata, plan, elevation, mesh) {
+function na_write_asset(folder, key, description, metadata, plan, elevation, mesh, updated) {
     const fileName = key + '__.json';
     const asset = {
         meta: {
             fileName        : fileName,
             description     : description,
             version         : '1.0.0',
-            lastUpdated     : NA_TODAY,
+            lastUpdated     : updated || NA_TODAY,
             generator       : '65__Dev__DevTools/Na__AssemblyStudio__DevTools__CabinetryAssetGenerator__.js',
             namingConvention: 'All custom keys prefixed Na__. Three-stage form Na__Section__SubSection__FieldName. Geometry primitives in Paths arrays use PathType (Line | Arc | Circle | Polygon).',
             fieldPrefixes   : {
@@ -542,6 +565,39 @@ function na_build_d_handle() {
 }
 // ---------------------------------------------------------------
 
+// FUNCTION | Build and Write a Long D Pull (V2.7.12)
+// ------------------------------------------------------------
+// The D handle's bar and bends, at any centres: a tall door's long pull
+// (SK02 Doggy Room, Ref 03, 29-Nov-2026: olive larder doors with long black
+// pulls about 250 long, at the meeting stiles).
+function na_build_long_d_pull(key, name, code, centres, proud, barR, bendR) {
+    const STEPS = 6;
+    const half = centres / 2;
+    const pathPoints = [[-half, 0, 0], [-half, 0, proud - bendR]]
+        .concat(na_arc([-half + bendR, proud - bendR], bendR, 180, 90, STEPS).slice(1))
+        .concat([[half - bendR, 0, proud]])
+        .concat(na_arc([half - bendR, proud - bendR], bendR, 90, 0, STEPS).slice(1))
+        .concat([[half, 0, 0]]);
+    const mesh = na_mesh();
+    na_sweep_tube(mesh, pathPoints, barR);
+
+    const metadata = Object.assign(
+        na_base_metadata(name, code, 'CabinetHandle',
+            'Long D pull: ' + (2 * barR) + 'mm round bar bent to a D, ' + centres + 'mm centres, standing ' + (proud + barR) + ' proud of the door.',
+            'For tall and larder doors, set vertically at the meeting stiles. Origin on the door face between the fixings.',
+            ['MAT615__Metal__Ironmongery__Chrome', 'MAT616__Metal__Ironmongery__BrushedSteel', 'MAT614__Metal__Ironmongery__SatinNickel', 'MAT612__Metal__Ironmongery__Brass', 'MAT613__Metal__Ironmongery__Bronze']),
+        na_handle_placement('Bar', centres + 2 * barR, proud + barR, centres));
+    const elevation = na_view_block('Local 0,0 = centre of the fixings. Seen from the front of the door.', 'XY plane | X=along the bar, Y=across | Units=mm',
+        [na_rect('Na__Elevation__Grip', -half - barR, -barR, half + barR, barR)]);
+    const plan = na_view_block('Local 0,0 = centre of the fixings on the door face. Seen from above, Y out of the door.', 'XY plane | X=along the bar, Y=out of the door | Units=mm',
+        [na_polygon('Na__Plan__DOutline', pathPoints.map(point => [point[0], point[2]]))]);
+
+    na_write_asset(NA_HANDLE_DIR, key,
+                   name + ' (Interior Cabinetry). Unified asset: plan, elevation, 3D mesh and cabinet placement data. Units mm.',
+                   metadata, plan, elevation, na_mesh_block(mesh, 'Local 0,0,0 = centre of the fixings on the door face; Z out of the door.'));
+}
+// ---------------------------------------------------------------
+
 // FUNCTION | Build and Write the Round Knob (30mm)
 // ------------------------------------------------------------
 function na_build_knob() {
@@ -566,6 +622,46 @@ function na_build_knob() {
 }
 // ---------------------------------------------------------------
 
+// FUNCTION | Build and Write an Architectural Shaker Pull (Flat Bar on Plinth Feet)
+// ------------------------------------------------------------
+function na_build_shaker_pull(key, name, code, centres, length, projection) {
+    const halfL    = length / 2;
+    const halfC    = centres / 2;
+    const halfW    = 5;                                                        // <-- 10mm wide grip face
+    const barDepth = 7;                                                        // <-- 7mm deep bar in Z
+    const footHalf = 6;                                                        // <-- 12mm long feet at +/- centres/2
+    const cham     = 2;                                                        // <-- 2mm crisp architectural chamfer
+    const zBar     = projection - barDepth;
+    const footOut  = halfC + footHalf;
+    const footIn   = halfC - footHalf;
+
+    // CCW in the XZ plane (positive area = outward normals from na_extrude_xz)
+    const profile = [
+        [-footOut, 0], [-footIn, 0], [-footIn, zBar - cham], [-footIn + cham, zBar],
+        [footIn - cham, zBar], [footIn, zBar - cham], [footIn, 0], [footOut, 0],
+        [footOut, zBar], [halfL, zBar], [halfL, projection - cham], [halfL - cham, projection],
+        [-halfL + cham, projection], [-halfL, projection - cham], [-halfL, zBar], [-footOut, zBar]
+    ];
+    const mesh = na_mesh();
+    na_extrude_xz(mesh, profile, halfW);
+
+    const metadata = Object.assign(
+        na_base_metadata(name, code, 'CabinetHandle',
+            'Architectural Shaker cabinet pull: 10 x 7mm rectangular bar, ' + length + 'mm long on twin plinth feet at ' + centres + 'mm centres, standing ' + projection + 'mm proud of the door.',
+            'Clean rectangular profile with 2mm chamfers, suited to Shaker stile doors. Origin on the door face between the fixings.',
+            ['MAT615__Metal__Ironmongery__Chrome', 'MAT616__Metal__Ironmongery__BrushedSteel', 'MAT614__Metal__Ironmongery__SatinNickel', 'MAT612__Metal__Ironmongery__Brass', 'MAT613__Metal__Ironmongery__Bronze']),
+        na_handle_placement('Bar', length, projection, centres));
+    const elevation = na_view_block('Local 0,0 = centre of the fixings. Seen from the front of the door.', 'XY plane | X=along the bar, Y=across | Units=mm',
+        [na_rect('Na__Elevation__Bar', -halfL, -halfW, halfL, halfW)]);
+    const plan = na_view_block('Local 0,0 = centre of the fixings on the door face. Seen from above, Y out of the door.', 'XY plane | X=along the bar, Y=out of the door | Units=mm',
+        [na_polygon('Na__Plan__ShakerPullOutline', profile)]);
+
+    na_write_asset(NA_HANDLE_DIR, key,
+                   'Architectural Shaker pull, ' + centres + 'mm centres (Interior Cabinetry). Unified asset: plan, elevation, 3D mesh and cabinet placement data. Units mm.',
+                   metadata, plan, elevation, na_mesh_block(mesh, 'Local 0,0,0 = centre of the fixings on the door face; Z out of the door.'), '29-Nov-2026');
+}
+// ---------------------------------------------------------------
+
 // endregion -------------------------------------------------------------------
 
 
@@ -579,9 +675,12 @@ if (require.main === module) {
     na_build_bar_handle();
     na_build_d_handle();
     na_build_knob();
+    na_build_shaker_pull('Na__Cabinetry__Handle__Type-04__ShakerPull__cc160mm', 'Shaker Pull (160mm centres)', 'NA__CHD__004', 160, 180, 32);
+    na_build_shaker_pull('Na__Cabinetry__Handle__Type-05__ShakerPull__cc128mm', 'Shaker Pull (128mm centres)', 'NA__CHD__005', 128, 150, 30);
+    na_build_long_d_pull('Na__Cabinetry__Handle__Type-06__LongDPull__cc320mm', 'Long D Pull (320mm centres)', 'NA__CHD__006', 320, 32, 6, 10);   // <-- V2.7.12
 }
 
-module.exports = { na_build_leg, na_build_bar_handle, na_build_d_handle, na_build_knob };
+module.exports = { na_build_leg, na_build_bar_handle, na_build_d_handle, na_build_knob, na_build_shaker_pull, na_build_long_d_pull };
 
 // endregion -------------------------------------------------------------------
 

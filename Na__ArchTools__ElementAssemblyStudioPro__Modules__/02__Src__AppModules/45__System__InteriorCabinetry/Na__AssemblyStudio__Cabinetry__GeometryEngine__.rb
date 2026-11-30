@@ -191,7 +191,9 @@ module Na__InteriorCabinetrySystem
                 :carcass => carcass,
                 :plinth  => (config["#{Defaults::NA_CONFIG_KEY_PREFIX}PlinthMatchesDoors"] == false) ? carcass : door,
                 :handle  => na_material(na_config_text(config, "HandleMaterialId", Defaults::NA_DEFAULT_HANDLE_MATERIAL_ID)),
-                :leg     => na_material(na_config_text(config, "LegMaterialId",    Defaults::NA_DEFAULT_LEG_MATERIAL_ID))
+                :leg     => na_material(na_config_text(config, "LegMaterialId",    Defaults::NA_DEFAULT_LEG_MATERIAL_ID)),
+                :glass   => na_material(na_config_text(config, "GlassMaterialId",  Defaults::NA_DEFAULT_GLASS_MATERIAL_ID)),
+                :mirror  => na_material(na_config_text(config, "MirrorMaterialId", Defaults::NA_DEFAULT_MIRROR_MATERIAL_ID))
             }
         end
         private_class_method :na_resolve_materials

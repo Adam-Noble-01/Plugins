@@ -280,6 +280,8 @@ module TrueVision3D
                         'export_site_plan'         => :na_edit_export_site_plan,
                         'switch_scenes'            => :na_edit_switch_scenes,
                         'set_scene_type'           => :na_edit_set_scene_type,
+                        'set_scene_presentation'   => :na_edit_set_scene_presentation,
+                        'enable_coded_scenes'      => :na_edit_enable_coded_scenes,
                         'detach_scene'             => :na_edit_detach_scene,
                         'write_scenes'             => :na_edit_write_scenes,
                         'switch_point_clouds'      => :na_edit_switch_point_clouds,

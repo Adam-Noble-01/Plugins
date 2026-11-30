@@ -586,7 +586,7 @@
     }
 
     function na_column_label(kind) {
-        return { None: 'Nothing (butt together)', Infill: 'Infill block', Vale260: 'Vale 260 column', Vale290: 'Vale 290 column', Gap: 'Gap (left empty)' }[kind] || kind;
+        return { None: 'Nothing (butt together)', Infill: 'Infill block', EndPanel: 'End panel (decorative)', Vale260: 'Vale 260 column', Vale290: 'Vale 290 column', Gap: 'Gap (left empty)' }[kind] || kind;
     }
 
     function na_corner_label(kind) {
@@ -675,10 +675,35 @@
                     '<span class="na-run-field__note">One worktop over each stretch of base and drawer units, mitred round every corner, on the units\' tops. ' +
                     'Infill blocks and gaps carry it (untick a gap\'s worktop for a cooker space); a wall, tall or wardrobe unit breaks it.</span></div>';
             if (worktop) {
+                var upstand = na_get('WorktopUpstand') === true;
                 body += na_field('Worktop thickness', na_number('WorktopThickness_mm')) +
                         na_field('Front overhang', na_number('WorktopOverhang_mm'), 'Past the units\' fronts') +
                         na_field('Back overhang', na_number('WorktopBackOverhang_mm'), 'Behind the wall line: an island\'s far side') +
-                        na_field('End overhang', na_number('WorktopEndOverhang_mm'), 'Past each free end of the run');
+                        na_field('End overhang', na_number('WorktopEndOverhang_mm'), 'Past each exposed free end (flushes at a wall-scribe infill)') +
+                        '<div class="na-run-field na-run-field--full">' + na_toggle('WorktopUpstand', 'Worktop upstand along the back wall') +
+                        '<span class="na-run-field__note">A mitred upstand seated on top of every worktop stretch along the wall line, matching the worktop material.</span></div>';
+                if (upstand) {
+                    body += na_field('Upstand height', na_number('WorktopUpstandHeight_mm')) +
+                            na_field('Upstand thickness', na_number('WorktopUpstandThickness_mm'));
+                }
+            }
+            // Wall unit top cornice and bottom light pelmet (V2.7.11; Cavetto & Quirk V2.7.13)
+            var trimProfiles = (na_state.boot.trimProfiles || ['Cavetto', 'Quirk', 'Square', 'Stepped', 'Chamfered']).map(function (name) { return { value: name, label: name }; });
+            var cornice      = na_get('Cornice') === true;
+            var lightPelmet  = na_get('LightPelmet') === true;
+            body += '<div class="na-run-field na-run-field--full">' + na_toggle('Cornice', 'Top cornice (wall, tall & wardrobe)') +
+                    '<span class="na-run-field__note">A mitred top cornice along every wall, tall or wardrobe unit stretch, mitring mixed-depth corners and returning down exposed end panels to the wall.</span></div>';
+            if (cornice) {
+                body += na_field('Cornice height', na_number('CorniceHeight_mm')) +
+                        na_field('Cornice projection', na_number('CorniceProjection_mm'), 'Proud of the unit fronts') +
+                        na_field('Cornice profile', na_select('set-choice', trimProfiles, na_get('CorniceProfile') || 'Cavetto', ' data-na-key="CorniceProfile"'));
+            }
+            body += '<div class="na-run-field na-run-field--full">' + na_toggle('LightPelmet', 'Wall unit bottom light pelmet') +
+                    '<span class="na-run-field__note">A mitred bottom pelmet under every wall unit stretch, returning down exposed end panels to the wall.</span></div>';
+            if (lightPelmet) {
+                body += na_field('Pelmet height', na_number('LightPelmetHeight_mm')) +
+                        na_field('Pelmet projection', na_number('LightPelmetProjection_mm'), '0 for flush flat downstand with 5 mm quirk') +
+                        na_field('Pelmet profile', na_select('set-choice', trimProfiles, na_get('LightPelmetProfile') || 'Quirk', ' data-na-key="LightPelmetProfile"'));
             }
             // One kickboard along the floor units and a top filler to a soffit
             // (V2.7.6; Adam, 23-Nov-2026: "joined kickboards along runs").
@@ -702,12 +727,13 @@
         var joint   = na_get('JointColumn');
         var end     = na_get('EndColumn');
         var corner  = na_get('CornerColumn');
-        var sized   = function (kind) { return kind === 'Infill' || kind === 'Gap'; };
+        var sized   = function (kind) { return kind === 'Infill' || kind === 'Gap' || kind === 'EndPanel'; };
         var body    = '<div class="na-run-grid">' +
             na_field('Between spans', na_select('set-choice', columns, joint, ' data-na-key="JointColumn"'), 'Where two spans follow each other on a leg') +
             (sized(joint) ? na_field('Width between', na_number('JointWidth_mm')) : '') +
             na_field('At the run\'s ends', na_select('set-choice', columns, end, ' data-na-key="EndColumn"'), 'An open run\'s two free ends') +
             (sized(end) ? na_field('End width', na_number('EndWidth_mm')) : '') +
+            ((end === 'EndPanel' || joint === 'EndPanel') ? na_field('End panel proud', na_number('EndPanelProud_mm'), 'Past the door faces beside it; 0 flush') : '') +   // <-- V2.7.14
             na_field('At corners', na_select('set-choice', corners, corner, ' data-na-key="CornerColumn"'), 'Library corner columns and corner units need 90 degrees') +
             (corner === 'Post' ? na_field('Corner post size', na_number('CornerPostSize_mm')) : '') +
             (corner === 'CornerUnit' ? na_field('Corner unit arm', na_number('CornerUnitLeg_mm'), 'Each arm, along its wall') : '') +
@@ -782,7 +808,7 @@
                 var span = item.Kind === 'Span';
                 return '<span class="na-run-chip' + (span ? ' na-run-chip--span' : '') + '">' +
                        (span ? na_type_select('item-type', item.PanelType, ' data-na-leg="' + index + '" data-na-index="' + place + '" title="This span\'s panel type, or another kind of panel (at the foot of the list)"')
-                             : na_escape(na_column_label(item.Column).split(' (')[0]) + (item.Column === 'Infill' || item.Column === 'Gap'
+                             : na_escape(na_column_label(item.Column).split(' (')[0]) + (item.Column === 'Infill' || item.Column === 'Gap' || item.Column === 'EndPanel'
                                  ? ' <input type="number" class="na-run-input na-run-input--mini" data-na-act="item-width" data-na-leg="' + index + '" data-na-index="' + place + '" value="' + na_escape(na_trim(item.Width_mm)) + '" step="5">' +
                                    // V2.7.4: a Cabinets run's worktop over this block or gap; unticked, it stops either side (a cooker space)
                                    (!na_is_frames() && na_get('Worktop') !== false

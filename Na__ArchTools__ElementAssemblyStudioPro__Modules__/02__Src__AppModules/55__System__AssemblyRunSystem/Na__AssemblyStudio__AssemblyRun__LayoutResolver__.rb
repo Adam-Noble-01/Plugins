@@ -160,6 +160,7 @@ module Na__AssemblyRunSystem
                 :joint_width     => na_number(config, "JointWidth_mm", errors),
                 :end_column      => na_choice(config, "EndColumn", Defaults::NA_COLUMN_KINDS_BY_MODE[mode], errors),
                 :end_width       => na_number(config, "EndWidth_mm", errors),
+                :end_panel_proud => frames ? 0.0 : na_number(config, "EndPanelProud_mm", errors),   # <-- V2.7.14
                 :corner          => na_choice(config, "CornerColumn", Defaults::NA_CORNER_KINDS_BY_MODE[mode], errors),
                 :corner_post     => na_number(config, "CornerPostSize_mm", errors),
                 :unit_depth      => na_number(config, "UnitDepth_mm", errors),
@@ -171,6 +172,17 @@ module Na__AssemblyRunSystem
                 :worktop_overhang  => na_number(config, "WorktopOverhang_mm", errors),
                 :worktop_back      => na_number(config, "WorktopBackOverhang_mm", errors),
                 :worktop_end       => na_number(config, "WorktopEndOverhang_mm", errors),
+                :worktop_upstand           => !frames && na_get(config, "WorktopUpstand") == true,
+                :worktop_upstand_height    => na_number(config, "WorktopUpstandHeight_mm", errors),
+                :worktop_upstand_thickness => na_number(config, "WorktopUpstandThickness_mm", errors),
+                :cornice                   => !frames && na_get(config, "Cornice") == true,
+                :cornice_height            => na_number(config, "CorniceHeight_mm", errors),
+                :cornice_projection        => na_number(config, "CorniceProjection_mm", errors),
+                :cornice_profile           => na_choice(config, "CorniceProfile", Defaults::NA_TRIM_PROFILES, errors),
+                :light_pelmet              => !frames && na_get(config, "LightPelmet") == true,
+                :light_pelmet_height       => na_number(config, "LightPelmetHeight_mm", errors),
+                :light_pelmet_projection   => na_number(config, "LightPelmetProjection_mm", errors),
+                :light_pelmet_profile      => na_choice(config, "LightPelmetProfile", Defaults::NA_TRIM_PROFILES, errors),
                 :worktop_material  => na_get(config, "WorktopMaterialId").to_s.strip,
                 # V2.7.6: only a value the run has STORED turns it on. A new run
                 # stores true (its start, Na__Defaults.na_default_config); a run
@@ -749,7 +761,8 @@ module Na__AssemblyRunSystem
                 item[:z0] = 0.0
                 item[:z1] = v[:height]
             else
-                item[:y0] = -v[:unit_depth]
+                depth     = item[:role] == Defaults::NA_COLUMN_END_PANEL ? (v[:unit_depth] + v[:front_allowance]) : v[:unit_depth]
+                item[:y0] = -depth
                 item[:y1] = 0.0
                 item[:z0] = 0.0
                 item[:z1] = v[:filler_height]
@@ -801,6 +814,9 @@ module Na__AssemblyRunSystem
             cills, boards = na_run_cills!(legs, corners, types, closed, v, errors)
             worktops      = na_run_worktops(legs, corners, types, closed, v)
             cutouts       = na_worktop_cutouts(config, v, errors)
+            cornice_trims = na_run_trim_stretches(legs, corners, types, closed, !v[:frames] && v[:cornice], Defaults::NA_CORNICE_PRODUCTS)
+            pelmet_trims  = na_run_trim_stretches(legs, corners, types, closed, !v[:frames] && v[:light_pelmet], Defaults::NA_LIGHT_PELMET_PRODUCTS)
+            wall_trims    = na_run_wall_trims(legs, corners, types, closed, v)
             plinths       = na_run_flagged(legs, corners, types, closed, v[:join_plinths], Defaults::NA_PLINTH_PRODUCTS)
             top_fillers   = na_run_flagged(legs, corners, types, closed, v[:soffit_height].to_f > 0.0, Defaults::NA_TOP_FILLER_PRODUCTS)
             types.each_value do |type|                                           # <-- V2.7.6: the run builds this type's plinth (PlinthByRun)
@@ -819,6 +835,9 @@ module Na__AssemblyRunSystem
                 :boards        => boards,
                 :worktops      => worktops,
                 :worktop_cutouts => cutouts,
+                :wall_trims    => wall_trims,                                    # <-- V2.7.11: wall unit trim stretches
+                :cornice_trims => cornice_trims,                                 # <-- V2.7.15: cornice stretches (wall, tall, wardrobe)
+                :pelmet_trims  => pelmet_trims,                                  # <-- V2.7.15: light pelmet stretches (wall only)
                 :plinths       => plinths,                                       # <-- V2.7.6: the kickboard stretches
                 :top_fillers   => top_fillers,                                   # <-- V2.7.6: the top filler stretches
                 :warnings      => warnings.uniq,
@@ -879,6 +898,28 @@ module Na__AssemblyRunSystem
             stretches
         end
         private_class_method :na_run_worktops
+        # ---------------------------------------------------------------
+
+        # FUNCTION | Wall Unit Stretches for Backward-Compatible Wall Trim Reporting (V2.7.11)
+        # ------------------------------------------------------------
+        def self.na_run_wall_trims(legs, corners, types, closed, v)
+            return [] unless !v[:frames] && (v[:cornice] || v[:light_pelmet]) && !legs.empty?
+            stretches = RunCills.na_wall_trim_stretches(legs, corners, types, closed)
+            stretches.each { |stretch| stretch.delete(:segments) }
+            stretches
+        end
+        private_class_method :na_run_wall_trims
+        # ---------------------------------------------------------------
+
+        # FUNCTION | Trim Stretches for a Product List (Cornice: Wall/Tall/Wardrobe; Pelmet: Wall) (V2.7.15)
+        # ------------------------------------------------------------
+        def self.na_run_trim_stretches(legs, corners, types, closed, wanted, products)
+            return [] unless wanted && !legs.empty?
+            stretches = RunCills.na_trim_stretches(legs, corners, types, closed, products)
+            stretches.each { |stretch| stretch.delete(:segments) }
+            stretches
+        end
+        private_class_method :na_run_trim_stretches
         # ---------------------------------------------------------------
 
         # FUNCTION | Stretches of Spans of Given Products (V2.7.6)

@@ -55,6 +55,7 @@
     const NA_GROOVE_MIN_LAND_MM         = 20;    // <-- Solid front needed beyond the groove
     const NA_GROOVE_MIN_BACK_MM         = 3;     // <-- Front left behind the deepest point of the groove
     const NA_SHELF_MIN_GAP_MM           = 40;
+    const NA_SHELF_GRID_MM              = 5;       // <-- V2.7.12 (as the Ruby twin)
     const NA_RUNNER_CLEARANCE_MM        = 13;    // <-- Side-mount runner space each side of a drawer box (UK 12.5)
     const NA_DRAWER_SIDE_MM             = 15;
     const NA_DRAWER_BASE_MM             = 6;
@@ -76,6 +77,16 @@
     const NA_RAIL_DIAMETER_MM           = 25;
     const NA_APPLIANCE_SLOT_MM          = 600;   // <-- V2.7.6: library appliances are modelled for a 600 slot
     const NA_NO_APPLIANCE               = 'None';
+    const NA_BENCH_MIN_BAY_MM           = 150;     // <-- V2.7.12 (as the Ruby twin)
+    const NA_BENCH_MIN_LEG_HEIGHT_MM    = 100;
+    const NA_BENCH_SHELF_CLEAR_MM       = 60;
+    const NA_SHAKER_MID_MIN_PANEL_MM    = 60;
+    const NA_SHAKER_MID_MIN_BAR_MM      = 8;     // <-- V2.7.15: narrowest horizontal glazing bar / muntin
+    const NA_DOUBLE_HANGING_MIN_MM      = 900;   // <-- V2.7.15: minimum clear height for double hanging rails
+    const NA_MIRROR_MIN_CLEAR_MM        = 40;    // <-- V2.7.15: clear depth required in front of a mirror back
+    const NA_SECTION_FRONT_OPTIONS      = ['None', 'Open', 'Doors', 'SolidDoors', 'GlassDoors', 'MirrorDoors', 'Drawers'];
+    const NA_SECTION1_FRONT_OPTIONS     = ['Open', 'Doors', 'SolidDoors', 'GlassDoors', 'MirrorDoors', 'Drawers'];
+    const NA_SECTION_INTERIOR_OPTIONS   = ['Shelves', 'Hanging', 'DoubleHanging', 'Empty'];
 
 // endregion -------------------------------------------------------------------
 
@@ -166,11 +177,12 @@
                      : (isBase ? na_number(cfg, 'BaseDepth_mm', 100, 1200) : na_number(cfg, 'TowerDepth_mm', 100, 1200));
         const board  = na_number(cfg, 'BoardThickness_mm', 6, 50);
         const layout = isWall ? na_choice(cfg, 'WallFrontLayout', ['Doors', 'Open'])
-                     : (isBase ? na_choice(cfg, 'BaseFrontLayout', ['Doors', 'DrawerDoors', 'Drawers', 'Open'])
-                               : na_choice(cfg, 'TowerFrontLayout', ['Doors', 'SplitDoors', 'Housing', 'Open']));
+                     : (isBase ? na_choice(cfg, 'BaseFrontLayout', ['Doors', 'DrawerDoors', 'Drawers', 'BelfastSink', 'Open', 'Bench'])
+                               : na_choice(cfg, 'TowerFrontLayout', ['Doors', 'SplitDoors', 'Sections', 'Housing', 'Open']));
         // V2.7.5 (as the Ruby twin): a floor unit with neither a plinth nor legs
         // stands on the floor; on legs alone it keeps its height.
-        const raised = na_flag(cfg, 'PlinthEnabled') || na_flag(cfg, 'LegsEnabled');
+        // V2.7.12 (as the Ruby twin): a Bench stands on its own legs on the floor.
+        const raised = (isBase && layout === 'Bench') ? false : (na_flag(cfg, 'PlinthEnabled') || na_flag(cfg, 'LegsEnabled'));
 
         return {
             type            : type,
@@ -185,12 +197,15 @@
             railDepth       : na_number(cfg, 'TopRailDepth_mm', 20, 400),
             layout          : layout,
             style           : na_choice(cfg, 'DoorStyle', ['Flat', 'Shaker', 'Recessed', 'Handleless']),
-            doorCount       : na_choice(cfg, 'DoorCount', ['Auto', '1', '2']),
+            doorInfill      : na_choice(cfg, 'DoorPanelInfill', ['Solid', 'Glass', 'Mirror']),
+            doorCount       : na_choice(cfg, 'DoorCount', ['Auto', '1', '2', '3']),
             hinge           : na_choice(cfg, 'HingeSide', ['Left', 'Right']),
             drawerCount     : Math.round(na_number(cfg, 'DrawerCount', 1, 8)),
             drawerLayout    : na_choice(cfg, 'DrawerLayout', ['Graduated', 'Equal']),
             topDrawer       : na_number(cfg, 'TopDrawerHeight_mm', 40, 600),
             splitUpper      : na_number(cfg, 'SplitUpperHeight_mm', 100, 3000),
+            belfastSinkH    : na_number(cfg, 'BelfastSinkHeight_mm', 150, 350),
+            belfastBearerT  : na_number(cfg, 'BelfastBearerThickness_mm', 20, 60),
             frontThickness  : na_number(cfg, 'DoorThickness_mm', 6, 50),
             gap             : na_number(cfg, 'DoorGap_mm', 0, 20),
             shakerFrame     : na_number(cfg, 'ShakerFrameWidth_mm', 10, 300),
@@ -200,7 +215,11 @@
             grooveOffset    : na_number(cfg, 'GrooveOffset_mm', 0, 200),
             shelves         : Math.round(isWall ? na_number(cfg, 'WallShelfCount', 0, 20)
                                        : (isBase ? na_number(cfg, 'BaseShelfCount', 0, 20) : na_number(cfg, 'TowerShelfCount', 0, 20))),
-            towerInterior   : (type === 'Tower') ? na_choice(cfg, 'TowerInterior', ['Shelves', 'Hanging']) : 'Shelves',
+            towerInterior   : (type === 'Tower') ? na_choice(cfg, 'TowerInterior', ['Shelves', 'Hanging', 'DoubleHanging']) : 'Shelves',
+            shelfMaterial   : na_choice(cfg, 'ShelfMaterialType', ['Carcass', 'Glass']),
+            glassShelfT     : na_number(cfg, 'GlassShelfThickness_mm', 6, 20),
+            mirrorBack      : na_choice(cfg, 'MirrorBack', ['None', 'OpenZones', 'Full']),
+            mirrorBackT     : na_number(cfg, 'MirrorBackThickness_mm', 4, 25),
             hatShelfDrop    : na_number(cfg, 'HatShelfDrop_mm', 0, 1500),
             railDrop        : na_number(cfg, 'RailDropBelowShelf_mm', 0, 500),
             shelfSetback    : na_number(cfg, 'ShelfSetback_mm', 0, 300),
@@ -224,8 +243,10 @@
             legKey          : na_text(cfg, 'LegAssetKey'),
             handleKey       : na_text(cfg, 'HandleAssetKey'),
             handleDirection : na_choice(cfg, 'HandleOrientation', ['Auto', 'Vertical', 'Horizontal']),
+            handleVerticalAlign : na_choice(cfg, 'HandleVerticalAlign', ['Auto', 'Top', 'Centre', 'Bottom']),
             handleEdgeInset : na_number(cfg, 'HandleEdgeInset_mm', 0, 500),
             handleEndInset  : na_number(cfg, 'HandleEndInset_mm', 0, 1000),
+            handleCentreH   : na_number(cfg, 'HandleCentreHeight_mm', 0, 3000),   // <-- V2.7.12 (as the Ruby twin)
             drawerBoxes     : na_flag(cfg, 'DrawerBoxesEnabled'),
             // V2.7.8 (as the Ruby twin): fronts off the carcass front, and the Handleless style
             frontStandoff   : na_number(cfg, 'FrontStandoff_mm', 0, 10),
@@ -238,7 +259,29 @@
             wallRailDepth   : na_number(cfg, 'HandleWallRailDepth_mm', 10, 200),
             band            : na_number(cfg, 'HandleBand_mm', 5, 80),
             bandDownstand   : na_flag(cfg, 'HandleBandDownstand'),
-            bandDownstandH  : na_number(cfg, 'HandleBandDownstandHeight_mm', 10, 300)
+            bandDownstandH  : na_number(cfg, 'HandleBandDownstandHeight_mm', 10, 300),
+            // V2.7.12 / V2.7.15 (as the Ruby twin): Shaker mid rails, multi-section tower stack, and Bench
+            shakerMidRail   : na_choice(cfg, 'ShakerMidRail', ['None', 'One', 'Two', 'Three']),
+            shakerMidH      : na_number(cfg, 'ShakerMidRailHeight_mm', 0, 3000),
+            shakerMidW      : na_number(cfg, 'ShakerMidRailWidth_mm', 0, 150),
+            sections        : [1, 2, 3, 4].map(function (idx) {
+                return {
+                    index   : idx,
+                    front   : na_choice(cfg, 'Section' + idx + 'Front', idx === 1 ? NA_SECTION1_FRONT_OPTIONS : NA_SECTION_FRONT_OPTIONS),
+                    height  : na_number(cfg, 'Section' + idx + 'Height_mm', 0, 3000),
+                    interior: na_choice(cfg, 'Section' + idx + 'Interior', NA_SECTION_INTERIOR_OPTIONS),
+                    count   : Math.round(na_number(cfg, 'Section' + idx + 'Count', 0, 10))
+                };
+            }),
+            benchBays       : Math.round(na_number(cfg, 'BenchBays', 1, 12)),
+            benchLeg        : na_number(cfg, 'BenchLegSize_mm', 20, 150),
+            benchTopT       : na_number(cfg, 'BenchTopThickness_mm', 10, 100),
+            benchOverhang   : na_number(cfg, 'BenchTopOverhang_mm', 0, 200),
+            benchEndOver    : na_number(cfg, 'BenchTopEndOverhang_mm', 0, 300),
+            benchApronH     : na_number(cfg, 'BenchApronHeight_mm', 0, 300),
+            benchShelfH     : na_number(cfg, 'BenchShelfHeight_mm', 0, 1000),
+            benchShelfT     : na_number(cfg, 'BenchShelfThickness_mm', 10, 60),
+            benchRailH      : na_number(cfg, 'BenchShelfRailHeight_mm', 0, 200)
         };
     }
     // ---------------------------------------------------------------
@@ -246,6 +289,17 @@
     // FUNCTION | Is the Door Style Handleless (V2.7.8)
     // ------------------------------------------------------------
     function na_is_handleless(v) { return v.style === 'Handleless'; }
+    // ---------------------------------------------------------------
+
+    // FUNCTION | Does This Unit Have Any Fronts (V2.7.15, as the Ruby twin)
+    // ------------------------------------------------------------
+    function na_has_fronts(v) {
+        if (v.layout === 'Open' || (v.type === 'Base' && v.layout === 'Bench')) return false;
+        if (v.type === 'Tower' && v.layout === 'Sections') {
+            return (v.sections || []).some(function (sec) { return sec.front !== 'None' && sec.front !== 'Open'; });
+        }
+        return true;
+    }
     // ---------------------------------------------------------------
 
 // endregion -------------------------------------------------------------------
@@ -257,8 +311,10 @@
 
     // HELPER FUNCTION | One Board as an Axis-Aligned Box (mm)
     // ------------------------------------------------------------
-    function na_box(name, role, x0, x1, y0, y1, z0, z1) {
-        return { name: name, role: role, x0: x0, x1: x1, y0: y0, y1: y1, z0: z0, z1: z1 };
+    function na_box(name, role, x0, x1, y0, y1, z0, z1, material) {
+        const box = { name: name, role: role, x0: x0, x1: x1, y0: y0, y1: y1, z0: z0, z1: z1 };
+        if (material) box.material = material;
+        return box;
     }
     // ---------------------------------------------------------------
 
@@ -278,7 +334,12 @@
         while (n > 0 && ((zTop - zBottom) - n * thickness) / (n + 1) < NA_SHELF_MIN_GAP_MM) n -= 1;
         const gap    = ((zTop - zBottom) - n * thickness) / (n + 1);
         const levels = [];
-        for (let k = 1; k <= n; k += 1) levels.push(zBottom + k * gap + (k - 1) * thickness);
+        for (let k = 1; k <= n; k += 1) {
+            // V2.7.12 (as the Ruby twin): each top to the nearest 5, kept only inside the space.
+            const z       = zBottom + k * gap + (k - 1) * thickness;
+            const snapped = Math.round((z + thickness) / NA_SHELF_GRID_MM) * NA_SHELF_GRID_MM - thickness;
+            levels.push((snapped > zBottom && snapped + thickness < zTop) ? snapped : z);
+        }
         return levels;
     }
     // ---------------------------------------------------------------
@@ -304,6 +365,19 @@
 // REGION | Carcass
 // -----------------------------------------------------------------------------
 
+    // HELPER FUNCTION | Bearer Underside and Sink Bearing Deck for BelfastSink (V2.7.11)
+    // ------------------------------------------------------------
+    function na_belfast_levels(v) {
+        const z0 = v.zBase;
+        const z1 = v.zBase + v.height;
+        const t  = v.board;
+        const minSinkZ = z0 + t + v.belfastBearerT + NA_MIN_FRONT_HEIGHT_MM;
+        const sinkZ    = Math.min(Math.max(z1 - v.belfastSinkH, minSinkZ), z1 - 1);
+        const bearerZ0 = Math.max(sinkZ - v.belfastBearerT, z0 + t);
+        return [bearerZ0, sinkZ];
+    }
+    // ---------------------------------------------------------------
+
     // SUB FUNCTION | Sides, Base, Top (Rails or Panel) and Back
     // ------------------------------------------------------------
     // The sides run full height and full depth; everything else sits between
@@ -318,6 +392,23 @@
         const z0   = v.zBase;
         const z1   = v.zBase + v.height;
         const yBp  = L.yBackPanelFront;
+
+        // V2.7.11 (as the Ruby twin): a BelfastSink base unit stops its sides
+        // and back at the sink bearing deck, carries a solid full-depth bearer
+        // shelf beneath the sink, and leaves the top recess completely open.
+        if (v.type === 'Base' && v.layout === 'BelfastSink') {
+            const levels   = na_belfast_levels(v);
+            const bearerZ0 = levels[0];
+            const sinkZ    = levels[1];
+            L.parts.push(na_box('SidePanel__Left',  'side',       0,     t, -D, 0,   z0, sinkZ));
+            L.parts.push(na_box('SidePanel__Right', 'side',       W - t, W, -D, 0,   z0, sinkZ));
+            L.parts.push(na_box('BasePanel',        'base',       t, W - t, -D, yBp, z0, z0 + t));
+            L.parts.push(na_box('BelfastBearer',    'fixedShelf', t, W - t, -D, yBp, bearerZ0, sinkZ));
+            if (v.back > 0) {
+                L.parts.push(na_box('BackPanel', 'back', t, W - t, -(v.backInset + v.back), -v.backInset, z0, sinkZ));
+            }
+            return;
+        }
 
         // V2.7.8 (as the Ruby twin): a Handleless wall unit's sides come down
         // with its doors and a rail fills behind their foot.
@@ -362,8 +453,17 @@
     // HELPER FUNCTION | How Many Doors Across
     // ------------------------------------------------------------
     function na_doors_across(v, L) {
-        let count = (v.doorCount === 'Auto') ? (v.width > NA_AUTO_PAIR_OVER_MM ? 2 : 1) : Number(v.doorCount);
-        if (count === 2 && (v.width / 2 - v.gap) < NA_MIN_DOOR_WIDTH_MM) {
+        const autoPair = (v.width > NA_AUTO_PAIR_OVER_MM) || (v.layout === 'BelfastSink' && v.width >= 500);
+        let count = (v.doorCount === 'Auto') ? (autoPair ? 2 : 1) : Number(v.doorCount);
+        if (count === 3 && (v.width / 3 - v.gap) < NA_MIN_DOOR_WIDTH_MM) {
+            if ((v.width / 2 - v.gap) >= NA_MIN_DOOR_WIDTH_MM) {
+                L.warnings.push('Too narrow for three doors, so it has two.');
+                count = 2;
+            } else {
+                L.warnings.push('Too narrow for three doors, so it has one.');
+                count = 1;
+            }
+        } else if (count === 2 && (v.width / 2 - v.gap) < NA_MIN_DOOR_WIDTH_MM) {
             L.warnings.push('Too narrow for a pair of doors, so it has one.');
             count = 1;
         }
@@ -371,17 +471,13 @@
     }
     // ---------------------------------------------------------------
 
-    // HELPER FUNCTION | Front Heights for a Drawer Pack (Top Drawer First)
+    // HELPER FUNCTION | Front Heights for a Drawer Pack Within Any Vertical Span (Top Drawer First)
     // ------------------------------------------------------------
-    // The fronts share the carcass height less a half gap top and bottom and
-    // a full gap between each pair. Graduated keeps the top front at the Top
-    // Drawer Front Height and shares the rest; if that would leave the lower
-    // fronts shallower than the top one, all are made equal.
-    function na_drawer_heights(v, L) {
-        const n     = v.drawerCount;
+    function na_drawer_heights_in_span(v, L, spanH, count, hl) {
+        const n     = Math.max(count, 1);
         // V2.7.8 Handleless (as the Ruby twin): the grip gap above every front
         // and a half gap under the lowest.
-        const total = na_is_handleless(v) ? v.height - n * v.handleGap - v.gap / 2 : v.height - n * v.gap;
+        const total = hl ? spanH - n * v.handleGap - v.gap / 2 : spanH - n * v.gap;
         if (n === 1) return [total];
         if (v.drawerLayout === 'Graduated') {
             const top  = Math.min(v.topDrawer, total - (n - 1) * NA_MIN_FRONT_HEIGHT_MM);
@@ -396,6 +492,13 @@
         const heights = [];
         for (let k = 0; k < n; k += 1) heights.push(total / n);
         return heights;
+    }
+    // ---------------------------------------------------------------
+
+    // HELPER FUNCTION | Front Heights for a Full-Carcass Drawer Pack (Top Drawer First)
+    // ------------------------------------------------------------
+    function na_drawer_heights(v, L) {
+        return na_drawer_heights_in_span(v, L, v.height, v.drawerCount, na_is_handleless(v));
     }
     // ---------------------------------------------------------------
 
@@ -426,8 +529,50 @@
     }
     // ---------------------------------------------------------------
 
-    // HELPER FUNCTION | Handle Groove for One Front (Null When It Will Not Fit)
+    // HELPER FUNCTION | Shaker Mid Rails / Glazing Bars for One Door (V2.7.12 / V2.7.15)
     // ------------------------------------------------------------
+    // As the Ruby twin: supports 1, 2 or 3 horizontal bars across between the
+    // stiles, with optional ShakerMidRailWidth_mm bar height override.
+    function na_shaker_mid_rails(v, L, front) {
+        const countMap = { One: 1, Two: 2, Three: 3 };
+        const n = countMap[v.shakerMidRail] || 0;
+        if (n === 0) return [];
+
+        const r     = front.shaker.rail;
+        const barW  = (v.shakerMidW > 0) ? Math.max(v.shakerMidW, NA_SHAKER_MID_MIN_BAR_MM) : r;
+        const pLo   = front.z0 + r;
+        const pHi   = front.z1 - r;
+        const label = front.name.replace(/__/g, ' ');
+
+        if (n === 1) {
+            const lo = pLo + NA_SHAKER_MID_MIN_PANEL_MM + barW / 2;
+            const hi = pHi - NA_SHAKER_MID_MIN_PANEL_MM - barW / 2;
+            if (hi < lo) {
+                L.warnings.push(label + ' is too short for a mid rail.');
+                return [];
+            }
+            const zc = (v.shakerMidH > 0) ? v.shakerMidH : (front.z0 + front.z1) / 2;
+            if (zc < lo || zc > hi) {
+                L.warnings.push(label + ' has no mid rail: ' + Math.round(zc) + ' is outside its panels.');
+                return [];
+            }
+            return [{ z0: zc - barW / 2, z1: zc + barW / 2 }];
+        }
+
+        const paneH = ((pHi - pLo) - n * barW) / (n + 1);
+        if (paneH < NA_SHAKER_MID_MIN_PANEL_MM) {
+            L.warnings.push(label + ' is too short for ' + n + ' mid rails.');
+            return [];
+        }
+        const mids = [];
+        for (let k = 1; k <= n; k += 1) {
+            const z0 = pLo + k * paneH + (k - 1) * barW;
+            mids.push({ z0: z0, z1: z0 + barW });
+        }
+        return mids;
+    }
+    // ---------------------------------------------------------------
+
     function na_groove(v, edge, w, h) {
         const span     = (edge === 'left' || edge === 'right') ? w : h;
         const depth    = Math.min(v.grooveDepth, v.frontThickness - NA_GROOVE_MIN_BACK_MM);
@@ -454,7 +599,7 @@
 
     // SUB FUNCTION | Describe One Front and Its Handle
     // ------------------------------------------------------------
-    function na_add_front(v, L, name, kind, row, hinge, x0, x1, z0, z1) {
+    function na_add_front(v, L, name, kind, row, hinge, x0, x1, z0, z1, infill, sectionBounds) {
         const w = x1 - x0;
         const h = z1 - z0;
         if (w < 1 || h < 1) return;
@@ -470,11 +615,23 @@
             y0    : -(back + v.frontThickness), y1: -back,
             z0    : z0, z1: z1,
             style : v.style,
+            infill: (kind === 'door') ? (infill || v.doorInfill) : 'Solid',
             shaker: null,
             groove: null,
             backGroove: null
         };
+        if (sectionBounds) {
+            front.sectionZ0 = sectionBounds[0];
+            front.sectionZ1 = sectionBounds[1];
+        }
         if (v.style === 'Shaker')   front.shaker = na_shaker_frame(v, w, h);
+        if (front.shaker && kind === 'door' && v.shakerMidRail !== 'None') {   // <-- V2.7.12 / V2.7.15 (as the Ruby twin)
+            const mids = na_shaker_mid_rails(v, L, front);
+            if (mids.length) {
+                front.shaker.mids = mids;
+                if (mids.length === 1) front.shaker.mid = mids[0];
+            }
+        }
         if (v.style === 'Recessed') front.groove = na_groove(v, na_groove_edge(v, kind, row, hinge), w, h);
         if (v.style === 'Recessed' && !front.groove) L.warnings.push(name.replace(/__/g, ' ') + ' is too small for a handle groove.');
         if (na_is_handleless(v) && v.hlGrooveH > 0 && v.hlGrooveD > 0) {
@@ -510,15 +667,20 @@
         const openRight = front.hinge !== 'Right';                             // <-- Hinged left opens on the right edge
         const nearTop   = (v.type === 'Base') || front.row === 'lower';
         const nearBase  = (v.type === 'Wall') || front.row === 'upper';
+        let   align     = v.handleVerticalAlign;
+        if (align === 'Auto') align = nearTop ? 'Top' : (nearBase ? 'Bottom' : 'Tall');
 
         if (vertical || knob) {
             handle.x = openRight ? front.x1 - v.handleEdgeInset : front.x0 + v.handleEdgeInset;
-            if (nearTop) {
-                handle.z      = front.z1 - v.handleEndInset;
+            if (align === 'Top') {
+                handle.z      = Math.min(front.z1, Math.max(front.z0, front.z1 - v.handleEndInset));
                 handle.anchor = knob ? 'centre' : 'top';
-            } else if (nearBase) {
-                handle.z      = front.z0 + v.handleEndInset;
+            } else if (align === 'Bottom') {
+                handle.z      = Math.min(front.z1, Math.max(front.z0, front.z0 + v.handleEndInset));
                 handle.anchor = knob ? 'centre' : 'bottom';
+            } else if (align === 'Centre') {
+                handle.z      = (front.z0 + front.z1) / 2;
+                handle.anchor = 'centre';
             } else {
                 const low  = front.z0 + v.handleEndInset + NA_TALL_HANDLE_HALF_MM;
                 const high = front.z1 - v.handleEndInset - NA_TALL_HANDLE_HALF_MM;
@@ -527,9 +689,25 @@
         } else {
             handle.x      = openRight ? front.x1 - v.handleEdgeInset : front.x0 + v.handleEdgeInset;
             handle.anchor = openRight ? 'right' : 'left';
-            handle.z      = nearBase ? front.z0 + v.handleEndInset
-                          : (nearTop ? front.z1 - v.handleEndInset
-                                     : Math.min(front.z1 - v.handleEndInset, Math.max(front.z0 + v.handleEndInset, NA_TALL_HANDLE_HEIGHT_MM)));
+            if (align === 'Bottom') {
+                handle.z = Math.min(front.z1, Math.max(front.z0, front.z0 + v.handleEndInset));
+            } else if (align === 'Top') {
+                handle.z = Math.min(front.z1, Math.max(front.z0, front.z1 - v.handleEndInset));
+            } else if (align === 'Centre') {
+                handle.z = (front.z0 + front.z1) / 2;
+            } else {
+                handle.z = Math.min(front.z1 - v.handleEndInset, Math.max(front.z0 + v.handleEndInset, NA_TALL_HANDLE_HEIGHT_MM));
+            }
+        }
+        // V2.7.12 (as the Ruby twin): a door handle set by its centre's height above the floor.
+        const hc = v.handleCentreH;
+        if (hc > 0) {
+            if (hc > front.z0 && hc < front.z1) {
+                handle.z = hc;
+                if (vertical || knob) handle.anchor = 'centre';
+            } else {
+                L.warnings.push(front.name.replace(/__/g, ' ') + ': a handle at ' + Math.round(hc) + ' is off the door, so it keeps its own height.');
+            }
         }
         L.handles.push(handle);
     }
@@ -548,15 +726,26 @@
 
     // SUB FUNCTION | One Row of Doors Across the Unit
     // ------------------------------------------------------------
-    function na_add_door_row(v, L, row, count, z0, z1) {
+    function na_add_door_row(v, L, row, count, z0, z1, infill, rowLabel) {
         const W     = v.width;
         const g     = v.gap;
-        const label = (row === 'upper') ? '__Upper' : ((row === 'lower') ? '__Lower' : '');
+        const label = (rowLabel === undefined || rowLabel === null)
+            ? ((row === 'upper') ? '__Upper' : ((row === 'lower') ? '__Lower' : ''))
+            : rowLabel;
         for (let j = 0; j < count; j += 1) {
-            const hinge = (count === 1) ? v.hinge : (j === 0 ? 'Left' : 'Right');
-            const side  = (count === 1) ? '' : (j === 0 ? '__Left' : '__Right');
+            let hinge, side;
+            if (count === 1) {
+                hinge = v.hinge;
+                side  = '';
+            } else if (count === 2) {
+                hinge = (j === 0) ? 'Left' : 'Right';
+                side  = (j === 0) ? '__Left' : '__Right';
+            } else {
+                hinge = (j === 0) ? 'Left' : ((j === count - 1) ? 'Right' : v.hinge);
+                side  = (j === 0) ? '__Left' : ((j === count - 1) ? '__Right' : '__Centre');
+            }
             na_add_front(v, L, 'Door' + label + side, 'door', row, hinge,
-                         j * W / count + g / 2, (j + 1) * W / count - g / 2, z0, z1);
+                         j * W / count + g / 2, (j + 1) * W / count - g / 2, z0, z1, infill);
         }
     }
     // ---------------------------------------------------------------
@@ -612,7 +801,7 @@
         L.fronts.push({
             name: name, kind: 'filler', row: 'lower', hinge: null,
             x0: x0, x1: x1, y0: -(back + v.frontThickness), y1: -back, z0: z0, z1: z1,
-            style: shaker ? 'Shaker' : 'Flat', shaker: shaker ? na_shaker_frame(v, w, h) : null, groove: null, backGroove: null
+            style: shaker ? 'Shaker' : 'Flat', infill: 'Solid', shaker: shaker ? na_shaker_frame(v, w, h) : null, groove: null, backGroove: null
         });
     }
     // ---------------------------------------------------------------
@@ -662,6 +851,121 @@
     }
     // ---------------------------------------------------------------
 
+    // SUB FUNCTION | Resolve Multi-Section Vertical Stack for a Tower Unit (V2.7.15)
+    // ------------------------------------------------------------
+    function na_resolve_sections(v, L) {
+        const active = (v.sections || []).filter(sec => sec.front !== 'None');
+        if (!active.length) return [];
+
+        const t     = v.board;
+        const hTot  = v.height;
+        const zLow  = v.zBase;
+        const zTop  = zLow + hTot;
+        const zIn0  = zLow + t;
+        const zIn1  = zTop - t;
+
+        let fixedSum = 0;
+        let autoCount = 0;
+        active.forEach(sec => {
+            if (sec.height > 0) fixedSum += sec.height;
+            else autoCount += 1;
+        });
+
+        let alloc;
+        if (autoCount === 0) {
+            if (fixedSum <= 0.01) {
+                alloc = active.map(() => hTot / active.length);
+            } else if (Math.abs(fixedSum - hTot) > 0.5) {
+                L.warnings.push('Section heights sum to ' + Math.round(fixedSum) + 'mm but carcass height is ' + Math.round(hTot) + 'mm, so they are scaled to fit.');
+                alloc = active.map(sec => sec.height * hTot / fixedSum);
+            } else {
+                alloc = active.map(sec => sec.height);
+            }
+        } else {
+            const remaining = hTot - fixedSum;
+            if (remaining < autoCount * NA_MIN_FRONT_HEIGHT_MM) {
+                L.warnings.push('Fixed section heights (' + Math.round(fixedSum) + 'mm) leave too little room in ' + Math.round(hTot) + 'mm carcass, so sections are scaled to fit.');
+                const weights = active.map(sec => (sec.height > 0) ? sec.height : NA_MIN_FRONT_HEIGHT_MM);
+                const wSum    = weights.reduce((a, b) => a + b, 0);
+                alloc = weights.map(val => val * hTot / wSum);
+            } else {
+                const share = remaining / autoCount;
+                alloc = active.map(sec => (sec.height > 0) ? sec.height : share);
+            }
+        }
+
+        let cursor = zLow;
+        const count = active.length;
+        return active.map((sec, idx) => {
+            const z0  = cursor;
+            const z1  = (idx === count - 1) ? zTop : cursor + alloc[idx];
+            cursor    = z1;
+            const in0 = (idx === 0) ? zIn0 : z0 + t / 2;
+            const in1 = (idx === count - 1) ? zIn1 : z1 - t / 2;
+            return {
+                index   : sec.index,
+                front   : sec.front,
+                interior: sec.interior,
+                count   : sec.count,
+                z0      : z0,
+                z1      : z1,
+                innerZ0 : in0,
+                innerZ1 : in1
+            };
+        });
+    }
+    // ---------------------------------------------------------------
+
+    // SUB FUNCTION | Fronts of a Multi-Section Tower Unit (V2.7.15)
+    // ------------------------------------------------------------
+    function na_build_section_fronts(v, L) {
+        const sections = na_resolve_sections(v, L);
+        L.sections = sections;
+        if (!sections.length) return;
+
+        const g       = v.gap;
+        const W       = v.width;
+        const hl      = na_is_handleless(v);
+        const between = hl ? v.handleGap : g;
+        const zMid    = v.zBase + v.height / 2;
+        const nSec    = sections.length;
+        let   dCount  = null;
+
+        sections.forEach((sec, idx) => {
+            const frontType = sec.front;
+            if (frontType === 'Open') return;
+
+            if (frontType === 'Drawers') {
+                const spanH   = sec.z1 - sec.z0;
+                const heights = na_drawer_heights_in_span(v, L, spanH, sec.count, hl);
+                let   cursor  = hl ? sec.z1 - v.handleGap : sec.z1 - g / 2;
+                const bounds  = [sec.innerZ0, sec.innerZ1];
+                heights.forEach((dh, k) => {
+                    na_add_front(v, L, 'DrawerFront__Sec' + sec.index + '__' + na_pad(k + 1), 'drawer', 'drawer', null,
+                                 g / 2, W - g / 2, cursor - dh, cursor, 'Solid', bounds);
+                    cursor -= dh + between;
+                });
+            } else {
+                if (dCount === null) dCount = na_doors_across(v, L);
+                let row;
+                if (nSec === 1) row = 'full';
+                else if (idx === 0) row = 'lower';
+                else if (idx === nSec - 1) row = 'upper';
+                else row = (sec.z1 <= zMid) ? 'lower' : 'full';
+
+                let infill = null;
+                if (frontType === 'SolidDoors') infill = 'Solid';
+                else if (frontType === 'GlassDoors') infill = 'Glass';
+                else if (frontType === 'MirrorDoors') infill = 'Mirror';
+
+                const z0 = sec.z0 + g / 2;
+                const z1 = hl ? sec.z1 - v.handleGap : sec.z1 - g / 2;
+                na_add_door_row(v, L, row, dCount, z0, z1, infill, '__Sec' + sec.index);
+            }
+        });
+    }
+    // ---------------------------------------------------------------
+
     // SUB FUNCTION | Every Front for the Chosen Layout
     // ------------------------------------------------------------
     function na_build_fronts(v, L) {
@@ -681,6 +985,11 @@
 
         if (v.layout === 'Housing') {
             na_build_housing_fronts(v, L);
+            return;
+        }
+
+        if (v.layout === 'Sections') {
+            na_build_section_fronts(v, L);
             return;
         }
 
@@ -704,6 +1013,13 @@
             return;
         }
 
+        if (v.layout === 'BelfastSink') {
+            const bearerZ0 = na_belfast_levels(v)[0];
+            const doorTop  = hl ? bearerZ0 - v.handleGap : bearerZ0 - g / 2;
+            na_add_door_row(v, L, 'lower', na_doors_across(v, L), zLow + g / 2, doorTop);
+            return;
+        }
+
         let cursor = topEdge;
         na_drawer_heights(v, L).forEach((height, index) => {
             na_add_front(v, L, 'DrawerFront__' + na_pad(index + 1), 'drawer', 'drawer', null, g / 2, W - g / 2, cursor - height, cursor);
@@ -719,25 +1035,144 @@
 // REGION | Interior
 // -----------------------------------------------------------------------------
 
-    // SUB FUNCTION | Shelves (Adjustable, Fixed Split Shelf, Wardrobe Top Shelf)
+    // HELPER FUNCTION | Mirror Back Inside One Clear Interior Zone (V2.7.15)
+    // ------------------------------------------------------------
+    function na_add_mirror_back(v, L, name, z0, z1) {
+        const yBp = L.yBackPanelFront;
+        if ((z1 - z0) < 20) return yBp;
+        const mt = v.mirrorBackT;
+        if ((yBp - mt + v.depth) < NA_MIRROR_MIN_CLEAR_MM) {
+            L.warnings.push('Carcass is too shallow for a ' + Math.round(mt) + 'mm mirror back, so it is left out.');
+            return yBp;
+        }
+        const t = v.board;
+        L.parts.push(na_box(name, 'mirrorBack', t, v.width - t, yBp - mt, yBp, z0, z1, 'mirror'));
+        return yBp - mt;
+    }
+    // ---------------------------------------------------------------
+
+    // HELPER FUNCTION | Hanging Rail(s) and Optional Hat Shelf in One Zone (V2.7.15)
+    // ------------------------------------------------------------
+    function na_add_hanging_in_zone(v, L, z0, z1, yZoneBack, mode, suffix) {
+        const suf        = suffix || '';
+        const t          = v.board;
+        const W          = v.width;
+        const D          = v.depth;
+        const zoneDepth  = yZoneBack + D;
+        const yFrontZone = -D + Math.min(v.shelfSetback, Math.max(0, zoneDepth - 50));
+        const yRail      = (-D + yZoneBack) / 2;
+        const hatName    = suf ? 'HatShelf' + suf : 'HatShelf';
+        const railName   = suf ? 'HangingRail' + suf : 'HangingRail';
+        const zoneH      = z1 - z0;
+
+        if (mode === 'DoubleHanging') {
+            if (zoneH < NA_DOUBLE_HANGING_MIN_MM) {
+                const who = suf ? 'Section ' + suf.replace('__Sec', '') : 'The unit';
+                L.warnings.push(who + ' is too short for double hanging rails, so it has one.');
+                na_add_hanging_in_zone(v, L, z0, z1, yZoneBack, 'Hanging', suf);
+                return;
+            }
+            let upperTop = z1;
+            if (v.hatShelfDrop > 0 && (z1 - v.hatShelfDrop - t) > (z0 + NA_DOUBLE_HANGING_MIN_MM * 0.7)) {
+                const top = z1 - v.hatShelfDrop;
+                L.parts.push(na_box(hatName, 'hatShelf', t, W - t, yFrontZone, yZoneBack, top - t, top));
+                upperTop = top - t;
+            }
+            const hangH      = upperTop - z0;
+            const railUpperZ = upperTop - v.railDrop - NA_RAIL_DIAMETER_MM / 2;
+            const midZ       = z0 + hangH / 2;
+            const railLowerZ = midZ - v.railDrop - NA_RAIL_DIAMETER_MM / 2;
+            if (railUpperZ - NA_RAIL_DIAMETER_MM / 2 > midZ) {
+                L.rails.push({ name: railName + '__Upper', x0: t, x1: W - t, y: yRail, z: railUpperZ, diameter: NA_RAIL_DIAMETER_MM });
+            }
+            if (railLowerZ - NA_RAIL_DIAMETER_MM / 2 > z0) {
+                L.rails.push({ name: railName + '__Lower', x0: t, x1: W - t, y: yRail, z: railLowerZ, diameter: NA_RAIL_DIAMETER_MM });
+            }
+            return;
+        }
+
+        if (v.hatShelfDrop > 0) {
+            const top = z1 - v.hatShelfDrop;
+            if (top - t > z0 + 100) {
+                L.parts.push(na_box(hatName, 'hatShelf', t, W - t, yFrontZone, yZoneBack, top - t, top));
+                const railZ = top - t - v.railDrop - NA_RAIL_DIAMETER_MM / 2;
+                if (railZ - NA_RAIL_DIAMETER_MM / 2 > z0) {
+                    L.rails.push({ name: railName, x0: t, x1: W - t, y: yRail, z: railZ, diameter: NA_RAIL_DIAMETER_MM });
+                }
+            } else if (!suf) {
+                L.warnings.push('The unit is too short for a wardrobe top shelf and rail.');
+            } else {
+                const railZ = z1 - v.railDrop - NA_RAIL_DIAMETER_MM / 2;
+                if (railZ - NA_RAIL_DIAMETER_MM / 2 > z0) {
+                    L.rails.push({ name: railName, x0: t, x1: W - t, y: yRail, z: railZ, diameter: NA_RAIL_DIAMETER_MM });
+                }
+            }
+        } else {
+            const railZ = z1 - v.railDrop - NA_RAIL_DIAMETER_MM / 2;
+            if (railZ - NA_RAIL_DIAMETER_MM / 2 > z0) {
+                L.rails.push({ name: railName, x0: t, x1: W - t, y: yRail, z: railZ, diameter: NA_RAIL_DIAMETER_MM });
+            } else if (!suf) {
+                L.warnings.push('The unit is too short for a wardrobe top shelf and rail.');
+            }
+        }
+    }
+    // ---------------------------------------------------------------
+
+    // SUB FUNCTION | Shelves (Adjustable, Glass, Mirror Backs, Fixed Split Shelves, Hanging)
     // ------------------------------------------------------------
     function na_build_shelves(v, L) {
-        const t      = v.board;
-        const W      = v.width;
-        const D      = v.depth;
-        const yBp    = L.yBackPanelFront;
-        const zIn0   = v.zBase + t;
-        const zIn1   = v.zBase + v.height - t;
-        const yFront = -D + Math.min(v.shelfSetback, (yBp + D) - 50);
+        const t        = v.board;
+        const W        = v.width;
+        const D        = v.depth;
+        const yBp      = L.yBackPanelFront;
+        const zIn0     = v.zBase + t;
+        const zIn1     = v.zBase + v.height - t;
+        const glassSh  = (v.shelfMaterial === 'Glass');
+        const shelfT   = glassSh ? v.glassShelfT : t;
+        const shelfMat = glassSh ? 'glass' : null;
 
-        const shelf = (name, role, z, front) => L.parts.push(na_box(name, role, t, W - t, front, yBp, z, z + t));
-        const spread = (zBottom, zTop, count, first) => {
-            const levels = na_shelf_levels(zBottom, zTop, count, t);
-            levels.forEach((z, index) => shelf('Shelf__' + na_pad(first + index), 'shelf', z, yFront));
+        const yFrontFor  = yBack => -D + Math.min(v.shelfSetback, Math.max(0, (yBack + D) - 50));
+        const fixedShelf = (name, role, z, front) => L.parts.push(na_box(name, role, t, W - t, front, yBp, z, z + t));
+        const spreadIn   = (zBottom, zTop, count, first, yBack) => {
+            const levels = na_shelf_levels(zBottom, zTop, count, shelfT);
+            const yf     = yFrontFor(yBack);
+            levels.forEach((z, index) => {
+                L.parts.push(na_box('Shelf__' + na_pad(first + index), 'shelf', t, W - t, yf, yBack, z, z + shelfT, shelfMat));
+            });
             return levels.length;
         };
 
         if (v.layout === 'Drawers') return;
+
+        // V2.7.15 (as the Ruby twin): Multi-Section Tower
+        if (v.type === 'Tower' && v.layout === 'Sections') {
+            const sections = L.sections || [];
+            let nextShelf = 1;
+            sections.forEach((sec, idx) => {
+                if (idx < sections.length - 1) {
+                    const fz0 = sec.z1 - t / 2;
+                    if (fz0 > zIn0 && fz0 + t < zIn1) fixedShelf('FixedShelf__' + na_pad(idx + 1), 'fixedShelf', fz0, -D);
+                }
+                if (sec.front === 'Drawers') return;
+
+                const sz0 = Math.max(sec.innerZ0, zIn0);
+                const sz1 = Math.min(sec.innerZ1, zIn1);
+                if (sz1 <= sz0) return;
+
+                const wantMirror = (v.mirrorBack === 'Full') || (v.mirrorBack === 'OpenZones' && sec.front === 'Open');
+                const yBack      = wantMirror ? na_add_mirror_back(v, L, 'MirrorBack__Sec' + sec.index, sz0, sz1) : yBp;
+
+                if (sec.interior === 'Empty') {
+                    // no shelves or rails
+                } else if (sec.interior === 'Hanging' || sec.interior === 'DoubleHanging') {
+                    na_add_hanging_in_zone(v, L, sz0, sz1, yBack, sec.interior, '__Sec' + sec.index);
+                } else {
+                    nextShelf += spreadIn(sz0, sz1, sec.count, nextShelf, yBack);
+                }
+            });
+            L.rail = L.rails.length ? L.rails[0] : null;
+            return;
+        }
 
         let zones = [[zIn0, zIn1]];
         let fillerBelow = false;                                               // <-- V2.7.8: a housing's filler drops the lower cupboard's share
@@ -745,9 +1180,12 @@
             const drawer = L.fronts.filter(front => front.kind === 'drawer')[0];
             zones = [[zIn0, drawer ? drawer.z0 - v.gap / 2 - t : zIn1]];
         }
+        if (v.type === 'Base' && v.layout === 'BelfastSink') {
+            zones = [[zIn0, na_belfast_levels(v)[0]]];
+        }
         if (v.type === 'Tower' && v.layout === 'SplitDoors') {
             const split = v.zBase + v.height - Math.min(v.splitUpper, v.height - 100);
-            shelf('FixedShelf', 'fixedShelf', split - t / 2, -D);
+            fixedShelf('FixedShelf', 'fixedShelf', split - t / 2, -D);
             zones = [[zIn0, split - t / 2], [split + t / 2, zIn1]];
         }
         // V2.7.6 (as the Ruby twin): a fixed shelf under each aperture and one
@@ -756,41 +1194,43 @@
             const stack = L.housing;
             if (!stack.apertures.length) {
                 zones = [[zIn0, stack.base - t / 2], [stack.base + t / 2, zIn1]];
-                if (stack.base - t / 2 > zIn0 && stack.base + t / 2 < zIn1) shelf('FixedShelf', 'fixedShelf', stack.base - t / 2, -D);
+                if (stack.base - t / 2 > zIn0 && stack.base + t / 2 < zIn1) fixedShelf('FixedShelf', 'fixedShelf', stack.base - t / 2, -D);
             } else {
                 stack.apertures.forEach(aperture => {
                     if (!(aperture.z0 > zIn0 - 0.01 && aperture.z0 + t < zIn1 + 0.01)) return;
-                    shelf('ApplianceShelf__' + aperture.slot, 'fixedShelf', aperture.z0, -D);
+                    fixedShelf('ApplianceShelf__' + aperture.slot, 'fixedShelf', aperture.z0, -D);
                 });
-                if (stack.top - t > zIn0 && stack.top < zIn1 + 0.01) shelf('ApplianceShelf__Top', 'fixedShelf', stack.top - t, -D);
+                if (stack.top - t > zIn0 && stack.top < zIn1 + 0.01) fixedShelf('ApplianceShelf__Top', 'fixedShelf', stack.top - t, -D);
                 zones = [[zIn0, stack.base - na_band_downstand(v, stack)], [stack.top, zIn1]];   // <-- V2.7.8: shelves stay under the band downstand
                 fillerBelow = v.housingBelow === 'Filler';                                         // <-- V2.7.8: behind a filler is no cupboard
             }
         }
 
-        if (v.type === 'Tower' && v.towerInterior === 'Hanging') {
-            const top = zIn1 - v.hatShelfDrop;
-            if (top - t > zIn0 + 100) {
-                shelf('HatShelf', 'hatShelf', top - t, yFront);
-                const railZ = top - t - v.railDrop - NA_RAIL_DIAMETER_MM / 2;
-                if (railZ - NA_RAIL_DIAMETER_MM / 2 > zIn0) {
-                    L.rail = { name: 'HangingRail', x0: t, x1: W - t, y: (-D + yBp) / 2, z: railZ, diameter: NA_RAIL_DIAMETER_MM };
-                }
-            } else {
-                L.warnings.push('The unit is too short for a wardrobe top shelf and rail.');
+        const zoneBacks = zones.map((zone, zi) => {
+            if (fillerBelow && zi === 0) return yBp;
+            if ((v.mirrorBack === 'Full') || (v.mirrorBack === 'OpenZones' && v.layout === 'Open')) {
+                const mName = (zones.length === 1) ? 'MirrorBack' : 'MirrorBack__' + na_pad(zi + 1);
+                return na_add_mirror_back(v, L, mName, zone[0], zone[1]);
             }
+            return yBp;
+        });
+
+        if (v.type === 'Tower' && (v.towerInterior === 'Hanging' || v.towerInterior === 'DoubleHanging')) {
+            const hangIdx = (fillerBelow && zones.length > 1) ? 1 : 0;
+            na_add_hanging_in_zone(v, L, zones[hangIdx][0], zones[hangIdx][1], zoneBacks[hangIdx], v.towerInterior, '');
+            L.rail = L.rails.length ? L.rails[0] : null;
             return;
         }
 
         if (zones.length === 1) {
-            spread(zones[0][0], zones[0][1], v.shelves, 1);
+            spreadIn(zones[0][0], zones[0][1], v.shelves, 1, zoneBacks[0]);
             return;
         }
         const lower = zones[0][1] - zones[0][0];
         const upper = zones[1][1] - zones[1][0];
         const nUp   = Math.round(v.shelves * upper / Math.max(1, lower + upper));
-        const done  = fillerBelow ? 0 : spread(zones[0][0], zones[0][1], v.shelves - nUp, 1);   // <-- V2.7.8: the top cupboard keeps its usual share
-        spread(zones[1][0], zones[1][1], nUp, 1 + done);
+        const done  = fillerBelow ? 0 : spreadIn(zones[0][0], zones[0][1], v.shelves - nUp, 1, zoneBacks[0]);   // <-- V2.7.8: the top cupboard keeps its usual share
+        spreadIn(zones[1][0], zones[1][1], nUp, 1 + done, zoneBacks[1]);
     }
     // ---------------------------------------------------------------
 
@@ -799,7 +1239,7 @@
     // Side-mount runners: 13 clear each side. The box is a 50mm multiple long
     // (500 in a 560 carcass), 15mm sides, front and back, on a 6mm base.
     function na_build_drawer_boxes(v, L) {
-        if (!v.drawerBoxes || v.type !== 'Base') return;
+        if (!v.drawerBoxes || (v.type !== 'Base' && v.type !== 'Tower')) return;
         const t      = v.board;
         const s      = NA_DRAWER_SIDE_MM;
         const zIn0   = v.zBase + t;
@@ -813,8 +1253,10 @@
         const y0 = -v.depth;
         const y1 = y0 + length;
         L.fronts.filter(front => front.kind === 'drawer').forEach((front, index) => {
-            const z0  = Math.max(front.z0 + NA_DRAWER_ABOVE_FRONT_BASE_MM, zIn0 + NA_DRAWER_CARCASS_CLEAR_MM);
-            const top = Math.min(front.z1 - NA_DRAWER_BELOW_FRONT_TOP_MM, zIn1 - NA_DRAWER_CARCASS_CLEAR_MM);
+            const lim0 = (front.sectionZ0 !== undefined) ? front.sectionZ0 : zIn0;
+            const lim1 = (front.sectionZ1 !== undefined) ? front.sectionZ1 : zIn1;
+            const z0   = Math.max(front.z0 + NA_DRAWER_ABOVE_FRONT_BASE_MM, lim0 + NA_DRAWER_CARCASS_CLEAR_MM);
+            const top  = Math.min(front.z1 - NA_DRAWER_BELOW_FRONT_TOP_MM, lim1 - NA_DRAWER_CARCASS_CLEAR_MM);
             if (top - z0 < NA_MIN_FRONT_HEIGHT_MM) return;
             const base  = 'DrawerBox__' + na_pad(index + 1);
             L.drawerBoxes.push({
@@ -885,6 +1327,97 @@
     // @param  {Object} cfg - Na__CabinetConfiguration block
     // @return {Object}       { values, parts, fronts, handles, drawerBoxes,
     //                          rail, plinth, legs, legHeight, bounds, warnings }
+    // -------------------------------------------------------------------------
+    // REGION | Bench (V2.7.12, as the Ruby twin)
+    // -------------------------------------------------------------------------
+    // One element: legs front and back at each end and every bay line, one
+    // seat top, aprons under it, a shoe shelf between the leg rows on rails.
+
+    // HELPER FUNCTION | The Left Edge of Each Leg Line, Left to Right
+    // ------------------------------------------------------------
+    function na_bench_leg_xs(v, L, ends, leg) {
+        const span = v.width - 2 * ends;
+        let bays = Math.max(v.benchBays, 1);
+        while (bays > 1 && (span - (bays + 1) * leg) / bays < NA_BENCH_MIN_BAY_MM) bays -= 1;
+        if (bays < v.benchBays) L.warnings.push('The bench is too short for ' + v.benchBays + ' bays, so it has ' + bays + '.');
+        const pitch = (span - leg) / bays;
+        const xs = [];
+        for (let k = 0; k <= bays; k += 1) xs.push(ends + k * pitch);
+        return xs;
+    }
+    // ---------------------------------------------------------------
+
+    // HELPER FUNCTION | Where a Cross Rail Sits on a Leg Line
+    // ------------------------------------------------------------
+    function na_bench_rail_x(x, leg, board, index, count) {
+        if (index === 0) return x;
+        if (index === count - 1) return x + leg - board;
+        return x + Math.min(Math.max(Math.round((leg - board) / 2 / 5) * 5, 0), leg - board);   // <-- On the 5 mm grid (as the Ruby twin)
+    }
+    // ---------------------------------------------------------------
+
+    // SUB FUNCTION | Legs, Top, Aprons, Shoe Shelf and Its Rails
+    // ------------------------------------------------------------
+    function na_build_bench(v, L) {
+        const w = v.width, d = v.depth, h = v.height, b = v.board;
+        const parts = L.parts;
+        const top   = Math.min(v.benchTopT, h - NA_BENCH_MIN_LEG_HEIGHT_MM);
+        const leg   = Math.min(v.benchLeg, d / 2);
+        const front = Math.min(v.benchOverhang, Math.max(d - 2 * leg, 0));
+        const ends  = Math.min(v.benchEndOver, Math.max((w - 2 * leg - NA_BENCH_MIN_BAY_MM) / 2, 0));
+        if (top < v.benchTopT) L.warnings.push('The bench is too low for its top, so the top is ' + Math.round(top) + 'mm.');
+
+        const zUnder = h - top;
+        parts.push(na_box('Bench__Top', 'benchTop', 0, w, -d, 0, zUnder, h));
+        if (w - 2 * ends < 2 * leg + NA_BENCH_MIN_BAY_MM || zUnder < NA_BENCH_MIN_LEG_HEIGHT_MM) {
+            L.warnings.push('The bench is too small for legs, so it is a top only.');
+            return;
+        }
+
+        const yF0 = -d + front, yF1 = yF0 + leg, yB0 = -leg;
+        const xs  = na_bench_leg_xs(v, L, ends, leg);
+        xs.forEach(function (x, k) {
+            parts.push(na_box('Bench__Leg__Front__' + na_pad(k + 1), 'benchLeg', x, x + leg, yF0, yF1, 0, zUnder));
+            parts.push(na_box('Bench__Leg__Back__' + na_pad(k + 1),  'benchLeg', x, x + leg, yB0, 0,   0, zUnder));
+        });
+
+        const apron = Math.min(v.benchApronH, zUnder - NA_BENCH_MIN_LEG_HEIGHT_MM);
+        let zLow = zUnder;
+        if (apron > 0) {
+            zLow = zUnder - apron;
+            for (let k = 0; k < xs.length - 1; k += 1) {
+                parts.push(na_box('Bench__Apron__Front__' + na_pad(k + 1), 'benchRail', xs[k] + leg, xs[k + 1], yF0, yF0 + b, zLow, zUnder));
+                parts.push(na_box('Bench__Apron__Back__' + na_pad(k + 1),  'benchRail', xs[k] + leg, xs[k + 1], -b, 0, zLow, zUnder));
+            }
+            xs.forEach(function (x, k) {
+                const rx = na_bench_rail_x(x, leg, b, k, xs.length);
+                parts.push(na_box('Bench__Apron__Side__' + na_pad(k + 1), 'benchRail', rx, rx + b, yF1, yB0, zLow, zUnder));
+            });
+        }
+
+        const shelfZ = v.benchShelfH;
+        if (shelfZ <= 0) return;
+        const thick = v.benchShelfT;
+        if (shelfZ > zLow - NA_BENCH_SHELF_CLEAR_MM || shelfZ < thick || yB0 - yF1 < NA_SHELF_MIN_GAP_MM) {
+            L.warnings.push('The shoe shelf does not fit under the seat, so it is left out.');
+            return;
+        }
+        parts.push(na_box('Bench__Shelf', 'benchShelf', xs[0], xs[xs.length - 1] + leg, yF1, yB0, shelfZ - thick, shelfZ));
+
+        const rail = Math.min(v.benchRailH, shelfZ - thick);
+        if (rail <= 0) return;
+        const zR1 = shelfZ - thick, zR0 = zR1 - rail;
+        for (let k = 0; k < xs.length - 1; k += 1) {
+            parts.push(na_box('Bench__ShelfRail__Front__' + na_pad(k + 1), 'benchRail', xs[k] + leg, xs[k + 1], yF1, yF1 + b, zR0, zR1));
+            parts.push(na_box('Bench__ShelfRail__Back__' + na_pad(k + 1),  'benchRail', xs[k] + leg, xs[k + 1], yB0 - b, yB0, zR0, zR1));
+        }
+        xs.forEach(function (x, k) {
+            const rx = na_bench_rail_x(x, leg, b, k, xs.length);
+            parts.push(na_box('Bench__ShelfRail__Side__' + na_pad(k + 1), 'benchRail', rx, rx + b, yF1 + b, yB0 - b, zR0, zR1));
+        });
+    }
+    // ---------------------------------------------------------------
+
     function na_resolve(cfg) {
         const v = na_effective(cfg);
         const L = {
@@ -896,18 +1429,24 @@
             drawerBoxes    : [],
             appliances     : [],                                               // <-- V2.7.6: a housing's library appliances
             housing        : null,
+            sections       : [],                                               // <-- V2.7.15: multi-section tower stack
             rail           : null,
+            rails          : [],                                               // <-- V2.7.15: all hanging rails (single or double)
             plinth         : null,
             legs           : [],
             legHeight      : 0,
             warnings       : []
         };
 
-        na_build_carcass(v, L);
-        na_build_fronts(v, L);
-        na_build_shelves(v, L);
-        na_build_drawer_boxes(v, L);
-        na_build_plinth_and_legs(v, L);
+        if (v.type === 'Base' && v.layout === 'Bench') {                       // <-- V2.7.12 (as the Ruby twin)
+            na_build_bench(v, L);
+        } else {
+            na_build_carcass(v, L);
+            na_build_fronts(v, L);
+            na_build_shelves(v, L);
+            na_build_drawer_boxes(v, L);
+            na_build_plinth_and_legs(v, L);
+        }
         L.parts = L.parts.filter(na_box_ok);
 
         // V2.7.8 (as the Ruby twin): a wall unit's doors and downstand run below its base.
@@ -953,6 +1492,7 @@
     window.Na__Cabinetry__LayoutResolver = {
         na_resolve       : na_resolve,
         na_effective     : na_effective,
+        na_has_fronts    : na_has_fronts,
         na_is_knob       : na_is_knob,
         na_stretch_leg_z : na_stretch_leg_z
     };

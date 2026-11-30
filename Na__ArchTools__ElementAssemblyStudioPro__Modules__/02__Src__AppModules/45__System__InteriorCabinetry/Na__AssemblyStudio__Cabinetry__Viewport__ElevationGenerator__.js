@@ -40,6 +40,10 @@
     var NA_PLINTH_SHADE    = 0.86;
     var NA_BOARD_SHADE     = 0.86;                                            // <-- Shelves and rails seen with the fronts off
     var NA_DRAWER_FILL     = '#e7dfd0';
+    var NA_GLASS_FILL      = '#b6d8ea';                                       // <-- V2.7.15: glass shelves and glazed doors
+    var NA_GLASS_STROKE    = '#5c8fa6';
+    var NA_MIRROR_FILL     = '#d8e1ea';                                       // <-- V2.7.15: mirrored Shaker panels and mirror backs
+    var NA_MIRROR_GLINT    = '#ffffff';
     var NA_LEG_FILL        = '#3c3c3c';
     var NA_PAD_MM          = 140;
     var NA_FALLBACK_BAR_MM = 160;
@@ -126,6 +130,14 @@
     // ------------------------------------------------------------
     function na_draw_carcass(svg, L, palette) {
         var v = L.values;
+        if (v.layout === 'Bench' && v.type === 'Base') {                       // <-- V2.7.12: an open frame, every board seen from the front
+            L.parts.slice().sort(function (a, b) { return b.y0 - a.y0; }).forEach(function (part) {   // <-- Back to front
+                var back = part.y1 >= 0 && part.role === 'benchLeg';
+                na_rect(svg, part.x0, part.x1, part.z0, part.z1,
+                        { fill: na_shade(palette.body, back ? 0.86 : 1), stroke: NA_STROKE, 'stroke-width': part.role === 'benchTop' ? 1.5 : 1 });
+            });
+            return;
+        }
         na_rect(svg, 0, v.width, v.zBase, v.zBase + v.height, { fill: palette.body, stroke: NA_STROKE, 'stroke-width': 1.5 });
         L.parts.filter(function (part) { return part.role === 'side'; }).forEach(function (part) {
             na_rect(svg, part.x0, part.x1, part.z0, part.z1, { fill: na_shade(palette.body, 0.94), stroke: NA_FAINT_STROKE, 'stroke-width': 0.8 });
@@ -133,39 +145,102 @@
     }
     // ---------------------------------------------------------------
 
-    // SUB FUNCTION | Shelves, Drawer Boxes and Rail (Open Unit or Interior On)
+    // HELPER FUNCTION | Architectural Diagonal Glint Lines on Glass / Mirror Rectangles (V2.7.15)
     // ------------------------------------------------------------
-    // Drawn as the boards are seen with the fronts off: each shelf, the base,
-    // the rails or top by their front edge, each drawer box by its front, and
-    // the wardrobe rail across the unit.
+    function na_draw_glint(svg, x0, x1, z0, z1, colour) {
+        var w = x1 - x0;
+        var h = z1 - z0;
+        if (w < 40 || h < 40) return;
+        var len = Math.min(w, h) * 0.28;
+        var cx  = x0 + w * 0.5;
+        var cz  = z0 + h * 0.5;
+        var s   = { stroke: colour, 'stroke-width': 1.1, 'stroke-opacity': 0.7 };
+        na_line(svg, cx - len * 0.65, cz - len * 0.55, cx + len * 0.35, cz + len * 0.45, s);
+        na_line(svg, cx - len * 0.25, cz - len * 0.65, cx + len * 0.65, cz + len * 0.25, s);
+    }
+    // ---------------------------------------------------------------
+
+    // SUB FUNCTION | Mirror Backs, Shelves, Drawer Boxes and Rails (Open Unit, Glazed Doors or Interior On)
+    // ------------------------------------------------------------
     function na_draw_interior(svg, L, palette) {
         var board = { fill: na_shade(palette.body, NA_BOARD_SHADE), stroke: NA_STROKE, 'stroke-width': 0.8 };
+        var glass = { fill: NA_GLASS_FILL, 'fill-opacity': 0.72, stroke: NA_GLASS_STROKE, 'stroke-width': 0.9 };
+        L.parts.filter(function (part) { return part.role === 'mirrorBack'; }).forEach(function (part) {
+            na_rect(svg, part.x0, part.x1, part.z0, part.z1, { fill: NA_MIRROR_FILL, stroke: NA_FAINT_STROKE, 'stroke-width': 0.8 });
+            na_draw_glint(svg, part.x0, part.x1, part.z0, part.z1, NA_MIRROR_GLINT);
+        });
         L.parts.filter(function (part) { return ['shelf', 'fixedShelf', 'hatShelf', 'base', 'rail', 'top'].indexOf(part.role) !== -1; })
-            .forEach(function (part) { na_rect(svg, part.x0, part.x1, part.z0, part.z1, board); });
+            .forEach(function (part) {
+                na_rect(svg, part.x0, part.x1, part.z0, part.z1, part.material === 'glass' ? glass : board);
+            });
         L.drawerBoxes.forEach(function (box) {
             var side = box.parts[0];
             var far  = box.parts[1];
             na_rect(svg, side.x0, far.x1, side.z0, side.z1, { fill: NA_DRAWER_FILL, stroke: NA_STROKE, 'stroke-width': 0.8 });
             na_rect(svg, side.x1, far.x0, side.z0, side.z1, { fill: na_shade(NA_DRAWER_FILL, 0.95), stroke: NA_FAINT_STROKE, 'stroke-width': 0.6 });
         });
-        if (L.rail) na_rect(svg, L.rail.x0, L.rail.x1, L.rail.z - L.rail.diameter / 2, L.rail.z + L.rail.diameter / 2,
-                            { fill: '#c9cdd2', stroke: NA_STROKE, 'stroke-width': 0.8 });
+        var rails = Array.isArray(L.rails) && L.rails.length ? L.rails : (L.rail ? [L.rail] : []);
+        rails.forEach(function (rail) {
+            na_rect(svg, rail.x0, rail.x1, rail.z - rail.diameter / 2, rail.z + rail.diameter / 2,
+                    { fill: '#c9cdd2', stroke: NA_STROKE, 'stroke-width': 0.8 });
+        });
     }
     // ---------------------------------------------------------------
 
-    // SUB FUNCTION | One Front in Its Style
+    // SUB FUNCTION | One Front in Its Style and Infill (V2.7.15)
     // ------------------------------------------------------------
     function na_draw_front(svg, front, palette) {
-        na_rect(svg, front.x0, front.x1, front.z0, front.z1, { fill: palette.front, stroke: NA_STROKE, 'stroke-width': 1.2 });
+        var infill = front.infill || 'Solid';
 
-        if (front.shaker) {
-            var s = front.shaker;
-            var panel = { fill: na_shade(palette.front, 0.93), stroke: NA_STROKE, 'stroke-width': 0.9 };
-            na_rect(svg, front.x0 + s.stile, front.x1 - s.stile, front.z0 + s.rail, front.z1 - s.rail, panel);
-            [front.x0 + s.stile, front.x1 - s.stile].forEach(function (x) {                // <-- Rail-to-stile joints
-                na_line(svg, x, front.z0, x, front.z0 + s.rail, { stroke: NA_FAINT_STROKE, 'stroke-width': 0.7 });
-                na_line(svg, x, front.z1 - s.rail, x, front.z1, { stroke: NA_FAINT_STROKE, 'stroke-width': 0.7 });
+        if (front.shaker && infill === 'Glass') {
+            // Hollow glazed Shaker: draw frame bars so interior remains visible through the glass
+            var sg = front.shaker;
+            var fStyle = { fill: palette.front, stroke: NA_STROKE, 'stroke-width': 1.0 };
+            var x0 = front.x0, x1 = front.x1, z0 = front.z0, z1 = front.z1;
+            var xi0 = x0 + sg.stile, xi1 = x1 - sg.stile, zi0 = z0 + sg.rail, zi1 = z1 - sg.rail;
+            var midsG = Array.isArray(sg.mids) && sg.mids.length ? sg.mids : (sg.mid ? [sg.mid] : []);
+            var spansG = [];
+            var curG = zi0;
+            midsG.forEach(function (m) { spansG.push([curG, m.z0]); curG = m.z1; });
+            spansG.push([curG, zi1]);
+
+            spansG.forEach(function (sp) {
+                na_rect(svg, xi0, xi1, sp[0], sp[1], { fill: NA_GLASS_FILL, 'fill-opacity': 0.36, stroke: NA_GLASS_STROKE, 'stroke-width': 0.8 });
+                na_draw_glint(svg, xi0, xi1, sp[0], sp[1], NA_MIRROR_GLINT);
             });
+            na_rect(svg, x0, xi0, z0, z1, fStyle);
+            na_rect(svg, xi1, x1, z0, z1, fStyle);
+            na_rect(svg, xi0, xi1, z0, zi0, fStyle);
+            na_rect(svg, xi0, xi1, zi1, z1, fStyle);
+            midsG.forEach(function (m) { na_rect(svg, xi0, xi1, m.z0, m.z1, fStyle); });
+            na_rect(svg, x0, x1, z0, z1, { fill: 'none', stroke: NA_STROKE, 'stroke-width': 1.2 });
+        } else if (!front.shaker && infill === 'Glass') {
+            na_rect(svg, front.x0, front.x1, front.z0, front.z1, { fill: NA_GLASS_FILL, 'fill-opacity': 0.42, stroke: NA_GLASS_STROKE, 'stroke-width': 1.2 });
+            na_draw_glint(svg, front.x0, front.x1, front.z0, front.z1, NA_MIRROR_GLINT);
+        } else if (!front.shaker && infill === 'Mirror') {
+            na_rect(svg, front.x0, front.x1, front.z0, front.z1, { fill: NA_MIRROR_FILL, stroke: NA_STROKE, 'stroke-width': 1.2 });
+            na_draw_glint(svg, front.x0, front.x1, front.z0, front.z1, NA_MIRROR_GLINT);
+        } else {
+            na_rect(svg, front.x0, front.x1, front.z0, front.z1, { fill: palette.front, stroke: NA_STROKE, 'stroke-width': 1.2 });
+            if (front.shaker) {
+                var s = front.shaker;
+                var panelStyle = (infill === 'Mirror')
+                    ? { fill: NA_MIRROR_FILL, stroke: NA_STROKE, 'stroke-width': 0.9 }
+                    : { fill: na_shade(palette.front, 0.93), stroke: NA_STROKE, 'stroke-width': 0.9 };
+                var mids = Array.isArray(s.mids) && s.mids.length ? s.mids : (s.mid ? [s.mid] : []);
+                var spans = [];
+                var cur = front.z0 + s.rail;
+                mids.forEach(function (m) { spans.push([cur, m.z0]); cur = m.z1; });
+                spans.push([cur, front.z1 - s.rail]);
+                spans.forEach(function (sp) {
+                    na_rect(svg, front.x0 + s.stile, front.x1 - s.stile, sp[0], sp[1], panelStyle);
+                    if (infill === 'Mirror') na_draw_glint(svg, front.x0 + s.stile, front.x1 - s.stile, sp[0], sp[1], NA_MIRROR_GLINT);
+                });
+                [front.x0 + s.stile, front.x1 - s.stile].forEach(function (x) {          // <-- Rail-to-stile joints
+                    na_line(svg, x, front.z0, x, front.z0 + s.rail, { stroke: NA_FAINT_STROKE, 'stroke-width': 0.7 });
+                    na_line(svg, x, front.z1 - s.rail, x, front.z1, { stroke: NA_FAINT_STROKE, 'stroke-width': 0.7 });
+                });
+            }
         }
 
         if (front.groove) {
@@ -375,7 +450,10 @@
 
         na_draw_base(svg, L, palette);
         na_draw_carcass(svg, L, palette);
-        if (interior || !L.fronts.length) na_draw_interior(svg, L, palette);
+        var hasOpenOrGlass = !L.fronts.length
+            || (Array.isArray(L.sections) && L.sections.some(function (sec) { return sec.front === 'Open'; }))
+            || L.fronts.some(function (front) { return front.infill === 'Glass'; });
+        if (interior || hasOpenOrGlass) na_draw_interior(svg, L, palette);
         L.fronts.forEach(function (front) { if (interior) na_draw_front_ghost(svg, front); else na_draw_front(svg, front, palette); });
         if (!interior) L.handles.forEach(function (handle) { na_draw_handle(svg, handle, L.values.handleKey, palette); });
         if (L.values.type !== 'Wall') {

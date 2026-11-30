@@ -632,5 +632,133 @@ check 'a negative soffit is refused', l[:errors].any? { |e| e.include?('SoffitHe
 
 # endregion -------------------------------------------------------------------
 
+# -----------------------------------------------------------------------------
+# REGION | EndPanel, Worktop Upstand, Cornice and Light Pelmet (V2.7.11)
+# -----------------------------------------------------------------------------
+
+puts "\nEndPanel, worktop upstand, cornice and light pelmet (V2.7.11)"
+end_panel = lambda { |width| { 'Kind' => 'Column', 'Column' => 'EndPanel', 'Width_mm' => width } }
+
+# EndPanel column kind: allowed in Cabinets, refused in Frames
+check 'EndPanel offered in Cabinets column kinds', D::NA_COLUMN_KINDS_BY_MODE['Cabinets'].include?('EndPanel'), true
+check 'EndPanel not offered in Frames column kinds', D::NA_COLUMN_KINDS_BY_MODE['Frames'].include?('EndPanel'), false
+
+# Utility Base L-run topology: EndPanel at Store end (+10 overhang), inline EndPanel divider between appliances, Infill scribe at Back wall (0 overhang!)
+base_util = cfg(
+    mode: 'Cabinets',
+    PathPoints: [[0, 0], [2700, 0], [2700, -3180]],
+    CornerColumn: 'Blind', UnitDepth_mm: 560, FrontAllowance_mm: 20,
+    Worktop: true, WorktopThickness_mm: 40, WorktopOverhang_mm: 20, WorktopEndOverhang_mm: 10,
+    WorktopUpstand: true, WorktopUpstandHeight_mm: 100, WorktopUpstandThickness_mm: 20,
+    JoinPlinths: true,
+    PanelTypes: [
+        { 'Code' => 'A', 'Product' => 'base', 'Width_mm' => 500 },
+        { 'Code' => 'C', 'Product' => 'base', 'Width_mm' => 300 },
+        { 'Code' => 'S', 'Product' => 'base', 'Width_mm' => 600 }
+    ],
+    Legs: [
+        { 'Items' => [end_panel.call(20), span.call('A'), span.call('A'), span.call('A'), span.call('A'), infill.call(680)] },
+        { 'Items' => [infill.call(70), gap.call(610), end_panel.call(20), gap.call(610), span.call('C'), span.call('S'), span.call('C'), infill.call(90)] }
+    ]
+)
+l = R.na_resolve(base_util)
+check 'utility base L-run resolves with 0 errors', l[:errors], []
+check 'utility base: EndPanel depth includes FrontAllowance in resolver', l[:legs][0][:items][0][:y0], -580.0
+check 'utility base: one continuous L-worktop over EndPanel divider and both legs', [l[:worktops].length, l[:worktops][0][:ranges].map { |r| r[:leg] }], [1, [0, 1]]
+check 'utility base: worktop extends +10 past Store EndPanel and stops flush (0) at Back Infill scribe',
+      [l[:worktops][0][:extend], l[:worktops][0][:centreline]],
+      [[10.0, 0.0], [[-10.0, 0.0], [2700.0, 0.0], [2700.0, -3180.0]]]
+check 'utility base: EndPanel breaks kickboard stretches cleanly', kicks.call(l), [%w[L1S1 L1S2 L1S3 L1S4], %w[L2S1 L2S2 L2S3]]
+check 'utility base: WorktopUpstand settings stored', [l[:settings][:worktop_upstand], l[:settings][:worktop_upstand_height], l[:settings][:worktop_upstand_thickness]], [true, 100.0, 20.0]
+
+# Utility Wall L-run topology (Option B): Blind corner, EndColumn EndPanel, Cornice + LightPelmet
+wall_util = cfg(
+    mode: 'Cabinets',
+    PathPoints: [[0, 0], [2700, 0], [2700, -1750]],
+    CornerColumn: 'Blind', UnitDepth_mm: 300, FrontAllowance_mm: 20,
+    Worktop: false, JoinPlinths: false,
+    EndColumn: 'EndPanel', EndWidth_mm: 20,
+    Cornice: true, CorniceHeight_mm: 40, CorniceProjection_mm: 25, CorniceProfile: 'Stepped',
+    LightPelmet: true, LightPelmetHeight_mm: 40, LightPelmetProjection_mm: 15, LightPelmetProfile: 'Stepped',
+    PanelTypes: [{ 'Code' => 'W', 'Product' => 'wall', 'Width_mm' => 450 }],
+    Legs: [
+        { 'Items' => [span.call('W'), span.call('W'), span.call('W'), span.call('W'), span.call('W'), infill.call(430)] },
+        { 'Items' => [infill.call(60), span.call('W'), span.call('W'), span.call('W')] }
+    ]
+)
+wl = R.na_resolve(wall_util)
+check 'utility wall L-run resolves with 0 errors', wl[:errors], []
+check 'utility wall: EndColumn EndPanel placed at both free ends',
+      [wl[:legs][0][:items].first[:role], wl[:legs][1][:items].last[:role]], %w[EndPanel EndPanel]
+check 'utility wall: one continuous wall_trims stretch with both end returns true',
+      [wl[:wall_trims].length, wl[:wall_trims][0][:return_start], wl[:wall_trims][0][:return_end], wl[:wall_trims][0][:spans].length],
+      [1, true, true, 8]
+
+# Verify mitred wall-trim path and outer mitre coordinates match SetOut v2 to 0.0mm
+trim_path = C3.na_trim_centreline(wl[:wall_trims][0][:centreline], 320.0, false, true, true)
+check 'wall trim centreline returns cleanly from wall to door plane and back to wall',
+      trim_path.map { |p| p.map(&:round) },
+      [[0, 0], [0, -320], [2380, -320], [2380, -1750], [2700, -1750]]
+outer_cornice = C3.na_offset_line(trim_path, -25.0, false)
+check 'wall cornice outer mitre line: -25 Store end (11155), -345 Front (19085), 2355 Left (8775), -1775 Window end (20515)',
+      outer_cornice.map { |p| p.map(&:round) },
+      [[-25, 0], [-25, -345], [2355, -345], [2355, -1775], [2700, -1775]]
+
+# Verify all 3 trim profiles (Square, Stepped, Chamfered) for both cornice and light pelmet have positive area and 5mm grid exactness
+%w[Square Stepped Chamfered].each do |style|
+    cp = C3.na_trim_profile(:cornice, style, 2210, 2250, 25, 40)
+    lp = C3.na_trim_profile(:light_pelmet, style, 1370, 1410, 15, 40)
+    check "cornice profile #{style}: anticlockwise positive area and 5mm grid",
+          [C3.na_area(cp) > 0, cp.flatten.all? { |n| (n % 5.0).abs < 1.0e-6 }], [true, true]
+    check "light pelmet profile #{style}: anticlockwise positive area and 5mm grid",
+          [C3.na_area(lp) > 0, lp.flatten.all? { |n| (n % 5.0).abs < 1.0e-6 }], [true, true]
+end
+
+# Refusals on out-of-range trim & upstand limits
+check 'upstand height 20mm refused', line.call(1200, [span.call('A'), span.call('A')], WorktopUpstand: true, WorktopUpstandHeight_mm: 20)[:errors].any? { |e| e.include?('WorktopUpstandHeight_mm') }, true
+check 'cornice projection 90mm refused', line.call(1200, [span.call('W'), span.call('W')], Cornice: true, CorniceProjection_mm: 90)[:errors].any? { |e| e.include?('CorniceProjection_mm') }, true
+check 'invalid cornice profile refused', line.call(1200, [span.call('W'), span.call('W')], Cornice: true, CorniceProfile: 'Ogee')[:errors].any? { |e| e.include?('CorniceProfile') }, true
+check 'light pelmet height 10mm refused', line.call(1200, [span.call('W'), span.call('W')], LightPelmet: true, LightPelmetHeight_mm: 10)[:errors].any? { |e| e.include?('LightPelmetHeight_mm') }, true
+
+# V2.7.14: EndPanelProud_mm (SK02 Doggy Room: an end panel each side of the tall cupboard)
+panel = lambda { |width| { 'Kind' => 'Column', 'Column' => 'EndPanel', 'Width_mm' => width } }
+flush = line.call(1240, [panel.call(20), span.call('T'), span.call('T'), panel.call(20)], SoffitHeight_mm: 2605)
+check 'EndPanelProud_mm starts at 0 (flush, as 2.7.11)', [flush[:errors], flush[:settings][:end_panel_proud]], [[], 0.0]
+proud = line.call(1240, [panel.call(20), span.call('T'), span.call('T'), panel.call(20)], SoffitHeight_mm: 2605, EndPanelProud_mm: 10)
+check 'EndPanelProud_mm 10 is taken', [proud[:errors], proud[:settings][:end_panel_proud]], [[], 10.0]
+check 'EndPanelProud_mm 60 is refused', line.call(1240, [panel.call(20), span.call('T')], EndPanelProud_mm: 60)[:errors].any? { |e| e.include?('EndPanelProud_mm') }, true
+check 'EndPanelProud_mm never moves the panels along the run', proud[:legs][0][:items].map { |i| [i[:kind], i[:s0], i[:s1]] }, flush[:legs][0][:items].map { |i| [i[:kind], i[:s0], i[:s1]] }
+
+# V2.7.15: Dressing room cornice on tall/wardrobe runs & mixed-depth L-corner per-leg mitre
+dressing_l = cfg(
+    mode: 'Cabinets',
+    PathPoints: [[0, 0], [1340, 0], [1340, -1580]],
+    CornerColumn: 'Blind', UnitDepth_mm: 600, FrontAllowance_mm: 20,
+    EndColumn: 'EndPanel', EndWidth_mm: 30,
+    Worktop: false,
+    Cornice: true, CorniceHeight_mm: 70, CorniceProjection_mm: 50, CorniceProfile: 'Cavetto',
+    LightPelmet: true,
+    PanelTypes: [
+        { 'Code' => 'W', 'Product' => 'wardrobe', 'Width_mm' => 1310 },
+        { 'Code' => 'S', 'Product' => 'tall',     'Width_mm' => 930 }
+    ],
+    Legs: [
+        { 'Items' => [span.call('W')] },
+        { 'Items' => [span.call('S')] }
+    ]
+)
+dl = R.na_resolve(dressing_l)
+check 'dressing room L-run resolves with 0 errors', dl[:errors], []
+check 'dressing room L-run: one continuous cornice_trims stretch across wardrobe + tall with end returns',
+      [dl[:cornice_trims].length, dl[:cornice_trims][0][:return_start], dl[:cornice_trims][0][:return_end], dl[:cornice_trims][0][:leg_types]],
+      [1, true, true, [['W'], ['S']]]
+check 'dressing room L-run: pelmet_trims stays empty (wall units only)', dl[:pelmet_trims], []
+mixed_path = C3.na_trim_centreline(dl[:cornice_trims][0][:centreline], [620.0, 370.0], false, true, true)
+check 'mixed-depth L-corner cornice mitres at exact geometric intersection (970, -620) with flush end returns',
+      mixed_path.map { |p| p.map(&:round) },
+      [[0, 0], [0, -620], [970, -620], [970, -1580], [1340, -1580]]
+
+# endregion -------------------------------------------------------------------
+
 puts "\n#{$pass} passed, #{$fail} failed"
 exit($fail.zero? ? 0 : 1)

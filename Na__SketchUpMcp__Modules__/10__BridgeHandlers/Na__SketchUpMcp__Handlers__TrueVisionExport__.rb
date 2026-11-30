@@ -46,9 +46,9 @@ module Na__SketchUpMcp
         NA_READ_ACTIONS = %w[status manifest project site_plan scenes point_clouds job r2_inventory fetch_r2 logs python config].freeze
         NA_EDIT_ACTIONS = %w[export_folder export_project select_files link_project unlink_project dismiss_link_prompt set_portal_root
                              set_target create_scheme duplicate_scheme delete_scheme set_site_plan_store create_site_plan_store
-                             export_site_plan switch_scenes set_scene_type detach_scene write_scenes switch_point_clouds
-                             select_point_cloud_scenes set_point_cloud_scene order_point_cloud_scenes reload_point_cloud
-                             export_point_clouds open_dialog reload].freeze
+                             export_site_plan switch_scenes set_scene_type set_scene_presentation enable_coded_scenes detach_scene
+                             write_scenes switch_point_clouds select_point_cloud_scenes set_point_cloud_scene order_point_cloud_scenes
+                             reload_point_cloud export_point_clouds open_dialog reload].freeze
         NA_PUBLISH_ACTIONS = %w[push_dry_run push export_and_push write_scenes_and_push export_point_clouds_and_push
                                 purge_r2_folder open_pipeline].freeze
         NA_SLOW_ACTIONS = %w[export_folder export_project export_site_plan reload export_and_push].freeze

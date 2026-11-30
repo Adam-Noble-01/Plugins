@@ -41,6 +41,14 @@ module Na__AssemblyStudio
             NA_SAFETY_GLASS_NAME    = "MAT101__Glass__ClearDefault".freeze
             NA_SAFETY_GLASS_COLOR   = [46, 48, 51].freeze
             NA_SAFETY_GLASS_ALPHA   = 0.32
+            NA_SAFETY_MIRROR_ID     = "MAT140__GenericMirror".freeze
+            NA_SAFETY_MIRROR_NAME   = "MAT140__Mirror__ClearDefault".freeze
+            NA_SAFETY_MIRROR_COLOR  = [240, 240, 240].freeze
+            NA_MIRROR_DEFAULT_TILE_MM = 3000.0                                 # <-- V2.7.16: 3m default tile avoids seams even on manual full-height mirrors
+            NA_MIRROR_TEXTURE_PATHS = [
+                File.expand_path("../../../Na__Common__DataLib__CoreSuEntityStandards/Na__DataLib__CoreTextures__/MAT140__Mirror__ClearDefault__Albedo__.png", __dir__),
+                "D:/35__WebLib__PbrMaterials/TrueVision__WebApp__TextureLib/MAT140__Mirror__ClearDefault__Albedo__.png"
+            ].freeze
 
             @na_materials_library = nil
             @na_material_cache    = {}
@@ -146,7 +154,13 @@ module Na__AssemblyStudio
                     glass.alpha = NA_SAFETY_GLASS_ALPHA
                     @na_material_cache[NA_SAFETY_GLASS_ID] = glass
 
-                    DebugTools.na_debug_success("MaterialManager: safety materials ensured (Default + Glass)")
+                    mirror = model.materials[NA_SAFETY_MIRROR_NAME] || model.materials.add(NA_SAFETY_MIRROR_NAME)
+                    mirror.color = Sketchup::Color.new(*NA_SAFETY_MIRROR_COLOR) unless mirror.texture
+                    mirror.alpha = 1.0
+                    na_ensure_mirror_texture(mirror)
+                    @na_material_cache[NA_SAFETY_MIRROR_ID] = mirror
+
+                    DebugTools.na_debug_success("MaterialManager: safety materials ensured (Default + Glass + Mirror)")
                     true
                 rescue StandardError => e
                     DebugTools.na_debug_error("MaterialManager: ensure_safety_materials failed", e)
@@ -219,11 +233,54 @@ module Na__AssemblyStudio
                 opacity = properties["Opacity"]
                 material.alpha = opacity.to_f if opacity
 
+                # Apply SSOT PBR factors when supported (SketchUp 2025+ PBR materials:
+                # e.g. MAT140__GenericMirror metallic 1.0 / roughness 0.0, MAT101 glass roughness 0.05)
+                if properties.key?("PbrMetallic") && material.respond_to?(:metallic_factor=)
+                    metallic = properties["PbrMetallic"].to_f
+                    material.metalness_enabled = true if material.respond_to?(:metalness_enabled=) && metallic > 0.0
+                    material.metallic_factor   = metallic
+                end
+                if properties.key?("PbrRoughness") && material.respond_to?(:roughness_factor=)
+                    roughness = properties["PbrRoughness"].to_f
+                    material.roughness_enabled = true if material.respond_to?(:roughness_enabled=) && roughness < 1.0
+                    material.roughness_factor  = roughness
+                end
+
+                na_ensure_mirror_texture(material) if name == NA_SAFETY_MIRROR_NAME
+
                 material
             rescue StandardError => e
                 DebugTools.na_debug_error("MaterialManager: create/update '#{name}' failed", e)
                 nil
             end
+
+            # HELPER FUNCTION | Attach Bundled Untiled Mirror Sheen Texture (V2.7.16)
+            # ---------------------------------------------------------------
+            # Keeps the single canonical SSOT material name MAT140__Mirror__ClearDefault
+            # so TrueVision 3D continues to swap it to its live HDR mirror shader
+            # automatically. When a model lacks a mirror viewport texture, attaches
+            # the bundled 1024x1024 albedo gradient at 3000 x 3000 mm so manual faces
+            # up to 3 m do not tile; cabinetry builders also fit 0..1 UVs per pane.
+            def self.na_ensure_mirror_texture(material)
+                return false unless material && material.valid?
+                return false unless material.name == NA_SAFETY_MIRROR_NAME
+                return false if material.texture && material.texture.valid?
+
+                tex_path = NA_MIRROR_TEXTURE_PATHS.find { |p| File.exist?(p) }
+                return false unless tex_path
+
+                material.texture = tex_path
+                if material.texture && material.texture.valid?
+                    material.texture.size = [NA_MIRROR_DEFAULT_TILE_MM.mm, NA_MIRROR_DEFAULT_TILE_MM.mm]
+                    true
+                else
+                    false
+                end
+            rescue StandardError => e
+                DebugTools.na_debug_warn("MaterialManager: mirror texture attach skipped: #{e.message}")
+                false
+            end
+            private_class_method :na_ensure_mirror_texture
 
             def self.na_parse_rgb_string(rgb_string)
                 return nil if rgb_string.nil? || rgb_string.empty?
@@ -248,6 +305,8 @@ module Na__AssemblyStudio
                     return cached if cached && cached.valid?
                 end
 
+                na_load_materials_library if @na_materials_library.nil? && @na_load_status == :pending
+
                 if @na_materials_library.nil?
                     DebugTools.na_debug_warn("MaterialManager: library not loaded; cannot resolve '#{material_id}'")
                     return nil
@@ -268,6 +327,7 @@ module Na__AssemblyStudio
 
                         material = model.materials[sketchup_name]
                         material = na_create_or_update_material(sketchup_name, material_props) if material.nil?
+                        na_ensure_mirror_texture(material) if material && sketchup_name == NA_SAFETY_MIRROR_NAME
                         @na_material_cache[material_id] = material if material
                         return material
                     end

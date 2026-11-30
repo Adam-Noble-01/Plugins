@@ -82,6 +82,8 @@ module Na__InteriorCabinetrySystem
 
         NA_DEFAULT_DOOR_MATERIAL_ID    = "MAT001__Default".freeze
         NA_DEFAULT_CARCASS_MATERIAL_ID = "MAT001__Default".freeze
+        NA_DEFAULT_GLASS_MATERIAL_ID   = "MAT101__GenericGlass".freeze                   # <-- V2.7.15: SSOT clear glass for glazed doors & glass shelves
+        NA_DEFAULT_MIRROR_MATERIAL_ID  = "MAT140__GenericMirror".freeze                  # <-- V2.7.15: SSOT mirror for mirrored Shaker doors & mirror backs
         NA_DEFAULT_HANDLE_MATERIAL_ID  = "MAT615__Metal__Ironmongery__Chrome".freeze
         NA_DEFAULT_LEG_MATERIAL_ID     = "MAT304__Paint__FarrowAndBall__DownPipe".freeze  # <-- Dark charcoal, standing in for black plastic legs
 
@@ -113,16 +115,38 @@ module Na__InteriorCabinetrySystem
             "Na__CabinetConfig__TowerDepth_mm"          => 560,
             "Na__CabinetConfig__WallMountHeight_mm"     => 1400,
             "Na__CabinetConfig__DoorStyle"              => "Shaker",
+            "Na__CabinetConfig__DoorPanelInfill"        => "Solid",          # <-- V2.7.15: Solid | Glass (framed glazed) | Mirror (mirrored within Shaker)
             "Na__CabinetConfig__BaseFrontLayout"        => "Doors",
             "Na__CabinetConfig__WallFrontLayout"        => "Doors",
             "Na__CabinetConfig__TowerFrontLayout"       => "SplitDoors",
+            "Na__CabinetConfig__Section1Front"          => "Drawers",        # <-- V2.7.15: Multi-Section tower stack (bottom to top, 4 sections)
+            "Na__CabinetConfig__Section1Height_mm"      => 720,
+            "Na__CabinetConfig__Section1Interior"       => "Shelves",
+            "Na__CabinetConfig__Section1Count"          => 3,
+            "Na__CabinetConfig__Section2Front"          => "Open",
+            "Na__CabinetConfig__Section2Height_mm"      => 0,                # <-- 0 = auto-fill remaining height
+            "Na__CabinetConfig__Section2Interior"       => "Shelves",
+            "Na__CabinetConfig__Section2Count"          => 3,
+            "Na__CabinetConfig__Section3Front"          => "None",
+            "Na__CabinetConfig__Section3Height_mm"      => 0,
+            "Na__CabinetConfig__Section3Interior"       => "Shelves",
+            "Na__CabinetConfig__Section3Count"          => 1,
+            "Na__CabinetConfig__Section4Front"          => "None",
+            "Na__CabinetConfig__Section4Height_mm"      => 0,
+            "Na__CabinetConfig__Section4Interior"       => "Shelves",
+            "Na__CabinetConfig__Section4Count"          => 1,
             "Na__CabinetConfig__DrawerCount"            => 3,
             "Na__CabinetConfig__HingeSide"              => "Left",
             "Na__CabinetConfig__DoorCount"              => "Auto",
             "Na__CabinetConfig__DrawerLayout"           => "Graduated",
             "Na__CabinetConfig__TopDrawerHeight_mm"     => 140,
             "Na__CabinetConfig__SplitUpperHeight_mm"    => 720,
+            "Na__CabinetConfig__BelfastSinkHeight_mm"       => 250,              # <-- V2.7.11: open recess height at top of a BelfastSink base unit
+            "Na__CabinetConfig__BelfastBearerThickness_mm"  => 40,               # <-- V2.7.11: solid bearer shelf thickness supporting the Belfast sink
             "Na__CabinetConfig__ShakerFrameWidth_mm"    => 70,
+            "Na__CabinetConfig__ShakerMidRail"          => "None",           # <-- V2.7.12 / V2.7.15: None | One | Two | Three horizontal rails / glazing bars
+            "Na__CabinetConfig__ShakerMidRailHeight_mm" => 0,                # <-- Its centre above the floor (for One); 0 = evenly centred
+            "Na__CabinetConfig__ShakerMidRailWidth_mm"  => 0,                # <-- V2.7.15: 0 = match ShakerFrameWidth_mm; > 0 = slim glazing bar width (e.g. 15)
             "Na__CabinetConfig__GrooveOffset_mm"        => 22,
             "Na__CabinetConfig__DoorThickness_mm"       => 20,
             "Na__CabinetConfig__DoorGap_mm"             => 3,
@@ -133,6 +157,10 @@ module Na__InteriorCabinetrySystem
             "Na__CabinetConfig__WallShelfCount"         => 2,
             "Na__CabinetConfig__TowerInterior"          => "Shelves",
             "Na__CabinetConfig__TowerShelfCount"        => 4,
+            "Na__CabinetConfig__ShelfMaterialType"      => "Carcass",        # <-- V2.7.15: Carcass (wood) | Glass (SSOT glass shelving)
+            "Na__CabinetConfig__GlassShelfThickness_mm" => 10,               # <-- V2.7.15: glass shelf thickness in mm (10 mm matches MockupCabinets & NP03)
+            "Na__CabinetConfig__MirrorBack"             => "None",           # <-- V2.7.15: None | OpenZones | Full mirror back panel inside alcoves
+            "Na__CabinetConfig__MirrorBackThickness_mm" => 10,               # <-- V2.7.15: mirror back panel thickness in mm (10 mm on 5 mm grid)
             "Na__CabinetConfig__HatShelfDrop_mm"        => 300,
             "Na__CabinetConfig__ShelfSetback_mm"        => 20,
             "Na__CabinetConfig__RailDropBelowShelf_mm"  => 60,
@@ -142,6 +170,15 @@ module Na__InteriorCabinetrySystem
             "Na__CabinetConfig__BoardThickness_mm"      => 20,
             "Na__CabinetConfig__BackPanelInset_mm"      => 20,   # <-- The scribe: sides stand 20 proud of the back panel
             "Na__CabinetConfig__PlinthHeight_mm"        => 150,
+            "Na__CabinetConfig__BenchBays"              => 3,                # <-- V2.7.12: the open Bench's frame
+            "Na__CabinetConfig__BenchLegSize_mm"        => 45,
+            "Na__CabinetConfig__BenchTopThickness_mm"   => 30,
+            "Na__CabinetConfig__BenchTopOverhang_mm"    => 10,
+            "Na__CabinetConfig__BenchTopEndOverhang_mm" => 10,
+            "Na__CabinetConfig__BenchApronHeight_mm"    => 50,
+            "Na__CabinetConfig__BenchShelfHeight_mm"    => 120,
+            "Na__CabinetConfig__BenchShelfThickness_mm" => 20,
+            "Na__CabinetConfig__BenchShelfRailHeight_mm" => 40,
             "Na__CabinetConfig__PlinthEnabled"          => true,
             "Na__CabinetConfig__PlinthSetback_mm"       => 40,
             "Na__CabinetConfig__LegsEnabled"            => true,
@@ -153,10 +190,14 @@ module Na__InteriorCabinetrySystem
             "Na__CabinetConfig__HandleAssetKey"         => NA_DEFAULT_HANDLE_ASSET_KEY,
             "Na__CabinetConfig__HandleMaterialId"       => NA_DEFAULT_HANDLE_MATERIAL_ID,
             "Na__CabinetConfig__HandleOrientation"      => "Auto",
+            "Na__CabinetConfig__HandleVerticalAlign"    => "Auto",               # <-- V2.7.11: Auto | Top | Centre | Bottom vertical door handle placement
             "Na__CabinetConfig__HandleEdgeInset_mm"     => 40,
             "Na__CabinetConfig__HandleEndInset_mm"      => 60,
+            "Na__CabinetConfig__HandleCentreHeight_mm"  => 0,                # <-- V2.7.12: a door handle's centre above the floor; 0 = by the vertical position
             "Na__CabinetConfig__DoorMaterialId"         => NA_DEFAULT_DOOR_MATERIAL_ID,
             "Na__CabinetConfig__CarcassMaterialId"      => NA_DEFAULT_CARCASS_MATERIAL_ID,
+            "Na__CabinetConfig__GlassMaterialId"        => NA_DEFAULT_GLASS_MATERIAL_ID,     # <-- V2.7.15: SSOT glass material (MAT101__GenericGlass)
+            "Na__CabinetConfig__MirrorMaterialId"       => NA_DEFAULT_MIRROR_MATERIAL_ID,    # <-- V2.7.15: SSOT mirror material (MAT140__GenericMirror)
             "Na__CabinetConfig__DrawerBoxesEnabled"     => true,
             "Na__CabinetConfig__HousingApertureBase_mm"  => 870,                 # <-- V2.7.6 Housing fronts: floor to the lowest aperture (150 plinth + a 720 door)
             "Na__CabinetConfig__HousingLowerAppliance"   => NA_DEFAULT_HOUSING_LOWER_APPLIANCE,

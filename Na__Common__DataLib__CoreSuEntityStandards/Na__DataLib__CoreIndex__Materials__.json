@@ -2,7 +2,7 @@
     "meta": {
         "fileName"          : "Na__DataLib__CoreIndex__Materials__.json",
         "description"       : "Single source of truth for all Noble Architecture standard indexed face materials and their PBR render settings. Used by SketchUp plugins (GLB exporter, Window Configurator) and the TrueVision3D WebApp renderer for dynamic material lookup and swapping.",
-        "version"           : "1.13.0",
+        "version"           : "1.14.0",
         "lastUpdated"       : "29-Nov-2026",
         "sourceFiles"       : [
             "WE10_--_Public-Repo_--_Live-Website/na-apps/30__TrueVision__CoreAppCode/02__Src__AppModules/02__AppData/Na__AppConfig__MaterialsLibrary.json (v2.1.0)",
@@ -17,6 +17,7 @@
         "waterNote"         : "WaterSurface (17-Nov-2026, MAT150__GenericWater) marks a material as water for every renderer. The GLB Builder (2.16.0 on) exports a water material in every mode, whitecard and no_materials included, so the water in a hot tub or a pool reaches TrueVision whatever the export, under its own MAT name with its colour and opacity from here. TrueVision (v2.188.0 on) draws it as water: transparent, glossy, reflecting the scene environment, its NormalUrl ripple map laid in world space in two crossing layers (TileSizeMm and SecondTileSizeMm) at RippleStrength, and excluded from the AO pass. BaseColorUrl is SketchUp's display texture only, sized TileSizeMm in SketchUp. A MAT###__Water__ name with no WaterSurface block is still drawn as water, with the MAT150 values. The textures live in Na__DataLib__CoreTextures__ beside this file (seamless, 512 px; generator in the SketchUp skill, learning/generators/water). The site plan's 2D water is MAT802; PainterlyNPR's is MAT222.",
         "satinChromeNote"   : "MAT617__Metal__Ironmongery__SatinChrome (29-Nov-2026, SSOT 1.12.0): the chrome for sanitary fittings and fine metalwork in a whitecard model, metal you can see without the mirror finish of MAT615. Adam, 29-Nov-2026: 'We need kind of an indication of metal, but without it being glossy and reflective.' Metallic 0.5 keeps it light under TrueVision's ambient light (a fully metallic surface ignores ambient and drew black); roughness 0.35 spreads the highlight into a satin band; EnvMapIntensity 0.3 is a soft reflection of the scene environment, which TrueVision (v2.189.14 on) gives only to the materials its config names in Scene__Environment__MetalMaterialPattern (MAT617 alone), so MAT612 to MAT616 draw as before. MAT615 stays polished chrome.",
         "flowerPetalsNote"  : "MAT165__Generic__FlowerPetals (29-Nov-2026, SSOT 1.13.0): general translucent flower petal material for botanical blooms (hydrangeas, floral stems and arrangements), following MAT160__Generic__PlantFoliage. Soft warm ivory-white (rgb 245, 243, 238), matte roughness 0.85, semi-transparent (Opacity 0.85, Transparent true, DepthWrite false), double-sided, AO-excluded and profile-line-excluded. Paint both front and back faces in SketchUp so the material functions cleanly from every view angle. TrueVision (v2.189.16 on) also carries built-in defaults matching this entry so flower petals draw transparently and AO-excluded even before the SSOT is pushed.",
+        "warmWhiteLedNote"  : "MAT170__Emissive__WarmWhiteLed (29-Nov-2026, SSOT 1.14.0): warm white emissive LED diffuser material (approx. 2700K-3000K) for architectural halo pendants, linear strips and concealed lighting. BaseColor rgb(255, 248, 232) reads cleanly as warm luminous opal acrylic in SketchUp; EmissiveFactor rgb(255, 244, 224) at EmissiveIntensity 1.6 drives soft self-illumination in TrueVision/Three.js, with AoExclude true so recessed LED channels do not darken in ambient occlusion.",
         "defaultMaterial"   : "MAT001__Default is the reference template showing ALL possible keys with their default values. Other materials only need to specify keys that differ. Omitted keys inherit the default at render time.",
         "divergenceNote"    : "No local material-library JSON copies remain. The old Window Configurator local copy (Na__AppConfig__MaterialsLibrary.json) was deleted in the Element Assembly Studio Pro v0.9.10 DataLib migration; Na__AssemblyStudio__AppData__MaterialManager__.rb now loads this centralised file live via Na__DataLib__CacheData. That module still hardcodes NA_SAFETY_GLASS_COLOR / NA_SAFETY_GLASS_ALPHA as a last-resort fallback for MAT101__GenericGlass when the library can't be loaded -- keep those two constants in sync with MAT101 here. The old ValeDesignSuite WindowPanelConfigurator (non-indexed 'natural-wood'/'glass' ComponentMaterial strings) is fully retired and no longer in use.",
         "GitHub__RepoUrl"   : "https://github.com/Adam-Noble-01/Plugins/tree/main/Na__Common__DataLib__CoreSuEntityStandards",
@@ -302,6 +303,19 @@
                 "PbrRoughness"       : 0.85,
                 "AoExclude"          : true,
                 "ProfileLineExclude" : true
+            },
+            "MAT170__Emissive__WarmWhiteLed": {
+                "SketchUpName"       : "MAT170__Emissive__WarmWhiteLed",
+                "Description"        : "Warm white emissive LED diffuser (2700K-3000K) for architectural halo pendants, linear strips and concealed lighting. Satin opal acrylic with warm self-illumination and AO excluded so recessed light channels stay bright.",
+                "BaseColor"          : "rgb(255, 248, 232)",
+                "Opacity"            : 1.00,
+                "Transparent"        : false,
+                "PbrRoughness"       : 0.45,
+                "PbrMetallic"        : 0.0,
+                "EmissiveFactor"     : "rgb(255, 244, 224)",
+                "EmissiveIntensity"  : 1.6,
+                "EnvMapIntensity"    : 0.1,
+                "AoExclude"          : true
             }
        
         },
