@@ -136,21 +136,26 @@ end
 
 class NaFakeDefinitions
     include Enumerable
-    attr_accessor :list, :load_answer, :load_error
+    attr_accessor :list, :load_answer, :load_error, :newer_paths
+
+    NA_NEWER_REFUSAL = 'Model is of a newer model version that can be opened, but some information might be lost. ' \
+                       'Use `allow_newer: true` option to load the file.'                            # <-- SketchUp 2026.2's words, as the Gallery showed them on 30-Nov-2026
 
     def initialize(model)
         @model = model
         @list = []
         @load_answer = :load
+        @newer_paths = []
     end
 
     def each(&block)
         @list.each(&block)
     end
 
-    def load(path)
-        @model.log << [:load, @model.op_open]
+    def load(path, allow_newer: false)                                                              # <-- As DefinitionList#load since 2021.0: a newer file is refused unless allow_newer
+        @model.log << [:load, @model.op_open, allow_newer]
         raise @load_error if @load_error
+        raise RuntimeError, NA_NEWER_REFUSAL if @newer_paths.include?(path) && !allow_newer
         return nil if @load_answer.nil?
 
         definition = NaFakeDefinition.new(File.basename(path, '.*'), path)
@@ -279,6 +284,10 @@ module Sketchup
     def self.status_text=(text)
         $na_status_bar = text
     end
+
+    def self.version
+        '26.2.243'
+    end
 end
 
 module UI
@@ -330,6 +339,16 @@ $na_file = File.join($na_library, 'Na__Chair__01.skp').tr('\\', '/')
 File.write($na_file, 'skp')
 $na_other_file = File.join($na_library, 'Na__Table__01.skp').tr('\\', '/')
 File.write($na_other_file, 'skp')
+$na_newer_file = File.join($na_library, 'Na__Bath__01.skp').tr('\\', '/')                          # <-- Stands for 17_4033, saved by SketchUp 27.0.267
+File.write($na_newer_file, 'skp')
+
+# The header reader is stubbed: this embedded Ruby has no UTF-16LE to UTF-8
+# converter, so FileVersion answers nil here. In SketchUp it read 27.0.267 for
+# every 2027 file in the Gallery cache (30-Nov-2026).
+$na_file_versions = { $na_newer_file => '27.0.267' }
+Na__ComponentEditorTools::Na__LibrarySafeLoad.define_singleton_method(:Na__ComponentEditorTools__FileVersion) do |path|
+    $na_file_versions[path.to_s]
+end
 
 def fresh_model
     $na_timers = []
@@ -384,6 +403,7 @@ check('first placement: the result is ok and names the component') { result[:ok]
 check('first placement: Esc is mentioned, because Esc works') { result[:message].include?('Esc') }
 check('no Ruby tool is selected: nothing can write to the model while the pointer moves') { !model.kinds.include?(:select_tool) }
 check('no instance is added: SketchUp previews it until the click') { !model.kinds.include?(:add_instance) }
+check('a file this SketchUp wrote: loaded without allow_newer, and no version note') { model.entry(:load)[2] == false && !result[:message].include?('Saved by') }
 
 # --- Insert At Cursor: a file already in this model ---------------------------
 
@@ -470,6 +490,64 @@ check('axis, add_instance raising: aborted and reported') { model.kinds.last == 
 model = fresh_model
 result = insert_at_axis(File.join($na_library, 'Missing.skp'))
 check('axis, a missing file: refused before touching the model') { result[:ok] == false && model.log.empty? }
+
+# --- A file saved by a newer SketchUp (17_4033, 30-Nov-2026) ------------------
+
+def newer_model
+    model = fresh_model
+    model.definitions.newer_paths << $na_newer_file
+    model
+end
+
+def loads_of(model)
+    model.log.select { |item| item.first == :load }
+end
+
+model = newer_model
+result = start_placement($na_newer_file)
+check('newer file, cursor: refused once, loaded with allow_newer, in the one operation, then the tool') { model.kinds == [:start, :load, :load, :commit, :place, :focus] }
+check('newer file, cursor: the second load passes allow_newer, and both run inside the operation') { loads_of(model).map { |item| item[2] } == [false, true] && loads_of(model).all? { |item| item[1] == true } }
+check('newer file, cursor: places the definition it loaded') { model.entry(:place)[2] == model.definitions.list.first && model.definitions.list.length == 1 }
+check('newer file, cursor: ok, and SketchUp\'s refusal never reaches the dialog') { result[:ok] == true && !result[:message].include?('RuntimeError') && !result[:message].include?('allow_newer') }
+check('newer file, cursor: the result says which SketchUp saved it') { result[:message].include?('Saved by SketchUp 2027 (27.0.267)') && result[:message].include?('SketchUp 2026 leaves out') }
+check('newer file, cursor: the usual words come first') { result[:message].start_with?('"Na__Bath__01": click in the model to place it') }
+check('newer file, cursor: watched for Tab as any other') { model.tools.observers.length == 1 }
+
+model = newer_model
+result = insert_at_axis($na_newer_file)
+check('newer file, axis: both loads and the instance in ONE operation, so one undo') { model.kinds == [:start, :load, :load, :add_instance, :commit] && loads_of(model).last[2] == true }
+check('newer file, axis: ok, and says which SketchUp saved it') { result[:ok] == true && result[:message].start_with?('"Na__Bath__01" placed at axes origin.') && result[:message].include?('Saved by SketchUp 2027 (27.0.267)') }
+
+model = newer_model
+model.definitions.list << NaFakeDefinition.new('Na__Bath__01', $na_newer_file)
+result = start_placement($na_newer_file)
+check('newer file already in the model: no load, no step, no note') { model.kinds == [:place, :focus] && !result[:message].include?('Saved by') }
+
+model = newer_model
+model.definitions.list << NaFakeDefinition.new('Na__Bath__01', $na_newer_file)
+result = insert_at_axis($na_newer_file)
+check('newer file already in the model, axis: no load, no note') { model.kinds == [:start, :add_instance, :commit] && !result[:message].include?('Saved by') }
+
+model = newer_model
+$na_file_versions.delete($na_newer_file)
+result = start_placement($na_newer_file)
+$na_file_versions[$na_newer_file] = '27.0.267'
+check('newer file whose header cannot be read: still placed, said as a newer SketchUp') { result[:ok] == true && result[:message].include?('Saved by a newer SketchUp:') }
+
+model = newer_model
+model.definitions.load_answer = nil
+result = start_placement($na_newer_file)
+check('newer file that loads as nothing: aborted, no tool, reported as before') { model.kinds == [:start, :load, :load, :abort] && result[:message] == 'Could not load component definition.' }
+
+model = fresh_model
+model.definitions.load_error = RuntimeError.new('Invalid file format')
+result = start_placement
+check('another RuntimeError is not taken for a newer file: one load, aborted, reported') { model.kinds == [:start, :load, :abort] && result[:ok] == false && result[:message].include?('Invalid file format') }
+
+model = fresh_model
+model.definitions.load_error = RuntimeError.new('Invalid file format')
+result = insert_at_axis
+check('axis, another RuntimeError: one load, aborted, reported') { model.kinds == [:start, :load, :abort] && result[:message].include?('Invalid file format') }
 
 # --- Tab turns it: from the tool starting to the step coming up -------------------
 

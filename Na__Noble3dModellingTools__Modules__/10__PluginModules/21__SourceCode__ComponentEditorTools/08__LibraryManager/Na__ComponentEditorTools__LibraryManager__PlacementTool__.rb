@@ -47,6 +47,15 @@
 #   notice for every entity the file brings in. With them, placing the sofa
 #   arrangement 18_1339 took 20.7 s with the tracker on; without, 0.98 s.
 #
+# FILES SAVED BY A NEWER SKETCHUP (30-Nov-2026):
+#   Insert refused the bath 17_4033 in SketchUp 2026: the file was saved by
+#   27.0.267, and both loads called DefinitionList#load without allow_newer, so
+#   its RuntimeError reached the dialog. Both now load through
+#   Na__LibrarySafeLoad.LoadForPlacement, which loads such a file with
+#   allow_newer as the Gallery's read does (still inside WithoutIdNotices), and
+#   the result says which SketchUp saved it. Nothing is written back to the
+#   library file from here.
+#
 # =============================================================================
 
 module Na__ComponentEditorTools
@@ -60,8 +69,8 @@ module Na__ComponentEditorTools
             return { ok: false, message: 'No library component path provided.' } if component_path.to_s.empty?
             return { ok: false, message: 'File not found.' } unless File.exist?(component_path.to_s)
 
-            model      = Sketchup.active_model
-            definition = self.na_definition_for_placement(model, component_path.to_s)
+            model             = Sketchup.active_model
+            definition, newer = self.na_definition_for_placement(model, component_path.to_s)
             return { ok: false, message: 'Could not load component definition.' } unless definition
 
             self.na_stop_watching_placement                                                             # <-- A card clicked while another places: that placement is over, whatever comes next
@@ -69,7 +78,7 @@ module Na__ComponentEditorTools
 
             Sketchup.focus                                                                              # <-- The card was clicked in the dialog: Esc and the arrow locks belong to the tool now
             self.na_watch_placement(model, definition)
-            { ok: true, message: "\"#{definition.name}\": click in the model to place it, then Tab turns it. Esc cancels." }
+            { ok: true, message: "\"#{definition.name}\": click in the model to place it, then Tab turns it. Esc cancels.#{self.na_newer_note(component_path, newer)}" }
         rescue => error
             { ok: false, message: "#{error.class}: #{error.message}" }
         end
@@ -84,8 +93,9 @@ module Na__ComponentEditorTools
             transform = Geom::Transformation.axes(axes.origin, axes.xaxis, axes.yaxis, axes.zaxis)
 
             model.start_operation("Insert At Axis: #{File.basename(component_path.to_s, '.*')}", true)
-            definition = Na__LibrarySafeLoad.Na__ComponentEditorTools__LoadedDefinitionFor(model, component_path.to_s) ||
-                         Na__LibrarySafeLoad.Na__ComponentEditorTools__WithoutIdNotices { model.definitions.load(component_path.to_s) }   # <-- 17-Nov-2026: the tracker's id notices made big components slow
+            definition = Na__LibrarySafeLoad.Na__ComponentEditorTools__LoadedDefinitionFor(model, component_path.to_s)
+            newer      = false
+            definition, newer = Na__LibrarySafeLoad.Na__ComponentEditorTools__LoadForPlacement(model, component_path.to_s) unless definition   # <-- Without id notices (17-Nov-2026); a newer file loads too (30-Nov-2026)
             unless definition
                 model.abort_operation
                 return { ok: false, message: 'Could not load component definition.' }
@@ -94,7 +104,7 @@ module Na__ComponentEditorTools
             model.active_entities.add_instance(definition, transform)
             model.commit_operation
 
-            { ok: true, message: "\"#{definition.name}\" placed at axes origin." }
+            { ok: true, message: "\"#{definition.name}\" placed at axes origin.#{self.na_newer_note(component_path, newer)}" }
         rescue => error
             model.abort_operation rescue nil
             { ok: false, message: "#{error.class}: #{error.message}" }
@@ -106,21 +116,30 @@ module Na__ComponentEditorTools
 # REGION | Internals
 # -----------------------------------------------------------------------------
 
-        # The definition already loaded from this file, else the file loaded as one
-        # named undo step. A file already in the model adds no step and reads no disk.
+        # [definition, newer_version]: the definition already loaded from this file,
+        # else the file loaded as one named undo step. A file already in the model
+        # adds no step and reads no disk.
         def self.na_definition_for_placement(model, component_path)
             existing = Na__LibrarySafeLoad.Na__ComponentEditorTools__LoadedDefinitionFor(model, component_path)
-            return existing if existing
+            return [existing, false] if existing
 
             model.start_operation("Na Library - Load #{File.basename(component_path, '.*')}", true)
             begin
-                definition = Na__LibrarySafeLoad.Na__ComponentEditorTools__WithoutIdNotices { model.definitions.load(component_path) }   # <-- 17-Nov-2026: see Insert At Axis
+                definition, newer = Na__LibrarySafeLoad.Na__ComponentEditorTools__LoadForPlacement(model, component_path)   # <-- See Insert At Axis
             rescue Exception                                                                            # <-- Anything at all: abort, then raise it on
                 model.abort_operation
                 raise
             end
             definition ? model.commit_operation : model.abort_operation
-            definition
+            [definition, newer]
+        end
+
+        # Added to the result when the file was saved by a newer SketchUp, else ''.
+        def self.na_newer_note(component_path, newer)
+            return '' unless newer
+
+            saved = Na__LibrarySafeLoad.Na__ComponentEditorTools__SavedByText(component_path.to_s)
+            " Saved by #{saved}: SketchUp #{Sketchup.version.to_i + 2000} leaves out anything it cannot hold."
         end
 
         def self.na_watch_placement(model, definition)

@@ -85,6 +85,7 @@ module Na__InteriorCabinetrySystem
         NA_DEFAULT_GLASS_MATERIAL_ID   = "MAT101__GenericGlass".freeze                   # <-- V2.7.15: SSOT clear glass for glazed doors & glass shelves
         NA_DEFAULT_MIRROR_MATERIAL_ID  = "MAT140__GenericMirror".freeze                  # <-- V2.7.15: SSOT mirror for mirrored Shaker doors & mirror backs
         NA_DEFAULT_HANDLE_MATERIAL_ID  = "MAT615__Metal__Ironmongery__Chrome".freeze
+        NA_DEFAULT_RAIL_MATERIAL_ID    = "MAT615__Metal__Ironmongery__Chrome".freeze     # <-- V2.7.18: wardrobe hanging rails default to Chrome independent of handle finish
         NA_DEFAULT_LEG_MATERIAL_ID     = "MAT304__Paint__FarrowAndBall__DownPipe".freeze  # <-- Dark charcoal, standing in for black plastic legs
 
         NA_DEFAULT_LEG_ASSET_KEY       = "Na__Cabinetry__Leg__Type-01__AdjustablePlinthLeg__h150mm".freeze
@@ -198,6 +199,7 @@ module Na__InteriorCabinetrySystem
             "Na__CabinetConfig__CarcassMaterialId"      => NA_DEFAULT_CARCASS_MATERIAL_ID,
             "Na__CabinetConfig__GlassMaterialId"        => NA_DEFAULT_GLASS_MATERIAL_ID,     # <-- V2.7.15: SSOT glass material (MAT101__GenericGlass)
             "Na__CabinetConfig__MirrorMaterialId"       => NA_DEFAULT_MIRROR_MATERIAL_ID,    # <-- V2.7.15: SSOT mirror material (MAT140__GenericMirror)
+            "Na__CabinetConfig__RailMaterialId"         => NA_DEFAULT_RAIL_MATERIAL_ID,      # <-- V2.7.18: SSOT chrome hanging rail material (MAT615__Metal__Ironmongery__Chrome)
             "Na__CabinetConfig__DrawerBoxesEnabled"     => true,
             "Na__CabinetConfig__HousingApertureBase_mm"  => 870,                 # <-- V2.7.6 Housing fronts: floor to the lowest aperture (150 plinth + a 720 door)
             "Na__CabinetConfig__HousingLowerAppliance"   => NA_DEFAULT_HOUSING_LOWER_APPLIANCE,

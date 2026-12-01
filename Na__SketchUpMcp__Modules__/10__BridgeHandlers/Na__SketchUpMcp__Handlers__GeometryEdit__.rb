@@ -27,6 +27,10 @@ module Na__SketchUpMcp
         NA_OPERATIONS = %w[soften_edges harden_edges hide_edges show_edges reverse_faces find_faces
                            erase_stray_edges merge_coplanar_faces intersect].freeze
 
+        # Helper containers inside standard library assets (1.0.48): skipped by default so
+        # recursive edge edits never corrupt 00__OriginPoint crosshairs or clearance guides.
+        NA_HELPER_NAMES = %w[00__OriginPoint 01__ClearanceLines 02__ClearanceLines Na__BoundingBox__Selection].freeze
+
 # endregion -------------------------------------------------------------------
 
 # -----------------------------------------------------------------------------
@@ -39,11 +43,16 @@ module Na__SketchUpMcp
             targets = Na__EntityResolver.Na__EntityResolver__RequireEntities(model, Na__Params.Na__Params__IdArray(params, 'ids'))
             return na_intersect(targets, params, ctx) if operation == 'intersect'
 
+            recursive = Na__Params.Na__Params__Boolean(params, 'recursive', true)
+            skip_helpers = Na__Params.Na__Params__Boolean(params, 'skip_helpers', true)
+
             if Na__Params.Na__Params__Boolean(params, 'make_unique', false)
-                targets = targets.map { |entity| Na__EntityResolver.Na__EntityResolver__IsInstance(entity) ? na_make_unique(entity) : entity }
+                targets = targets.map do |entity|
+                    Na__EntityResolver.Na__EntityResolver__IsInstance(entity) ? na_make_unique_tree(entity, recursive, skip_helpers) : entity
+                end
             end
 
-            faces, edges, definitions = na_collect(targets, Na__Params.Na__Params__Boolean(params, 'recursive', true))
+            faces, edges, definitions = na_collect(targets, recursive, skip_helpers)
             na_warn_shared(definitions, ctx)
             count = na_apply(operation, faces, edges, params)
             { 'operation' => operation, 'changed' => count, 'faces_considered' => faces.length, 'edges_considered' => edges.length,
@@ -98,13 +107,26 @@ module Na__SketchUpMcp
 # REGION | Collection
 # -----------------------------------------------------------------------------
 
+        # Pure predicate (tested offline): true when an entity name or tag marks a library helper.
+        def self.Na__Handlers__GeometryEdit__IsHelperName(entity_name, tag_name)
+            ename = entity_name.to_s
+            tname = tag_name.to_s
+            NA_HELPER_NAMES.include?(ename) || NA_HELPER_NAMES.include?(tname)
+        end
+
+        def self.na_helper_entity?(entity)
+            name = entity.respond_to?(:name) ? entity.name : ''
+            tag = entity.respond_to?(:layer) && entity.layer ? entity.layer.name : ''
+            self.Na__Handlers__GeometryEdit__IsHelperName(name, tag)
+        end
+
         # Public: [faces, edges, definitions] inside the targets, each definition once.
-        def self.Na__Handlers__GeometryEdit__Collect(targets, recursive)
-            na_collect(targets, recursive)
+        def self.Na__Handlers__GeometryEdit__Collect(targets, recursive, skip_helpers = false)
+            na_collect(targets, recursive, skip_helpers)
         end
 
         # -> [faces, edges, definitions_touched]
-        def self.na_collect(targets, recursive)
+        def self.na_collect(targets, recursive, skip_helpers = false)
             faces = []
             edges = []
             definitions = []
@@ -113,6 +135,8 @@ module Na__SketchUpMcp
 
                 definitions << definition
                 definition.entities.each do |entity|
+                    next if skip_helpers && na_helper_entity?(entity)
+
                     faces << entity if entity.is_a?(Sketchup::Face)
                     edges << entity if entity.is_a?(Sketchup::Edge)
                     add_definition.call(entity.definition) if recursive && Na__EntityResolver.Na__EntityResolver__IsInstance(entity)
@@ -146,6 +170,21 @@ module Na__SketchUpMcp
             return instance if instance.definition.count_instances <= 1
 
             instance.make_unique
+            instance
+        end
+
+        # Recursively isolate nested shared groups/components when make_unique:true + recursive:true (1.0.48),
+        # so editing a library asset (such as folded towels) never alters nested sub-groups on other copies.
+        def self.na_make_unique_tree(instance, recursive, skip_helpers)
+            na_make_unique(instance)
+            return instance unless recursive
+
+            instance.definition.entities.to_a.each do |child|
+                next unless Na__EntityResolver.Na__EntityResolver__IsInstance(child)
+                next if skip_helpers && na_helper_entity?(child)
+
+                na_make_unique_tree(child, true, skip_helpers)
+            end
             instance
         end
 

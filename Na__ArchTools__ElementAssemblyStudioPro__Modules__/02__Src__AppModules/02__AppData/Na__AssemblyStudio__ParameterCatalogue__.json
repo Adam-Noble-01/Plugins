@@ -6415,6 +6415,7 @@
     "Na__CabinetConfig__CarcassMaterialId": "MAT001__Default",
     "Na__CabinetConfig__GlassMaterialId": "MAT101__GenericGlass",
     "Na__CabinetConfig__MirrorMaterialId": "MAT140__GenericMirror",
+    "Na__CabinetConfig__RailMaterialId": "MAT615__Metal__Ironmongery__Chrome",
     "Na__CabinetConfig__DrawerBoxesEnabled": true
    },
    "dialog_defaults_note": "Every control default. The dialog starts from the Ruby defaults (Cabinetry Defaults NA_DEFAULT_CABINET_CONFIG) and these fill any key they lack.",
@@ -6611,7 +6612,8 @@
       "Na__CabinetConfig__DoorMaterialId",
       "Na__CabinetConfig__CarcassMaterialId",
       "Na__CabinetConfig__GlassMaterialId",
-      "Na__CabinetConfig__MirrorMaterialId"
+      "Na__CabinetConfig__MirrorMaterialId",
+      "Na__CabinetConfig__RailMaterialId"
      ]
     },
     {
@@ -6623,7 +6625,7 @@
     }
    ],
    "patterns": [],
-   "control_count": 115,
+   "control_count": 116,
    "controls": {
     "Na__CabinetConfig__BackPanelInset_mm": {
      "group": "NA_CABINET_CARCASS_CONFIG",
@@ -8259,6 +8261,22 @@
      ],
      "keywords": "hanging rail height drop",
      "needs": "Inside: Hanging Rail"
+    },
+    "Na__CabinetConfig__RailMaterialId": {
+     "group": "NA_CABINET_FINISH_CONFIG",
+     "label": "Hanging Rail Finish",
+     "type": "material_cards",
+     "default": "MAT615__Metal__Ironmongery__Chrome",
+     "materialsSource": "NA_HANDLE_FINISH_SWATCHES",
+     "section": "finish",
+     "section_title": "Finish",
+     "tier": 2,
+     "products": [
+      "tall",
+      "wardrobe"
+     ],
+     "keywords": "hanging rail finish chrome metal rod",
+     "options_from": "entity_studio assets (finishes / edge colours): the dialog fills NA_HANDLE_FINISH_SWATCHES from Ruby at runtime"
     },
     "Na__CabinetConfig__Section1Count": {
      "group": "NA_CABINET_FRONTS_CONFIG",

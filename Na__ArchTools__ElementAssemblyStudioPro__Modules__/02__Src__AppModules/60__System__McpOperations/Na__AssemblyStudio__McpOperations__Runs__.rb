@@ -890,7 +890,10 @@ module Na__McpOperations
         instance = params['instance_object']
         if instance.nil? && !params['run_id'].to_s.strip.empty?
             wanted   = params['run_id'].to_s.strip.upcase
-            instance = na_run_serializer.na_all_runs.find { |run| na_run_serializer.na_get_id_from_instance(run) == wanted }
+            instance = na_run_serializer.na_all_runs.find do |run|
+                na_run_serializer.na_get_id_from_instance(run) == wanted ||
+                    run.persistent_id.to_s == wanted
+            end
             na_refuse('not_found', "There is no run #{wanted} in this model.", 'List them with assembly_run runs.') unless instance
         end
         loaded = instance ? na_run_pipelines.na_pipeline_load(instance) : nil

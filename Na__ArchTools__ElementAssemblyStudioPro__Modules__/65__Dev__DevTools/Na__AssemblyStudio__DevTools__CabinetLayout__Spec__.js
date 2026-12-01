@@ -546,6 +546,23 @@ na_suite('Dressing room upgrades: Glass/Mirror doors, multi-bars, 3 doors, glass
                eb03.rails.map(rl => rl.name), eb03.rails[0].z > eb03.rails[1].z, eb03.warnings],
               [2, [['Glass', 2], ['Glass', 2]], ['HangingRail__Sec2__Upper', 'HangingRail__Sec2__Lower'], true, []]);
 
+    // 6b. V2.7.17: Tall upper section door starting below carcass midpoint gets ergonomic tall handle (1050mm),
+    // while genuine overhead top cupboard (starting above midpoint) keeps bottom-aligned handle, and HatShelf snaps to 5mm grid.
+    const ebHandles = eb03.handles.filter(h => h.front.indexOf('Door__Sec2') === 0);
+    na_expect('V2.7.17 EB03 tall Sec2 doors (z0=600 < zMid=1150): Auto handles at 1050mm, not knee height',
+              ebHandles.map(h => [h.z, h.anchor]), [[1050, 'centre'], [1050, 'centre']]);
+
+    const hat18 = R.na_resolve(na_cfg('wardrobe', {
+        Width_mm: 1210, TowerHeight_mm: 2150, TowerDepth_mm: 580, PlinthHeight_mm: 100, BoardThickness_mm: 18,
+        TowerFrontLayout: 'Sections', DoorStyle: 'Shaker', DrawerLayout: 'Equal',
+        ShakerMidRail: 'Two', ShakerMidRailWidth_mm: 25, HatShelfDrop_mm: 250,
+        Section1Front: 'Drawers', Section1Height_mm: 350, Section1Count: 2,
+        Section2Front: 'GlassDoors', Section2Height_mm: 0, Section2Interior: 'Hanging',
+        Section3Front: 'None', Section4Front: 'None'
+    }));
+    const hs18 = na_part(hat18, 'HatShelf__Sec2');
+    na_expect('V2.7.17 HatShelf on 18mm board snaps top to 5mm grid (1980mm)', [hs18 && hs18.z1, hs18 && onFive(hs18.z1)], [1980, true]);
+
     // 7. Reference Render Panel C (3-section tower: shoe shelves + open hanging + upper cupboard doors)
     const panelC = R.na_resolve(na_cfg('wardrobe', {
         Width_mm: 1000, TowerHeight_mm: 2200, TowerDepth_mm: 580, PlinthHeight_mm: 100,
@@ -558,6 +575,8 @@ na_suite('Dressing room upgrades: Glass/Mirror doors, multi-bars, 3 doors, glass
     na_expect('Panel C 3-section tower: 2 fixed shelves, 3 adjustable shelves, 1 hanging rail, 2 upper doors',
               [na_role(panelC, 'fixedShelf').length, na_role(panelC, 'shelf').length, panelC.rails.length, panelC.fronts.length, panelC.warnings],
               [2, 3, 1, 2, []]);
+    na_expect('V2.7.17 Panel C overhead Sec3 doors (z0=1850 >= zMid=1200): Auto handles stay bottom-aligned',
+              panelC.handles.map(h => h.anchor), ['bottom', 'bottom']);
 
     // 8. Zero collisions across all V2.7.15 dressing room configurations
     const v15Cases = [glazed, threeBars, triple, loftGlass, closedFull, mockupRight, mockupLeft, eb03, panelC];

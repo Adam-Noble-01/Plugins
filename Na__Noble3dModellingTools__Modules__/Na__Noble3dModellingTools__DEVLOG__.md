@@ -3,6 +3,13 @@
 
 ## Version History
 
+## Na Noble3d Modelling Tools | Version 0.9.50 - 30-Nov-2026 - Component Editor Tools: Insert Loads Library Files Saved by SketchUp 2027
+
+- Component Editor Tools 0.6.9. The full entry and checklist are in `10__PluginModules/21__SourceCode__ComponentEditorTools/Na__Noble3dModellingTools__ComponentEditorTools__DEVLOG__.md`.
+- **The problem.** In SketchUp 2026, Insert refused the bath 17_4033 with "Model is of a newer model version": the file was saved by 27.0.267, and Insert loaded without `allow_newer`. 31 library files are like it.
+- **The fix.** Both Insert loads go through the Gallery read's own loader, which loads a newer file with `allow_newer: true`, and the status line says which SketchUp saved it. Editing such a file's library data from 2026 is still refused.
+- **Validation.** 95 of 95 placement checks, 16 of them new; the committed code fails 11 of them. Not yet tested inside SketchUp.
+
 ## Na Noble3d Modelling Tools | Version 0.9.49 - 13-Nov-2026 - Ortho Tab: Point Cloud Ortho Plane From the Clip Box
 
 - To Scale Ortho Texture Maker 3.1.1. The full entry and checklist are in `10__PluginModules/34__SourceCode__ToScaleOrthoTextureMaker/Na__Noble3dModellingTools__ToScaleOrthoTextureMaker__DEVLOG__.md`.

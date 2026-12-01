@@ -1290,6 +1290,49 @@ class NaWindowChoiceTests(unittest.TestCase):
         self.assertIn("raise 'This window is not the scratch copy", code.split('erase_entities')[0])
         self.assertIn('purge_unused', code)
 
+    # --- 1.0.48: .skp header version guard + new property_since entries ---------------------
+
+    def test_open_window_skp_version_parser_and_newer_major_refusal(self):
+        import Na__SketchUpMcp__Server__WindowLauncher__ as Na__WindowLauncher
+        skp_26 = os.path.join(self.temp_dir, 'Valid26.skp')
+        skp_27 = os.path.join(self.temp_dir, 'Newer27.skp')
+        skp_raw = os.path.join(self.temp_dir, 'Plain.skp')
+        with open(skp_26, 'wb') as handle:
+            handle.write('\xff\xfe\xff\x0eSketchUp Model\xff\xfe\xff\x0a{26.2.243}'.encode('utf-16-le'))
+        with open(skp_27, 'wb') as handle:
+            handle.write('\xff\xfe\xff\x0eSketchUp Model\xff\xfe\xff\x0a{27.0.267}'.encode('utf-16-le'))
+        with open(skp_raw, 'wb') as handle:
+            handle.write(b'skp')
+        self.assertEqual(Na__WindowLauncher.Na__WindowLauncher__SkpVersion(skp_26), (26, 2, 243))
+        self.assertEqual(Na__WindowLauncher.Na__WindowLauncher__SkpVersion(skp_27), (27, 0, 267))
+        self.assertIsNone(Na__WindowLauncher.Na__WindowLauncher__SkpVersion(skp_raw))
+        self.assertEqual(Na__WindowLauncher.Na__WindowLauncher__ExeMajorVersion(r'C:\Program Files\SketchUp\SketchUp 2026\SketchUp\SketchUp.exe'), 26)
+        self.assertEqual(Na__WindowLauncher.Na__WindowLauncher__ExeMajorVersion(r'C:\Program Files\SketchUp\SketchUp 2027\SketchUp\SketchUp.exe'), 27)
+        # Refuse opening a 27.x .skp under a SketchUp 2026 executable
+        orig_finder = Na__WindowLauncher.Na__WindowLauncher__SketchUpExe
+        try:
+            Na__WindowLauncher.Na__WindowLauncher__SketchUpExe = lambda _wins: r'C:\Program Files\SketchUp\SketchUp 2026\SketchUp\SketchUp.exe'
+            result = self.open_window(self.session(), path=skp_27)
+            self.assertTrue(result['isError'])
+            self.assertIn('incompatible_version', result['content'][0]['text'])
+            self.assertIn('27.0.267', result['content'][0]['text'])
+        finally:
+            Na__WindowLauncher.Na__WindowLauncher__SketchUpExe = orig_finder
+
+    def test_1048_property_since_gates_old_bridges(self):
+        # First bridge defaults to an older bridge version unless overridden
+        self.first.bridge_version = '1.0.45'
+        session = self.session()
+        r1 = session.call('material_apply', {'material': 'MAT140', 'ids': [1], 'uv_fit': 'stretch'})['result']
+        self.assertTrue(r1['isError'])
+        self.assertIn('1.0.48', r1['content'][0]['text'])
+        r2 = session.call('view_capture', {'clean_capture': True})['result']
+        self.assertTrue(r2['isError'])
+        self.assertIn('1.0.48', r2['content'][0]['text'])
+        r3 = session.call('geometry_edit', {'operation': 'soften_edges', 'ids': [1], 'skip_helpers': True})['result']
+        self.assertTrue(r3['isError'])
+        self.assertIn('1.0.48', r3['content'][0]['text'])
+
 # endregion -------------------------------------------------------------------
 
 

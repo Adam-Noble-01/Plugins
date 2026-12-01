@@ -992,7 +992,7 @@ module Na__InteriorCabinetrySystem
                           elsif idx.zero?
                               "lower"
                           elsif idx == n_sec - 1
-                              "upper"
+                              (sec[:z0] < z_mid) ? "full" : "upper"
                           else
                               (sec[:z1] <= z_mid) ? "lower" : "full"
                           end
@@ -1108,7 +1108,9 @@ module Na__InteriorCabinetrySystem
                 end
                 upper_top = z1
                 if v[:hat_shelf_drop] > 0 && (z1 - v[:hat_shelf_drop] - t) > (z0 + NA_DOUBLE_HANGING_MIN_MM * 0.7)
-                    top = z1 - v[:hat_shelf_drop]
+                    raw_top = z1 - v[:hat_shelf_drop]
+                    snapped = (raw_top / NA_SHELF_GRID_MM).round * NA_SHELF_GRID_MM
+                    top     = (snapped < z1 && (snapped - t) > (z0 + NA_DOUBLE_HANGING_MIN_MM * 0.7)) ? snapped : raw_top
                     layout[:parts] << na_box(hat_name, "hatShelf", t, w - t, y_front_zone, y_zone_back, top - t, top)
                     upper_top = top - t
                 end
@@ -1128,7 +1130,9 @@ module Na__InteriorCabinetrySystem
             end
 
             if v[:hat_shelf_drop] > 0
-                top = z1 - v[:hat_shelf_drop]
+                raw_top = z1 - v[:hat_shelf_drop]
+                snapped = (raw_top / NA_SHELF_GRID_MM).round * NA_SHELF_GRID_MM
+                top     = (snapped < z1 && snapped - t > z0 + 100.0) ? snapped : raw_top
                 if top - t > z0 + 100.0
                     layout[:parts] << na_box(hat_name, "hatShelf", t, w - t, y_front_zone, y_zone_back, top - t, top)
                     rail_z = top - t - v[:rail_drop] - NA_RAIL_DIAMETER_MM / 2.0

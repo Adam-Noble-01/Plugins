@@ -37,9 +37,12 @@
 #
 # FILES SAVED BY A NEWER SKETCHUP (SketchUp 2027 files read in 2026):
 # DefinitionList#load refuses them unless allow_newer: true (it reads the
-# header first: 8 ms). Reads pass allow_newer: true. Anything that saves the
-# file back must not (what the older version cannot hold would be lost): it
-# gets an error that names the version the file was saved with.
+# header first: 8 ms). Reads pass allow_newer: true, and so does placing one
+# (LoadForPlacement, 30-Nov-2026): the library file is not written back, and
+# SketchUp leaves out of the open model only what this version cannot hold.
+# Anything that saves the file back must not (what the older version cannot
+# hold would be lost): it gets an error that names the version the file was
+# saved with.
 #
 # =============================================================================
 
@@ -163,6 +166,24 @@ module Na__ComponentEditorTools
             tracker.Na__Observers__WithoutIdNotices(&block)
         end
 
+        # Loads a library file whose component stays in the open model (Insert At
+        # Cursor, Insert At Axis), inside WithoutIdNotices, and returns
+        # [definition, newer_version]. Placing writes nothing back to the library
+        # file, so a file saved by a newer SketchUp (the library's SketchUp 2027
+        # files) is loaded with allow_newer, as the Gallery's read loads it
+        # (30-Nov-2026).
+        def self.Na__ComponentEditorTools__LoadForPlacement(model, file_path)
+            clean_path = file_path.to_s
+            self.Na__ComponentEditorTools__WithoutIdNotices { self.na_load(model, clean_path, true) }
+        end
+
+        # "SketchUp 2027 (27.0.267)" from a .skp's header, or "a newer SketchUp"
+        # when the header cannot be read. Only for a file na_load found newer.
+        def self.Na__ComponentEditorTools__SavedByText(file_path)
+            version = self.Na__ComponentEditorTools__FileVersion(file_path)
+            version ? "SketchUp 20#{version.to_i} (#{version})" : 'a newer SketchUp'
+        end
+
         # The SketchUp version a .skp was saved with ("27.0.267"), read from its
         # header, or nil when the header cannot be read.
         def self.Na__ComponentEditorTools__FileVersion(file_path)
@@ -236,8 +257,7 @@ module Na__ComponentEditorTools
         end
 
         def self.na_newer_message(path)
-            version = self.Na__ComponentEditorTools__FileVersion(path)
-            saved   = version ? "SketchUp 20#{version.to_i} (#{version})" : 'a newer SketchUp'
+            saved = self.Na__ComponentEditorTools__SavedByText(path)
             "#{File.basename(path)} was saved by #{saved}. This SketchUp #{Sketchup.version.to_i + 2000} can read it " \
             'but not save it back without losing what it cannot hold: change it in that version.'
         end

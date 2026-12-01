@@ -153,20 +153,47 @@ module Na__SketchUpMcp
 # REGION | material_apply
 # -----------------------------------------------------------------------------
 
+        NA_UV_FIT_MODES = %w[none stretch cover contain].freeze
+
         def self.Na__Handlers__Materials__Apply(params, ctx)
             model = ctx[:model]
             material = Na__EntityResolver.Na__EntityResolver__ResolveMaterial(model, Na__Params.Na__Params__Required(params, 'material'), ctx[:warnings])
             targets = Na__EntityResolver.Na__EntityResolver__RequireEntities(model, Na__Params.Na__Params__IdArray(params, 'ids'))
             side = Na__Params.Na__Params__Enum(params, 'side', %w[front back both], 'front')
             mode = Na__Params.Na__Params__Enum(params, 'mode', %w[entity faces_inside], 'entity')
+            uv_fit = Na__Params.Na__Params__Enum(params, 'uv_fit', NA_UV_FIT_MODES, 'none')
 
-            painted = if mode == 'faces_inside'
-                          na_paint_inside(targets, material, side, params, ctx)
-                      else
-                          targets.count { |target| na_paint(target, material, side) }
-                      end
-            { 'painted' => painted, 'material' => material ? material.name : 'default', 'mode' => mode, 'side' => side,
-              'summary' => "Painted #{painted} element(s) with #{material ? material.name : 'the default material'}." }
+            uv_fitted = 0
+            if mode == 'faces_inside'
+                painted, uv_fitted = na_paint_inside(targets, material, side, uv_fit, params, ctx)
+            else
+                painted = targets.count do |target|
+                    ok = na_paint(target, material, side)
+                    if ok && uv_fit != 'none' && target.is_a?(Sketchup::Face)
+                        uv_fitted += 1 if na_fit_face_uv(target, material, side, uv_fit)
+                    end
+                    ok
+                end
+            end
+
+            if uv_fit != 'none'
+                if material.nil? || material.texture.nil?
+                    ctx[:warnings] << "uv_fit '#{uv_fit}' skipped: material has no texture."
+                elsif uv_fitted == 0
+                    ctx[:warnings] << "uv_fit '#{uv_fit}' affected 0 faces (pass face ids, or mode: \"faces_inside\" for groups/components)."
+                end
+            end
+
+            result = {
+                'painted' => painted,
+                'material' => material ? material.name : 'default',
+                'mode' => mode,
+                'side' => side,
+                'summary' => "Painted #{painted} element(s) with #{material ? material.name : 'the default material'}#{uv_fitted > 0 ? " (uv_fit=#{uv_fit} on #{uv_fitted} face(s))" : ''}."
+            }
+            result['uv_fit'] = uv_fit unless uv_fit == 'none'
+            result['uv_fitted'] = uv_fitted unless uv_fit == 'none'
+            result
         end
 
         def self.na_paint(entity, material, side)
@@ -181,7 +208,7 @@ module Na__SketchUpMcp
             true
         end
 
-        def self.na_paint_inside(targets, material, side, params, ctx)
+        def self.na_paint_inside(targets, material, side, uv_fit, params, ctx)
             if Na__Params.Na__Params__Boolean(params, 'make_unique', false)
                 targets = targets.map do |target|
                     target.make_unique if Na__EntityResolver.Na__EntityResolver__IsInstance(target) && target.definition.count_instances > 1
@@ -193,7 +220,99 @@ module Na__SketchUpMcp
             unless shared.empty?
                 ctx[:warnings] << "#{shared.length} painted definition(s) are used more than once; every copy changed. Pass make_unique:true to limit it."
             end
-            faces.count { |face| na_paint(face, material, side) }
+            uv_fitted = 0
+            painted = faces.count do |face|
+                ok = na_paint(face, material, side)
+                uv_fitted += 1 if ok && uv_fit != 'none' && na_fit_face_uv(face, material, side, uv_fit)
+                ok
+            end
+            [painted, uv_fitted]
+        end
+
+        # Pure 2D UV rectangle calculation (tested offline without SketchUp).
+        # Given face width/height and texture width/height, returns [u0, u1, v0, v1]
+        # mapped onto the face's bounding rectangle corners:
+        #   bottom-left -> [u0, v0], bottom-right -> [u1, v0], top-right -> [u1, v1].
+        def self.Na__Handlers__Materials__UvBounds(face_w, face_h, tex_w, tex_h, uv_fit)
+            return [0.0, 1.0, 0.0, 1.0] if uv_fit == 'stretch' || tex_w <= 0.0 || tex_h <= 0.0 || face_w <= 0.0 || face_h <= 0.0
+
+            face_aspect = face_w.to_f / face_h.to_f
+            tex_aspect = tex_w.to_f / tex_h.to_f
+            case uv_fit
+            when 'cover'
+                if face_aspect >= tex_aspect
+                    v_span = tex_aspect / face_aspect
+                    dv = (1.0 - v_span) * 0.5
+                    [0.0, 1.0, dv, 1.0 - dv]
+                else
+                    u_span = face_aspect / tex_aspect
+                    du = (1.0 - u_span) * 0.5
+                    [du, 1.0 - du, 0.0, 1.0]
+                end
+            when 'contain'
+                if face_aspect >= tex_aspect
+                    u_span = face_aspect / tex_aspect
+                    du = (1.0 - u_span) * 0.5
+                    [du, 1.0 - du, 0.0, 1.0]
+                else
+                    v_span = tex_aspect / face_aspect
+                    dv = (1.0 - v_span) * 0.5
+                    [0.0, 1.0, dv, 1.0 - dv]
+                end
+            else
+                [0.0, 1.0, 0.0, 1.0]
+            end
+        end
+
+        def self.na_fit_face_uv(face, material, side, uv_fit)
+            return false if material.nil? || material.texture.nil?
+
+            normal = face.normal
+            return false unless normal.valid?
+
+            # Upright planar basis in the face's own definition coordinate system.
+            if normal.z.abs < 0.999
+                u_axis = Z_AXIS.cross(normal).normalize
+                v_axis = normal.cross(u_axis).normalize
+            else
+                u_axis = X_AXIS.clone
+                v_axis = normal.z > 0.0 ? Y_AXIS.clone : Y_AXIS.reverse
+            end
+
+            verts = face.outer_loop.vertices
+            return false if verts.length < 3
+
+            origin = verts[0].position
+            us = []
+            vs = []
+            verts.each do |vertex|
+                rel = vertex.position - origin
+                us << rel.dot(u_axis)
+                vs << rel.dot(v_axis)
+            end
+            u_min, u_max = us.minmax
+            v_min, v_max = vs.minmax
+            face_w = u_max - u_min
+            face_h = v_max - v_min
+            return false if face_w < 1.0e-5 || face_h < 1.0e-5
+
+            tex = material.texture
+            u0, u1, v0, v1 = self.Na__Handlers__Materials__UvBounds(face_w, face_h, tex.width.to_f, tex.height.to_f, uv_fit)
+
+            p_bl = origin.offset(u_axis, u_min).offset(v_axis, v_min)
+            p_br = origin.offset(u_axis, u_max).offset(v_axis, v_min)
+            p_tr = origin.offset(u_axis, u_max).offset(v_axis, v_max)
+            p_tl = origin.offset(u_axis, u_min).offset(v_axis, v_max)
+            uv_pts = [
+                p_bl, Geom::Point3d.new(u0, v0, 0.0),
+                p_br, Geom::Point3d.new(u1, v0, 0.0),
+                p_tr, Geom::Point3d.new(u1, v1, 0.0),
+                p_tl, Geom::Point3d.new(u0, v1, 0.0)
+            ]
+
+            face.position_material(material, uv_pts, true) if side != 'back'
+            face.position_material(material, uv_pts, false) if side != 'front'
+            true
         end
 
 # endregion -------------------------------------------------------------------

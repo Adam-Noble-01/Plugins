@@ -1289,6 +1289,13 @@ window.NA_CABINET_FINISH_CONFIG = [
         options     : [
             { value: 'MAT140__GenericMirror', label: 'Clear Mirror (MAT140)' }
         ]
+    },
+    {
+        id              : 'Na__CabinetConfig__RailMaterialId',                   // <-- V2.7.18: wardrobe hanging rail finish (defaults to Chrome independent of handle finish)
+        label           : 'Hanging Rail Finish',
+        type            : 'material_cards',
+        default         : 'MAT615__Metal__Ironmongery__Chrome',
+        materialsSource : 'NA_HANDLE_FINISH_SWATCHES'
     }
 ];
 

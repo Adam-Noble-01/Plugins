@@ -950,7 +950,7 @@
                 let row;
                 if (nSec === 1) row = 'full';
                 else if (idx === 0) row = 'lower';
-                else if (idx === nSec - 1) row = 'upper';
+                else if (idx === nSec - 1) row = (sec.z0 < zMid) ? 'full' : 'upper';
                 else row = (sec.z1 <= zMid) ? 'lower' : 'full';
 
                 let infill = null;
@@ -1074,7 +1074,9 @@
             }
             let upperTop = z1;
             if (v.hatShelfDrop > 0 && (z1 - v.hatShelfDrop - t) > (z0 + NA_DOUBLE_HANGING_MIN_MM * 0.7)) {
-                const top = z1 - v.hatShelfDrop;
+                const rawTop  = z1 - v.hatShelfDrop;
+                const snapped = Math.round(rawTop / NA_SHELF_GRID_MM) * NA_SHELF_GRID_MM;
+                const top     = (snapped < z1 && (snapped - t) > (z0 + NA_DOUBLE_HANGING_MIN_MM * 0.7)) ? snapped : rawTop;
                 L.parts.push(na_box(hatName, 'hatShelf', t, W - t, yFrontZone, yZoneBack, top - t, top));
                 upperTop = top - t;
             }
@@ -1092,7 +1094,9 @@
         }
 
         if (v.hatShelfDrop > 0) {
-            const top = z1 - v.hatShelfDrop;
+            const rawTop  = z1 - v.hatShelfDrop;
+            const snapped = Math.round(rawTop / NA_SHELF_GRID_MM) * NA_SHELF_GRID_MM;
+            const top     = (snapped < z1 && snapped - t > z0 + 100) ? snapped : rawTop;
             if (top - t > z0 + 100) {
                 L.parts.push(na_box(hatName, 'hatShelf', t, W - t, yFrontZone, yZoneBack, top - t, top));
                 const railZ = top - t - v.railDrop - NA_RAIL_DIAMETER_MM / 2;

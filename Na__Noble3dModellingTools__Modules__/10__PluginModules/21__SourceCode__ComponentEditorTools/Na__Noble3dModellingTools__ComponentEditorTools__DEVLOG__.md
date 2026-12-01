@@ -26,6 +26,47 @@ Parent migration entry: main devlog **Version 0.5.1** (16-Jun-2026).
 # =============================================================================
 
 # Na Noble3d Modelling Tools — Component Editor Tools
+## Version 0.6.9 - 30-Nov-2026 - Insert Loads Library Files Saved by SketchUp 2027
+
+- **What Adam asked for.** "Look into my asset browser plugin for some reason it won't let me load this particular bath asset." Inserting 17_4033 (Freestanding Bath and Tap Assembly) from the Gallery in SketchUp 2026 showed `RuntimeError: Model is of a newer model version that can be opened, but some information might be lost. Use 'allow_newer: true' option to load the file.`
+- **The cause.** 17_4033 was saved by SketchUp 27.0.267. `DefinitionList#load` refuses a file saved by a newer SketchUp unless it is given `allow_newer: true`, and both Insert loads (At Cursor and At Axis) called it without. The Gallery's own read has passed `allow_newer: true` since 17-Nov-2026, which is why the card showed with its thumbnail while Insert failed.
+- **How many files.** On 30-Nov-2026, 31 of the library's 714 `.skp` files (archive folders skipped) carry 27.0.267, and Insert failed on all of them in this SketchUp for the same reason:
+  - bathroom: 17_4032, 17_4033 and the bath filler 17_4043;
+  - chimney pots 13_2031 to 13_2034, the wall lantern 17_7001, the finial 50_2022;
+  - outdoor dining: 18_9002 (3D and Plan2D), 18_9051, 18_9061;
+  - silhouette people 60_0301 to 60_0306 and 60_0321 to 60_0326;
+  - Vale columns 10_2021, 10_2022, 10_2601, 10_2602, 10_6003, 10_6004.
+  The Gallery cache read all 31 without error (`newer_version: true`, `file_version: 27.0.267`).
+- **The fix.**
+  - A new `Na__LibrarySafeLoad.LoadForPlacement` loads through the same `na_load` as the Gallery's read: a plain load first, and only a file SketchUp refuses as newer is loaded again with `allow_newer: true`. It still runs inside `WithoutIdNotices`, so the 17-Nov speed-up stands.
+  - Insert At Cursor and Insert At Axis both use it. The undo steps are unchanged: "Na Library - Load" then SketchUp's placement, or the one "Insert At Axis" step.
+  - After the usual words, the status line says which SketchUp saved such a file: "Saved by SketchUp 2027 (27.0.267): SketchUp 2026 leaves out anything it cannot hold."
+  - `SavedByText` is now the one place that words the saving version; the edit refusal (`na_newer_message`) uses it too.
+- **What stays the same.**
+  - Editing a newer file's library data from this SketchUp is still refused, with the version named: saving it back would lose what 2026 cannot hold.
+  - A file this SketchUp wrote loads exactly as before, without `allow_newer`.
+  - Any other load error still aborts and is reported as before.
+- **Not changed, same cause (Adam's call).** These still load a newer file without `allow_newer`:
+  - `12__McpOperations/...McpOperations__Catalogue__.rb`: the `asset_library` details read and the audit's deep name read;
+  - Noble 3D Tools' Insert Component In Place (`06__SourceCode__InsertComponentInPlace`).
+- **Also in these files since 0.6.8, without an entry of their own:** the 17-Nov-2026 Agent Outliner speed-ups (Refresh in steps, loads without id notices, reads with `allow_newer`), commit e227fcd3.
+- **Validation.**
+  - `tests/placement_unit.rb.test`: 95 of 95 under Ruby 3.2.2, 16 of them new. Against the committed code the same suite fails exactly the 11 newer-file checks (84 of 95).
+  - `tests/mcp_operations_unit.rb.test` 86 of 86; `tests/advanced_unit.rb.test` 31; `tests/syntax.rb.test` 28 files; `su_ruby.py syntax` 6 of 6 in `08__LibraryManager`; `su_lint.py` clean on both files.
+  - `tests/standards_unit.rb.test` stops at "32 real material recipes loaded", and `tests/advanced_integration.rb.test` runs only inside SketchUp. Neither loads the files changed here.
+  - That SketchUp 2026.2 loads these very files with `allow_newer: true` is shown live by the Gallery cache written at 18:07 on 30-Nov-2026.
+- **What offline cannot prove.** The placement in SketchUp and the status line's look. The header reader is stubbed in the suite, because the offline Ruby has no UTF-16LE converter. Not run under Ruby 3.4: SketchUp 2027 is not installed on this PC.
+
+### Validation Checklist
+
+- [ ] Reload Plugin Data in Na Noble3d Modelling Tools in the window you insert from: each SketchUp window keeps the code it loaded.
+- [ ] Gallery, 17_4033, Insert At Cursor: the status line ends "Saved by SketchUp 2027 (27.0.267): ...", the bath follows the cursor, a click places it and Tab turns it.
+- [ ] Ctrl+Z once takes the placement; a second Ctrl+Z takes the "Na Library - Load" step.
+- [ ] Insert At Axis with 17_4043 (the filler): placed at the axes origin, and one Ctrl+Z takes it.
+- [ ] Insert a 2026 file such as 17_4031: no "Saved by" note.
+
+Status: IMPLEMENTED - NOT YET VERIFIED IN SKETCHUP 2026
+
 ## Version 0.6.8 - 05-Nov-2026 - Library Save: `rename_in_model` Renames the Placed Copy
 
 - **What Adam asked for.** Filing the Northway columns (10_2601, 10_2602), `asset_library_edit save` with `rename_in_model` wrote a correct file, but the placed copy kept its old name, with the note "the name is still reserved in this SketchUp session". He said "Yes, fix them".

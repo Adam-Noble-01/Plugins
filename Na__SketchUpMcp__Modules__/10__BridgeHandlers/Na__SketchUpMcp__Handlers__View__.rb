@@ -86,6 +86,13 @@ module Na__SketchUpMcp
             'use_sun_for_shading' => 'UseSunForAllShading', 'on_ground' => 'DisplayOnGroundPlane', 'on_faces' => 'DisplayOnAllFaces'
         }.freeze
 
+        # clean_capture (1.0.48, resolves L564): clears hide-rest-of-model, fade (Float 0.0) and fog for one capture only.
+        NA_CLEAN_CAPTURE_OPTIONS = {
+            'DisplayFog'     => false,
+            'InactiveHidden' => false,
+            'InactiveFade'   => 0.0
+        }.freeze
+
 # endregion -------------------------------------------------------------------
 
 # -----------------------------------------------------------------------------
@@ -300,7 +307,7 @@ module Na__SketchUpMcp
             case current
             when Sketchup::Color then Na__EntityResolver.Na__EntityResolver__ParseColour(value, key)
             when Time then value.is_a?(Time) ? value : na_parse_time(value)
-            when Float then value.to_f
+            when Float then value.is_a?(Numeric) ? value.to_f : value
             when Integer then value.is_a?(Numeric) ? value.to_i : value
             when true, false then value ? true : false
             else value
@@ -353,8 +360,10 @@ module Na__SketchUpMcp
             height = Na__Params.Na__Params__Integer(params, 'height', Na__ConfigLoader.Na__ConfigLoader__Get('defaults', 'capture_height', 800).to_i, min: 64, max: max_pixels)
             format = Na__Params.Na__Params__Enum(params, 'format', %w[png jpg], 'png')
             path = na_capture_path(params, format)
-            # Refused before anything changes: an unknown tag, or Untagged.
+            # Refused before anything changes: an unknown tag, Untagged, or invalid rendering_options key.
             tags_to_hide = na_tags_to_hide(model, params)
+            capture_rendering = self.Na__Handlers__View__CaptureRenderingChanges(params)
+            na_validate_rendering_keys(model.rendering_options, capture_rendering) unless capture_rendering.empty?
 
             na_activate_scene(model, params['scene']) if params['scene']
             saved_camera = na_camera_copy(view.camera)
@@ -373,10 +382,12 @@ module Na__SketchUpMcp
                 }
                 options[:scale_factor] = Na__Params.Na__Params__Number(params, 'line_scale', 1.0, min: 0.1, max: 10.0) if Na__Params.Na__Params__Has(params, 'line_scale')
                 ok = na_with_tags_hidden(hidden_layers, ctx) do
-                    render_started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-                    written = view.write_image(options)
-                    render_seconds = Process.clock_gettime(Process::CLOCK_MONOTONIC) - render_started
-                    written
+                    na_with_rendering_options(model, capture_rendering, ctx) do
+                        render_started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+                        written = view.write_image(options)
+                        render_seconds = Process.clock_gettime(Process::CLOCK_MONOTONIC) - render_started
+                        written
+                    end
                 end
                 raise Na__McpError.new('operation_failed', 'SketchUp could not write the image.', 'Try a smaller width/height.') unless ok && File.exist?(path)
 
@@ -405,21 +416,65 @@ module Na__SketchUpMcp
             keep_file = !na_requested_save_path(params).nil?
             with_cloud = cloud && cloud['composited'] ? ", with #{cloud['names'].join(' and ')} drawn over it" : ''
             with_tags = hidden_layers.empty? ? '' : ", #{hidden_layers.length} tag#{hidden_layers.length == 1 ? '' : 's'} hidden for it"
+            with_ro = capture_rendering.empty? ? '' : ", #{capture_rendering.length} rendering option#{capture_rendering.length == 1 ? '' : 's'} overridden"
             with_photo = photo_scene ? ", under the Match Photo scene's photo" : ''
             result = {
                 'image_file' => path, 'mime_type' => format == 'png' ? 'image/png' : 'image/jpeg',
                 'keep_file'  => keep_file, 'width' => width, 'height' => height,
                 'bytes' => bytes, 'render_seconds' => render_seconds.round(2), 'camera' => camera, 'units' => ctx[:unit],
-                'summary' => "Captured #{width} x #{height} #{format} (#{(bytes / 1024.0).round} KB) in #{render_seconds.round(1)} s#{with_tags}#{with_cloud}#{with_photo}."
+                'summary' => "Captured #{width} x #{height} #{format} (#{(bytes / 1024.0).round} KB) in #{render_seconds.round(1)} s#{with_tags}#{with_ro}#{with_cloud}#{with_photo}."
             }
             result['saved_to'] = path if keep_file
             result['point_cloud'] = cloud if cloud
+            result['rendering_overrides'] = capture_rendering.keys unless capture_rendering.empty?
             unless tags_to_hide.empty?
                 result['hidden_tags'] = hidden_layers.map { |layer| Na__EntityResolver.Na__EntityResolver__TagDisplayName(layer) }
                 result['already_hidden'] = already_hidden.map { |layer| Na__EntityResolver.Na__EntityResolver__TagDisplayName(layer) } unless already_hidden.empty?
             end
             na_report_match_photo(result, photo_scene, model, params, overridden, ctx) if photo_scene
             result
+        end
+
+        # Build merged capture-only rendering_options hash (pure helper, tested offline).
+        # clean_capture sets DisplayFog/InactiveHidden/InactiveFade false; explicit rendering_options override on top.
+        def self.Na__Handlers__View__CaptureRenderingChanges(params)
+            changes = {}
+            changes.merge!(NA_CLEAN_CAPTURE_OPTIONS) if Na__Params.Na__Params__Boolean(params, 'clean_capture', false)
+            explicit = Na__Params.Na__Params__Hash(params, 'rendering_options', nil)
+            if explicit
+                explicit.each { |key, value| changes[key.to_s] = value unless value.nil? }
+            end
+            changes
+        end
+
+        def self.na_validate_rendering_keys(provider, changes)
+            valid_keys = provider.keys
+            changes.each_key do |key|
+                unless valid_keys.include?(key)
+                    raise Na__McpError.new('invalid_params', "rendering_options: '#{key}' is not a key this SketchUp has.",
+                                           "Valid keys: #{valid_keys.first(80).join(', ')}.")
+                end
+            end
+        end
+
+        # Temporary RenderingOptions override for one capture only: restores every touched key in ensure,
+        # wrapped in an always-aborted operation so SketchUp's undo stack stays untouched (1.0.48).
+        def self.na_with_rendering_options(model, changes, ctx)
+            return yield if changes.empty?
+
+            provider = model.rendering_options
+            saved = {}
+            changes.each_key { |key| saved[key] = provider[key] }
+            Na__CommandRouter.Na__CommandRouter__WithAbortedOperation(ctx, 'MCP: Capture View (rendering options)') do
+                begin
+                    na_set_options(provider, changes, 'rendering_options')
+                    model.active_view.refresh
+                    yield
+                ensure
+                    saved.each { |key, value| provider[key] = value }
+                    model.active_view.refresh
+                end
+            end
         end
 
         # hide_tags (1.0.41): the tags named (a * or ? matches any characters), refused

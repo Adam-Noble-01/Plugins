@@ -3,6 +3,46 @@
 
 
 # =============================================================================
+## Element Assembly Studio Pro | V2.7.18 - 30-Nov-2026 - Independent Chrome Hanging Rail Finish (`RailMaterialId`)
+
+### Context
+Adam, 30-Nov-2026, reviewing the SK02 Ascott Gardens Master Walk-In Wardrobe (`ARN034`):
+- "The rails need to be metal. They look like they're wood. Use the chrome."
+- `Na__CarcassBuilder.na_build` previously painted hanging rails with `materials[:handle]`. Whenever a wardrobe used Brass handles (`MAT612__Metal__Ironmongery__Brass`), the warm brass tone blended with the oak carcass in SketchUp viewport lighting and read like timber.
+
+### Changes
+- **Independent `RailMaterialId` (`Cabinetry__Defaults__.rb`, `Cabinetry__GeometryEngine__.rb`, `Cabinetry__CarcassBuilder__.rb`):** added `NA_DEFAULT_RAIL_MATERIAL_ID = "MAT615__Metal__Ironmongery__Chrome"` and `Na__CabinetConfig__RailMaterialId` (defaulting to Chrome). `Na__CarcassBuilder` now paints hanging rails using `materials[:rail] || materials[:handle]` so wardrobe rails default to bright Chrome even when handles are Brass or Bronze.
+- **Dialog & 2D Viewport Sync (`Cabinetry__UiSystem__Config__.js`, `Cabinetry__UiSystem__LayoutMap__.js`, `Cabinetry__Viewport__ElevationGenerator__.js`, `ParameterCatalogue__.json`):** exposed `Hanging Rail Finish` (`material_cards` using `NA_HANDLE_FINISH_SWATCHES`) in the Finish section whenever a tower has hanging rails, and wired the 2D SVG elevation rail fill to `palette.rail`.
+
+### Files Changed
+- `02__AppData/`: `Na__AssemblyStudio__AppConfig__Main.json` (`2.7.18`), `Na__AssemblyStudio__ParameterCatalogue__.json`
+- `45__System__InteriorCabinetry/`: `...Defaults__.rb`, `...GeometryEngine__.rb`, `...CarcassBuilder__.rb`, `...UiSystem__Config__.js`, `...UiSystem__LayoutMap__.js`, `...Viewport__ElevationGenerator__.js`
+- `85__Docs__AppDocumentation/`: `Na__AssemblyStudio__DEVLOG__.md`
+
+
+# =============================================================================
+## Element Assembly Studio Pro | V2.7.17 - 30-Nov-2026 - Tall Section Auto-Handles, 5 mm Grid Hat Shelves, and MCP Cabinet Interior Rail/Shelf Reporting
+
+### Context
+Adam, 30-Nov-2026, refining the SK02 Ascott Gardens Master Walk-In Wardrobe (removing the high-level cupboard doors over double-height EB03 glazed wardrobes and dressing the rails with coat hanger, T-shirt, jeans, suit, and dress components):
+- Removing the upper cupboard left a 2-section EB03 glazed wardrobe (bottom drawers + 1800 mm glazed Shaker doors above). Because the doors sat in the final section (`idx == n_sec - 1`), `na_build_section_fronts` tagged them `row = "upper"`, which dropped `HandleVerticalAlign: "Auto"` handles down to knee height (`511 mm` AFFL).
+- Agents dressing wardrobes with garment and decor components also needed exact world-mm rail endpoints, clear drop heights and shelf tops straight from `entity_studio inspect`.
+
+### Changes
+- **Tall Section Ergonomic Auto-Handles (`Cabinetry__LayoutResolver__.rb` + `Cabinetry__Viewport__LayoutResolver__.js`):** in `na_build_section_fronts`, the final section now uses `row = "full"` whenever it starts below the carcass midpoint (`sec[:z0] < z_mid`), placing `Auto` vertical handles at `1050 mm` AFFL, while true overhead top cupboards (`sec[:z0] >= z_mid`) keep `row = "upper"` (bottom-aligned handles).
+- **Hat Shelf on the 5 mm Grid (`Cabinetry__LayoutResolver__.rb` + `Cabinetry__Viewport__LayoutResolver__.js`):** `na_add_hanging_in_zone` now snaps `HatShelf` top heights to `NA_SHELF_GRID_MM` (5 mm) when within bounds in both `Hanging` and `DoubleHanging`, matching V2.7.12's adjustable-shelf grid rule on 18 mm carcasses.
+- **MCP Cabinet Interior Reporting (`McpOperations__Elements__.rb`):** `entity_studio inspect` now adds an `interior` block for every cabinet containing `world_along`, `world_front`, `sections`, `rails` (exact `world_start_mm`, `world_end_mm`, `world_centre_mm`, `length_mm`, `diameter_mm`, `clear_drop_mm`, `clear_above_mm`), and `shelves` (`world_centre_top_mm`, `role`, `material`), resolving world transforms even when nested inside an Assembly Run or storey group.
+- **MCP Run Lookup by Persistent ID (`McpOperations__Runs__.rb`):** `na_require_run` now matches `run_id` by either `"ARN###"` or numeric `persistent_id`.
+
+### Files Changed
+- `02__AppData/`: `Na__AssemblyStudio__AppConfig__Main.json` (`2.7.17`)
+- `45__System__InteriorCabinetry/`: `...LayoutResolver__.rb`, `...Viewport__LayoutResolver__.js`
+- `60__System__McpOperations/`: `...Elements__.rb`, `...Runs__.rb`
+- `65__Dev__DevTools/`: `...CabinetLayout__Spec__.js`
+- `85__Docs__AppDocumentation/`: `Na__AssemblyStudio__DEVLOG__.md`
+
+
+# =============================================================================
 ## Element Assembly Studio Pro | V2.7.16 - 30-Nov-2026 - Untiled Per-Pane Mirror UV Mapping & Bundled SSOT Mirror Sheen Texture
 
 ### Context

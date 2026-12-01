@@ -243,7 +243,7 @@ module Na__McpOperations
         end
         top_parts = definition.entities.grep(Sketchup::Group).reject { |group| group.name.match?(NA_MOD_NAME) }.map { |group| na_part_row(group) }
         not_solid = fields.reject { |row| row['solid'] }
-        {
+        result = {
             'id'           => element['id'],
             'type'         => element['product'],
             'system'       => system,
@@ -262,8 +262,111 @@ module Na__McpOperations
                               "#{mods.length} MOD group#{mods.length == 1 ? '' : 's'}, #{top_parts.length} part#{top_parts.length == 1 ? '' : 's'}, " \
                               "#{fields.length} fielded panel#{fields.length == 1 ? '' : 's'} (#{not_solid.length} not solid)."
         }
+        result['interior'] = na_cabinet_interior_report(instance, values) if system == 'cabinet'
+        result
     end
     private_class_method :na_inspect
+    # ---------------------------------------------------------------
+
+    # HELPER FUNCTION | Find World Transform of Any Instance (Including Nested in Runs) (V2.7.17)
+    # ------------------------------------------------------------
+    def self.na_world_transform_of(target)
+        model = Sketchup.active_model
+        return target.transformation unless model
+
+        found = nil
+        walk = lambda do |entities, to_world, depth|
+            return if found || depth > 32
+            entities.each do |entity|
+                next unless entity.is_a?(Sketchup::ComponentInstance) || entity.is_a?(Sketchup::Group)
+                world = to_world * entity.transformation
+                if entity == target
+                    found = world
+                    return
+                end
+                walk.call(entity.definition.entities, world, depth + 1)
+                return if found
+            end
+        end
+        walk.call(model.entities, Geom::Transformation.new, 0)
+        found || target.transformation
+    rescue StandardError
+        target.transformation
+    end
+    private_class_method :na_world_transform_of
+    # ---------------------------------------------------------------
+
+    # HELPER FUNCTION | Cabinet Interior Report: Rails, Shelves and Sections in Local & World mm (V2.7.17)
+    # ------------------------------------------------------------
+    # Gives agents exact world rail endpoints, clear drop heights, shelf tops
+    # and cabinet orientation so hanging garments and props can be placed
+    # directly onto any rail or shelf with zero coordinate guesswork.
+    def self.na_cabinet_interior_report(instance, values)
+        layout = Na__AssemblyStudio::Na__InteriorCabinetrySystem::Na__LayoutResolver.na_resolve(values)
+        world  = na_world_transform_of(instance)
+        to_w   = ->(x, y, z) { na_mm(Geom::Point3d.new(x.mm, y.mm, z.mm).transform(world)) }
+        front  = Geom::Vector3d.new(0, -1, 0).transform(world)
+        front.normalize! if front.length > 1e-6
+        along  = Geom::Vector3d.new(1, 0, 0).transform(world)
+        along.normalize! if along.length > 1e-6
+
+        rails_all = Array(layout[:rails])
+        rails_all = [layout[:rail]].compact if rails_all.empty? && layout[:rail]
+        horiz_tops = layout[:parts].select { |p| %w[base fixedShelf hatShelf shelf].include?(p[:role]) }.map { |p| p[:z1] }
+        horiz_bots = layout[:parts].select { |p| %w[top fixedShelf hatShelf shelf].include?(p[:role]) }.map { |p| p[:z0] }
+
+        rails = rails_all.map do |rl|
+            r_top   = rl[:z] + rl[:diameter] / 2.0
+            r_bot   = rl[:z] - rl[:diameter] / 2.0
+            below_s = horiz_tops.select { |z| z < r_bot }.max || layout[:values][:z_base]
+            below_r = rails_all.select { |o| o != rl && o[:z] < rl[:z] }.map { |o| o[:z] + o[:diameter] / 2.0 }.max
+            floor_z = below_r ? [below_s, below_r].max : below_s
+            ceil_z  = horiz_bots.select { |z| z > r_top }.min || (layout[:values][:z_base] + layout[:values][:height])
+            {
+                'name'            => rl[:name],
+                'diameter_mm'     => rl[:diameter].round(1),
+                'length_mm'       => (rl[:x1] - rl[:x0]).round(1),
+                'local_z_mm'      => rl[:z].round(1),
+                'clear_drop_mm'   => (r_top - floor_z).round(1),
+                'clear_above_mm'  => (ceil_z - r_top).round(1),
+                'world_start_mm'  => to_w.call(rl[:x0], rl[:y], rl[:z]),
+                'world_end_mm'    => to_w.call(rl[:x1], rl[:y], rl[:z]),
+                'world_centre_mm' => to_w.call((rl[:x0] + rl[:x1]) / 2.0, rl[:y], rl[:z])
+            }
+        end
+
+        shelves = layout[:parts].select { |p| %w[shelf hatShelf fixedShelf].include?(p[:role]) }.map do |p|
+            {
+                'name'           => p[:name],
+                'role'           => p[:role],
+                'material'       => p[:material] || 'carcass',
+                'z_top_local_mm' => p[:z1].round(1),
+                'world_centre_top_mm' => to_w.call((p[:x0] + p[:x1]) / 2.0, (p[:y0] + p[:y1]) / 2.0, p[:z1])
+            }
+        end
+
+        sections = Array(layout[:sections]).map do |sec|
+            {
+                'index'       => sec[:index],
+                'front'       => sec[:front],
+                'interior'    => sec[:interior],
+                'count'       => sec[:count],
+                'z0_local_mm' => sec[:z0].round(1),
+                'z1_local_mm' => sec[:z1].round(1)
+            }
+        end
+
+        {
+            'world_along' => along.to_a.map { |v| v.round(4) },
+            'world_front' => front.to_a.map { |v| v.round(4) },
+            'rails'       => rails,
+            'shelves'     => shelves,
+            'sections'    => sections
+        }
+    rescue StandardError
+        nil
+    end
+    private_class_method :na_cabinet_interior_report
     # ---------------------------------------------------------------
 
     # FUNCTION | Every Opening in a Wall, and What Would Fit It

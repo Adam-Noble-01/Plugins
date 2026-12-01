@@ -588,7 +588,9 @@
                 { id: K + 'GlassMaterialId',   tier: 2, products: NA_UNIT_PRODUCTS, kw: 'glass finish material clear obscure blackened ssot',
                   showIf: na_has_glass },
                 { id: K + 'MirrorMaterialId',  tier: 2, products: NA_UNIT_PRODUCTS, kw: 'mirror finish material clear ssot',
-                  showIf: na_has_mirror }
+                  showIf: na_has_mirror },
+                { id: K + 'RailMaterialId',    tier: 2, products: NA_TOWER_PRODUCTS, kw: 'hanging rail finish chrome metal rod',
+                  showIf: na_is_hanging }
             ]
         },
         {

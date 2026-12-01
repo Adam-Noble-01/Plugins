@@ -19,6 +19,15 @@
 # -----------------------------------------------------------------------------
 #
 # DEVELOPMENT LOG:
+# 30-Nov-2026 - Version 1.2.1 (GLB Builder 2.16.3)
+# - SketchUp duplicate material suffix normalisation: added
+#   Na__MaterialLookup__ResolveCanonicalName so indexed material names that
+#   SketchUp auto-suffixed on component import (e.g. MAT101__Glass__ClearDefault1,
+#   MAT617__Metal__Ironmongery__SatinChrome1) fall back to their canonical SSOT
+#   name when an exact match is absent from @material_lookup_index. Exact SSOT
+#   matches always take priority. Updated InLibrary?, GetConfig and
+#   IsWaterMaterial? to resolve through it.
+#
 # 17-Nov-2026 - Version 1.2.0 (GLB Builder 2.16.0)
 # - Na__MaterialLookup__IsWaterMaterial?: a MAT###__Water__ name, or an indexed
 #   name whose SSOT entry carries a WaterSurface block (MAT150__GenericWater,
@@ -191,6 +200,33 @@ module TrueVision3D
         # ---------------------------------------------------------------
 
 
+        # HELPER FUNCTION | Resolve Canonical SSOT Material Name
+        # ---------------------------------------------------------------
+        # SketchUp appends a trailing integer (e.g. MAT101__Glass__ClearDefault1,
+        # MAT617__Metal__Ironmongery__SatinChrome1) whenever an imported component
+        # carries an SSOT material whose SketchUp 2026 PBR flags, colour, opacity,
+        # or attribute dictionaries differ from an existing model material of the
+        # same name. Exact SSOT matches always win; only when the exact name is
+        # absent from @material_lookup_index do we strip trailing digits and
+        # resolve to that base name if the SSOT holds it.
+        # ---------------------------------------------------------------
+        def self.Na__MaterialLookup__ResolveCanonicalName(material_name)
+            return nil unless material_name.is_a?(String) && !material_name.empty?
+            return material_name unless @material_lookup_index
+            return material_name if @material_lookup_index.key?(material_name)
+
+            if INDEXED_MATERIAL_REGEX.match?(material_name)
+                stripped = material_name.sub(/\d+\z/, '')
+                if stripped != material_name && @material_lookup_index.key?(stripped)
+                    return stripped
+                end
+            end
+
+            material_name
+        end
+        # ---------------------------------------------------------------
+
+
         # HELPER FUNCTION | Check If Material Is Water
         # ---------------------------------------------------------------
         # True for a MAT###__Water__ name (regex only, so it works in
@@ -203,7 +239,8 @@ module TrueVision3D
             return false unless material_name.is_a?(String)
             return true if WATER_MATERIAL_REGEX.match?(material_name)
             return false unless INDEXED_MATERIAL_REGEX.match?(material_name) && @material_lookup_index
-            config = @material_lookup_index[material_name]
+            canonical = self.Na__MaterialLookup__ResolveCanonicalName(material_name)
+            config = @material_lookup_index[canonical]
             config.is_a?(Hash) && config["WaterSurface"].is_a?(Hash)
         end
         # ---------------------------------------------------------------
@@ -211,24 +248,30 @@ module TrueVision3D
 
         # HELPER FUNCTION | Check If Material Exists in Library Index
         # ---------------------------------------------------------------
-        # Returns true if the material name exists as a key in the
-        # built lookup index. Requires BuildIndex to have been called.
+        # Returns true if the material name (or its suffix-normalised
+        # canonical SSOT name) exists as a key in the built lookup index.
+        # Requires BuildIndex to have been called.
         # ---------------------------------------------------------------
         def self.Na__MaterialLookup__InLibrary?(material_name)
             return false unless @material_lookup_index
-            @material_lookup_index.key?(material_name)                        # <-- O(1) hash key check
+            canonical = self.Na__MaterialLookup__ResolveCanonicalName(material_name)
+            !canonical.nil? && @material_lookup_index.key?(canonical)         # <-- O(1) hash key check
         end
         # ---------------------------------------------------------------
 
 
         # FUNCTION | Get Config for a Material by SketchUpName
         # ---------------------------------------------------------------
-        # Returns the full config hash for the material, or nil if
-        # not found. Requires BuildIndex to have been called.
+        # Returns the full config hash for the material (resolving
+        # SketchUp auto-duplicate trailing digits when an exact match is
+        # absent), or nil if not found. Requires BuildIndex to have been
+        # called.
         # ---------------------------------------------------------------
         def self.Na__MaterialLookup__GetConfig(material_name)
             return nil unless @material_lookup_index
-            @material_lookup_index[material_name]                             # <-- O(1) hash lookup
+            canonical = self.Na__MaterialLookup__ResolveCanonicalName(material_name)
+            return nil unless canonical
+            @material_lookup_index[canonical]                                 # <-- O(1) hash lookup
         end
         # ---------------------------------------------------------------
 

@@ -3,6 +3,37 @@
 
 ## Version History
 
+## Na SketchUp MCP | Version 1.0.48 - 30-Nov-2026 - UV Fit on Paint, Clean Capture Overrides, Recursive Geometry Isolation and .skp Version Guard
+
+### Context
+SK02 Ascott Gardens Master En-Suite session (30-Nov-2026):
+1. Painting `MAT140__Mirror__ClearDefault` (`1000 x 1000 mm`) onto a `1130 x 1020 mm` backlit mirror tiled into a visible cross seam because `material_apply` had no UV fitting mode (`Face#position_material`).
+2. Capturing close-up Whitecard interiors and verifying mirror texture UVs on `SK02 0.4.2` required temporary `DisplayFog`, `EdgeColorMode`, `RenderMode` and `Texture` overrides without leaving undo steps or altering Adam's active style (backlog `L564`).
+3. Softening the `174` unsmoothed fold edges on a local copy of `17_4082` hand towels exposed two gaps in `geometry_edit`: `make_unique: true` only isolated the top-level instance (leaving nested shared sub-groups linked across copies) and recursive collection walked into `00__OriginPoint` and `02__ClearanceLines` helper groups.
+4. Opening a `.skp` template saved in a newer major SketchUp version (`27.0.267`) on SketchUp 2026 (`26.2.243`) triggered a blocking modal dialog, and heavy models occasionally exceeded the `1.0 s` model-read ping timeout.
+
+### Changed
+- **`material_apply` (`uv_fit`):** Added optional `uv_fit` (`none` | `stretch` | `cover` | `contain`) using `Sketchup::Face#position_material` with an upright planar basis so textured materials (mirrors, screens, artwork) fit once across each planar face with zero tiling seams. Added `Na__Handlers__Materials__UvBounds` (unit-tested offline) and `property_since["material_apply.uv_fit"] = "1.0.48"`.
+- **`view_capture` (`clean_capture` and `rendering_options`, resolves `L564`):** Added optional `clean_capture: true` (temporarily sets `DisplayFog: false`, `InactiveHidden: false`, `InactiveFade: 0.0`) and `rendering_options` (any validated SketchUp `RenderingOptions` keys) applied for the shot only inside an always-aborted operation and restored in `ensure` with zero undo trace. Hardened `na_coerce` for `Float` keys so non-numeric values return `invalid_params` instead of raising `NoMethodError`. Added `property_since` entries at `"1.0.48"`.
+- **`geometry_edit` (recursive `make_unique` and `skip_helpers`):** `make_unique: true` with `recursive: true` now walks nested groups and components to isolate shared nested definitions before editing. Added `skip_helpers` (default `true`) to skip `00__OriginPoint`, `01__ClearanceLines`, `02__ClearanceLines` and `Na__BoundingBox__Selection` containers during recursive edits. Added `property_since["geometry_edit.skip_helpers"] = "1.0.48"`.
+- **`sketchup_open_window` (`.skp` header version guard):** Reads the `{major.minor.patch}` header before copying or launching `SketchUp.exe` and refuses `.skp` files saved in a newer major SketchUp version with `incompatible_version` unless `ignore_version: true`.
+- **`BridgeClient`:** Raised `NA_MODEL_READ_TIMEOUT_S` from `1.0 s` to `2.5 s` for busy heavy models.
+
+### Files Changed
+- `02__Plugin__CoreAppData/Na__SketchUpMcp__CoreAppData__AppConfig__.json` (`bridge_version` `1.0.48`)
+- `02__Plugin__CoreAppData/Na__SketchUpMcp__CoreAppData__ToolRegistry__.json` (`server.version` `1.0.48`, four tool schemas/descriptions, `property_since`, `material_apply` API deps)
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__Materials__.rb`
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__View__.rb`
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__GeometryEdit__.rb`
+- `30__McpServer__Python/Na__SketchUpMcp__Server__WindowLauncher__.py`
+- `30__McpServer__Python/Na__SketchUpMcp__Server__BridgeClient__.py`
+- `40__Tests__Validation/Na__SketchUpMcp__Tests__BridgeCore__.rb.test` (+3 checks)
+- `40__Tests__Validation/Na__SketchUpMcp__Tests__PythonServer__.py` (+2 checks)
+
+### Validation Checklist for Adam
+1. Run **Extensions > Na SketchUp MCP > Reload Plugin Data** in any open SketchUp window (and restart the MCP client when ready to use the new schema parameters directly).
+2. `ValidateApiUsage` (349 API dependencies, 60 Ruby files), `PythonServer` (86 tests), `Main --check` (89 tools, `1.0.48`), `node --check`, and a live scratch SketchUp 26.2.243 trial (UV corners `[[0,0],[1,0],[1,1],[0,1]]`, restored `RenderingOptions`, isolated nested `geometry_edit`) all passed.
+
 ## Na SketchUp MCP | Version 1.0.47 - 29-Nov-2026 - Runs Take an EndPanel Column (Element Assembly Studio Pro 2.7.11 and 2.7.14)
 
 ### Context

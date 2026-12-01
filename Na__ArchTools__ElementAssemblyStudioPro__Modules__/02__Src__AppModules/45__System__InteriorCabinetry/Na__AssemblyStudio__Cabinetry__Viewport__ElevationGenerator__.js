@@ -182,7 +182,7 @@
         var rails = Array.isArray(L.rails) && L.rails.length ? L.rails : (L.rail ? [L.rail] : []);
         rails.forEach(function (rail) {
             na_rect(svg, rail.x0, rail.x1, rail.z - rail.diameter / 2, rail.z + rail.diameter / 2,
-                    { fill: '#c9cdd2', stroke: NA_STROKE, 'stroke-width': 0.8 });
+                    { fill: palette.rail || '#c9cdd2', stroke: NA_STROKE, 'stroke-width': 0.8 });
         });
     }
     // ---------------------------------------------------------------
@@ -444,7 +444,8 @@
         var palette  = {
             front : na_hex(cfg['Na__CabinetConfig__DoorMaterialId'],    'NA_FRAME_FINISH_SWATCHES',  NA_FALLBACK_FRONT),
             body  : na_hex(cfg['Na__CabinetConfig__CarcassMaterialId'], 'NA_FRAME_FINISH_SWATCHES',  NA_FALLBACK_BODY),
-            handle: na_hex(cfg['Na__CabinetConfig__HandleMaterialId'],  'NA_HANDLE_FINISH_SWATCHES', NA_FALLBACK_HANDLE)
+            handle: na_hex(cfg['Na__CabinetConfig__HandleMaterialId'],  'NA_HANDLE_FINISH_SWATCHES', NA_FALLBACK_HANDLE),
+            rail  : na_hex(cfg['Na__CabinetConfig__RailMaterialId'],    'NA_HANDLE_FINISH_SWATCHES', '#c9cdd2')
         };
         palette.plinth = (cfg['Na__CabinetConfig__PlinthMatchesDoors'] === false) ? palette.body : palette.front;
 

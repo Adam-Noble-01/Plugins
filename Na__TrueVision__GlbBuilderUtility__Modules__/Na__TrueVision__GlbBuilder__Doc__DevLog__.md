@@ -8,6 +8,17 @@
 ## Version History
 
 # ---------------------------------------------------------
+### GLB Builder Utility - Version 2.16.3 - 30-Nov-2026
+#### SketchUp Duplicate Material Suffix Normalisation and Uncatalogued Opacity Safeguard
+Adam: "Yes, fix everything and do your suggestions. Let's do everything right." (30-Nov-2026), after SK02's internal walk-in shower screens, kitchen pendant glass bulbs, and laundry appliance glass doors rendered opaque in TrueVision 3D.
+
+- When a component from the 3D Asset Library carries an SSOT material whose SketchUp 2026 PBR flags, colour, opacity, or `MaterialUtils` attribute dictionary differ from an existing model material of the same name, SketchUp automatically appends a trailing digit (`MAT101__Glass__ClearDefault1`, `MAT101__Glass__ClearDefault2`, `MAT617__Metal__Ironmongery__SatinChrome1`, `MAT160__Generic__PlantFoliage1`).
+- Those suffixed names still matched `INDEXED_MATERIAL_REGEX` (`/^MAT\d{3}__/`), so `MaterialHandling` skipped SketchUp opacity passthrough, while `MaterialLookupSystem` missed the exact SSOT lookup and skipped PBR enrichment. The result was opaque alpha `1.0`, `roughnessFactor: 1.0`, `metallicFactor: 0.0`, and no `alphaMode` or `doubleSided` baked into the GLB.
+- `MaterialLookupSystem` (1.2.1): added `Na__MaterialLookup__ResolveCanonicalName`, which checks the exact name in `@material_lookup_index` first and falls back to stripping trailing digits only when that stripped base name exists in the SSOT index. `InLibrary?`, `GetConfig`, and `IsWaterMaterial?` all resolve through it.
+- `MaterialHandling` (3.2.1): normalises `gltf_material["name"]` to the canonical SSOT name when a suffixed duplicate matches the SSOT, logs the normalisation, and extends the SketchUp opacity passthrough guard from `!is_indexed || (is_water && !enriched)` to `!is_indexed || !enriched` so any genuinely uncatalogued translucent `MAT###__` material (e.g. a new local SSOT entry not yet pushed to GitHub) preserves its SketchUp transparency instead of baking opaque.
+- Paired with TrueVision 3D v2.190.5 (`Na__MaterialsSystem__MaterialSwap.js` 1.1.4) so previously exported GLBs already on R2 also resolve suffixed duplicates cleanly.
+
+# ---------------------------------------------------------
 ### GLB Builder Utility - Version 2.16.2 - 23-Nov-2026
 #### The Archive Is a Standard Zip, Read Back Before Anything Is Removed
 Adam: "Apply 2.16.2" (23-Nov-2026), after SK02's first archived export (18-Nov-2026) wrote a zip that no standard tool could open.

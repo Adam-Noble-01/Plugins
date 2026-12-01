@@ -115,6 +115,28 @@ def na_in_job():
         return False
 
 
+def Na__WindowLauncher__SkpVersion(path):
+    """Read SketchUp's {major.minor.patch} header version from a .skp file, or None if unreadable/older."""
+    try:
+        with open(path, 'rb') as handle:
+            head = handle.read(256)
+    except OSError:
+        return None
+    text = head.decode('utf-16-le', errors='ignore')
+    match = re.search(r'\{(\d+)\.(\d+)\.(\d+)\}', text)
+    if not match:
+        return None
+    return (int(match.group(1)), int(match.group(2)), int(match.group(3)))
+
+
+def Na__WindowLauncher__ExeMajorVersion(exe_path):
+    """Map SketchUp's install folder year (e.g. SketchUp 2026 -> 26, SketchUp 2027 -> 27) to its major version, or None."""
+    if not exe_path:
+        return None
+    match = re.search(r'SketchUp\s+20(\d\d)', str(exe_path), re.IGNORECASE)
+    return int(match.group(1)) if match else None
+
+
 def Na__WindowLauncher__SketchUpExe(windows):
     """SketchUp.exe of the version this server belongs to, else that of a running window."""
     candidates = []
@@ -190,17 +212,30 @@ def Na__WindowLauncher__Open(bridge, arguments, poll_s=NA_POLL_S):
                 'summary': '%s was already open in window pid %s%s.' % (os.path.basename(target), item.get('pid'),
                                                                       '; this server now uses it' if select else '')}
 
-    if copying:
-        if os.path.exists(target) and not arguments.get('overwrite'):
-            raise Na__LaunchError('already_exists', 'A file is already at %s.' % target,
-                                  'Pass overwrite:true to replace that copy, or another copy_to.')
-        os.makedirs(os.path.dirname(target), exist_ok=True)
-        shutil.copy2(source, target)
+    if copying and os.path.exists(target) and not arguments.get('overwrite'):
+        raise Na__LaunchError('already_exists', 'A file is already at %s.' % target,
+                              'Pass overwrite:true to replace that copy, or another copy_to.')
 
     exe = Na__WindowLauncher__SketchUpExe(windows)
     if not exe:
         raise Na__LaunchError('not_found', 'SketchUp.exe was not found for this server\'s SketchUp version.',
                               'Open the file in SketchUp by hand, then call sketchup_status with select_pid.')
+
+    if not arguments.get('ignore_version'):
+        skp_ver = Na__WindowLauncher__SkpVersion(source)
+        exe_major = Na__WindowLauncher__ExeMajorVersion(exe)
+        if skp_ver and exe_major and skp_ver[0] > exe_major:
+            ver_str = '%d.%d.%d' % skp_ver
+            raise Na__LaunchError(
+                'incompatible_version',
+                '%s was saved in SketchUp %s, which is newer than SketchUp 20%d (%s) and triggers a blocking modal dialog on open.' % (
+                    os.path.basename(source), ver_str, exe_major, exe),
+                'Use a template/model saved in SketchUp 20%d or earlier (e.g. sketchup_scratch_open), open in SketchUp 20%d, or pass ignore_version:true.' % (
+                    exe_major, skp_ver[0]))
+
+    if copying:
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copy2(source, target)
 
     process, job_warning = na_start(exe, target)
     if job_warning:

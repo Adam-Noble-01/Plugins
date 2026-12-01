@@ -30,6 +30,16 @@
 # -----------------------------------------------------------------------------
 #
 # DEVELOPMENT LOG:
+# 30-Nov-2026 - Version 3.2.1 (GLB Builder 2.16.3)
+# - SketchUp duplicate material suffix normalisation and uncatalogued opacity
+#   safeguard: when an indexed MAT###__ material carries a SketchUp import
+#   duplicate suffix (e.g. MAT101__Glass__ClearDefault1) whose base name exists
+#   in the SSOT, gltf_material["name"] is normalised to the canonical SSOT name
+#   and enriched from the SSOT config. If an indexed material still has no SSOT
+#   entry (!enriched, e.g. an unpushed local SSOT material or legacy code) and
+#   its SketchUp alpha < 1.0, SketchUp opacity now passes through as
+#   alphaMode BLEND + doubleSided instead of baking opaque alpha 1.0.
+#
 # 17-Nov-2026 - Version 3.2.0 (GLB Builder 2.16.0)
 # - WATER exports in every mode, :no_materials (whitecard) included, so the
 #   water in a hot tub or a pool reaches TrueVision whatever the export. It is
@@ -163,18 +173,27 @@ module TrueVision3D
 
             # Enrich indexed materials with PBR metadata (not exempt materials).
             # Water is enriched in every mode, whitecard included.
+            # SketchUp auto-duplicate suffixes (e.g. MAT101__Glass__ClearDefault1)
+            # are normalised back to their canonical SSOT name when that base name
+            # exists in the library index, so both the GLB and TrueVision's downstream
+            # overrides recognise the material cleanly.
             enriched     = false
             water_config = nil
             if is_indexed && (@export_mode == :indexed_only || @export_mode == :all_materials || is_water)
                 library_data = self.Na__MaterialLookup__FetchLibrary
                 if library_data
                     self.Na__MaterialLookup__BuildIndex
-                    config = self.Na__MaterialLookup__GetConfig(material_name)
+                    canonical_name = self.Na__MaterialLookup__ResolveCanonicalName(material_name)
+                    if canonical_name && canonical_name != material_name
+                        gltf_material["name"] = canonical_name
+                        Na__Log__Puts "    [MaterialEngine] Normalised SketchUp duplicate: #{material_name} -> #{canonical_name}"
+                    end
+                    config = self.Na__MaterialLookup__GetConfig(canonical_name || material_name)
                     if config
                         self.Na__MaterialLookup__EnrichGltfMaterial(gltf_material, config)
                         enriched     = true
                         water_config = config["WaterSurface"] if config["WaterSurface"].is_a?(Hash)
-                        Na__Log__Puts "    [MaterialEngine] Enriched: #{material_name}"
+                        Na__Log__Puts "    [MaterialEngine] Enriched: #{gltf_material['name']}"
                     end
                 end
             end
@@ -186,22 +205,23 @@ module TrueVision3D
                 gltf_material["extras"] = (gltf_material["extras"] || {}).merge(
                     "Na__WaterSurface" => (water_config || WATER_SURFACE_DEFAULTS).to_h
                 )
-                Na__Log__Puts "    [MaterialEngine] Water material exported: #{material_name} (enriched=#{enriched})"
+                Na__Log__Puts "    [MaterialEngine] Water material exported: #{gltf_material['name']} (enriched=#{enriched})"
             end
 
-            # SKETCHUP OPACITY PASSTHROUGH | MAT000E__ exempt materials (and any
-            # plain material in :all_materials mode) have no SSOT library entry to
-            # supply an Opacity value, so the SketchUp material's own alpha — the
-            # Materials tray Opacity slider — is the only truth available.
-            # Indexed MAT###__ materials are deliberately excluded: EnrichGltfMaterial
-            # owns their alpha so the materials library stays the single source of truth.
-            if !is_indexed || (is_water && !enriched)                     # <-- Water the SSOT does not know yet keeps its SketchUp opacity
+            # SKETCHUP OPACITY PASSTHROUGH | MAT000E__ exempt materials, plain
+            # materials in :all_materials mode, and any indexed MAT###__ material
+            # that was NOT found in the fetched SSOT (!enriched — e.g. an unpushed
+            # local material or legacy name) carry SketchUp's own tray Opacity as
+            # baseColorFactor alpha + alphaMode BLEND + doubleSided, instead of
+            # silently baking an opaque alpha 1.0 block. Enriched SSOT materials
+            # are excluded so EnrichGltfMaterial remains the single source of truth.
+            if !is_indexed || !enriched                                       # <-- Enriched SSOT entries keep SSOT alpha; all others preserve SU opacity
                 su_alpha = self.Na__MaterialEngine__ResolveSketchUpAlpha(material)
                 if su_alpha < 1.0
                     gltf_material["pbrMetallicRoughness"]["baseColorFactor"][3] = su_alpha  # <-- Alpha channel carries SU opacity
                     gltf_material["alphaMode"]   = "BLEND"                    # <-- Downstream viewers blend instead of writing opaque
                     gltf_material["doubleSided"] = true                       # <-- Glazing must read from both sides
-                    Na__Log__Puts "    [MaterialEngine] Opacity passthrough: #{material_name} alpha=#{su_alpha.round(3)}"
+                    Na__Log__Puts "    [MaterialEngine] Opacity passthrough: #{gltf_material['name']} alpha=#{su_alpha.round(3)}"
                 end
             end
 

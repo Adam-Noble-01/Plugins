@@ -1946,6 +1946,46 @@ na_check('cad_fidelity_audit: semicircular arch on Gothic opening, oversized wed
         routes['cad_fidelity_audit'] == [:Na__Handlers__CadFidelity, :Na__Handlers__CadFidelity__Audit]
 end
 
+require_relative '../10__BridgeHandlers/Na__SketchUpMcp__Handlers__Materials__'
+require_relative '../10__BridgeHandlers/Na__SketchUpMcp__Handlers__GeometryEdit__'
+
+na_check('material_apply uv_fit: stretch, cover and contain UV bounds (1.0.48)') do
+    hm = Na__SketchUpMcp::Na__Handlers__Materials
+    # Wide 2000x1000 face with 1000x1000 square mirror texture
+    st = hm.Na__Handlers__Materials__UvBounds(2000.0, 1000.0, 1000.0, 1000.0, 'stretch')
+    cv = hm.Na__Handlers__Materials__UvBounds(2000.0, 1000.0, 1000.0, 1000.0, 'cover')
+    cn = hm.Na__Handlers__Materials__UvBounds(2000.0, 1000.0, 1000.0, 1000.0, 'contain')
+    # Tall 1000x2000 face with square texture
+    cv_tall = hm.Na__Handlers__Materials__UvBounds(1000.0, 2000.0, 1000.0, 1000.0, 'cover')
+    st == [0.0, 1.0, 0.0, 1.0] &&
+        (cv[0] - 0.0).abs < 1e-6 && (cv[1] - 1.0).abs < 1e-6 && (cv[2] - 0.25).abs < 1e-6 && (cv[3] - 0.75).abs < 1e-6 &&
+        (cn[0] + 0.5).abs < 1e-6 && (cn[1] - 1.5).abs < 1e-6 && (cn[2] - 0.0).abs < 1e-6 && (cn[3] - 1.0).abs < 1e-6 &&
+        (cv_tall[0] - 0.25).abs < 1e-6 && (cv_tall[1] - 0.75).abs < 1e-6 && (cv_tall[2] - 0.0).abs < 1e-6 && (cv_tall[3] - 1.0).abs < 1e-6
+end
+
+na_check('view_capture clean_capture and rendering_options merging (1.0.48)') do
+    hv = Na__SketchUpMcp::Na__Handlers__View
+    empty = hv.Na__Handlers__View__CaptureRenderingChanges({})
+    clean = hv.Na__Handlers__View__CaptureRenderingChanges({ 'clean_capture' => true })
+    merged = hv.Na__Handlers__View__CaptureRenderingChanges({
+        'clean_capture' => true,
+        'rendering_options' => { 'DisplayFog' => true, 'EdgeColorMode' => 1, 'RenderMode' => 2, 'Texture' => true }
+    })
+    empty.empty? &&
+        clean == { 'DisplayFog' => false, 'InactiveHidden' => false, 'InactiveFade' => 0.0 } &&
+        merged == { 'DisplayFog' => true, 'InactiveHidden' => false, 'InactiveFade' => 0.0,
+                    'EdgeColorMode' => 1, 'RenderMode' => 2, 'Texture' => true }
+end
+
+na_check('geometry_edit skip_helpers predicate matches standard library helper groups (1.0.48)') do
+    hg = Na__SketchUpMcp::Na__Handlers__GeometryEdit
+    hg.Na__Handlers__GeometryEdit__IsHelperName('00__OriginPoint', 'Layer0') &&
+        hg.Na__Handlers__GeometryEdit__IsHelperName('Group#1', '02__ClearanceLines') &&
+        hg.Na__Handlers__GeometryEdit__IsHelperName('01__ClearanceLines', 'Layer0') &&
+        hg.Na__Handlers__GeometryEdit__IsHelperName('Na__BoundingBox__Selection', 'Layer0') &&
+        !hg.Na__Handlers__GeometryEdit__IsHelperName('17_4082_01__HandTowels__SubGroup__BottomTowel', 'Layer0')
+end
+
 # endregion -------------------------------------------------------------------
 
 puts "BridgeCore: #{$na_passed} passed, #{$na_failed.length} failed."
