@@ -5,7 +5,7 @@ These are instructions for AI coding agents working **on** this plugin: Codex / 
 
 ## What This Is
 
-A local MCP server that lets any MCP client inspect and edit the model open in SketchUp 2026 on Windows. It has 89 tools, and every SketchUp API call it makes is checked against the official API index.
+A local MCP server that lets any MCP client inspect and edit the model open in SketchUp 2026/2027 on Windows. It has 95 tools, and every SketchUp API call it makes is checked against the official API index.
 
 ```
 MCP client --stdio--> Python server (30__McpServer__Python, stdlib only)
@@ -23,7 +23,7 @@ Each SketchUp window is its own process with its own bridge. It writes `91__User
 | `../Na__SketchUpMcp__Loader__.rb` | The file SketchUp boots. It requires `02__Plugin__CoreAppData/01__CoreAppLoaders/Na__SketchUpMcp__CoreAppLoaders__Main__.rb` (menu, toolbar, observers, auto-start) |
 | `02__Plugin__CoreAppData/` | `AppConfig` (defaults and limits); **`ToolRegistry` (the single source of truth for every tool)**; the generated `SketchUpApiIndex` and `RubyCoreNames` (never edit these by hand) |
 | `03__Plugin__CoreAppLogic/` | PathResolver, ConfigLoader (AppConfig + user settings), ActivityLog, DialogManager (status dialog), ReloadManager |
-| `04__Plugin__BridgeCore/` | SocketServer (non-blocking pump), ConnectionFile, CommandRouter (routes, undo wrapping, batches), McpError, ApiSelfTest |
+| `04__Plugin__BridgeCore/` | SocketServer (non-blocking pump), ConnectionFile, ClaimManager (PID-scoped read/write claims), CommandRouter (routes, undo wrapping, batches), McpError, ApiSelfTest |
 | `05__Plugin__UserInterface/` | Status dialog HTML, CSS and JS |
 | `06__Plugin__BridgeHelpers/` | Params, Units, LinearMath, **Coordinates**, EntityResolver, Traversal, Serializer, Creation |
 | `10__BridgeHandlers/` | One file per tool family. Each public method is `Na__Handlers__X__Y(params, ctx)` and returns a Hash |

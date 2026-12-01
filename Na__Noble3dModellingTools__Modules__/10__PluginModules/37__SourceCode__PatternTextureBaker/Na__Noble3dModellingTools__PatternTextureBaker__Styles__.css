@@ -1,0 +1,396 @@
+/* ============================================================================= */
+/* NA NOBLE3D MODELLING TOOLS - PATTERN TEXTURE BAKER - STYLESHEET               */
+/*                                                                               */
+/* FILE       : Na__Noble3dModellingTools__PatternTextureBaker__Styles__.css     */
+/* PURPOSE    : Clean Noble Architecture light UI theme for Pattern Texture      */
+/*              Baker HtmlDialog.                                                */
+/* CREATED    : 01-Dec-2026                                                      */
+/* ============================================================================= */
+
+:root {
+    --na-bg-primary         : #f0f0f0;
+    --na-bg-secondary       : #ffffff;
+    --na-bg-tertiary        : #e7e9ec;
+    --na-border             : #d0d4d9;
+    --na-text-primary       : #1e2226;
+    --na-text-secondary     : #5a626a;
+    --na-accent-blue        : #3b7dd8;
+    --na-accent-blue-hover  : #2e69bc;
+    --na-accent-green       : #2f8a4c;
+    --na-accent-amber       : #b96f14;
+    --na-accent-red         : #b9382c;
+    --na-font               : 'Open Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+}
+
+* {
+    box-sizing              : border-box;
+}
+
+html,
+body {
+    margin                  : 0;
+    padding                 : 0;
+    height                  : 100%;
+    overflow                : hidden;
+    font-family             : var(--na-font);
+    font-size               : 13px;
+    color                   : var(--na-text-primary);
+    background              : var(--na-bg-primary);
+}
+
+.naBake__App {
+    display                 : flex;
+    flex-direction          : column;
+    height                  : 100vh;
+}
+
+.naBake__Toolbar {
+    display                 : flex;
+    align-items             : center;
+    gap                     : 10px;
+    padding                 : 8px 14px;
+    background              : var(--na-bg-secondary);
+    border-bottom           : 1px solid var(--na-border);
+    flex                    : 0 0 auto;
+}
+
+.naBake__ToolbarTitle {
+    font-size               : 14px;
+    font-weight             : 700;
+}
+
+.naBake__ToolbarSub {
+    font-size               : 12px;
+    color                   : var(--na-text-secondary);
+}
+
+.naBake__Spacer {
+    flex                    : 1 1 auto;
+}
+
+.naBake__ScopeLabel {
+    font-size               : 12px;
+    font-weight             : 600;
+    color                   : var(--na-text-secondary);
+}
+
+.naBake__Main {
+    display                 : flex;
+    flex                    : 1 1 auto;
+    min-height              : 0;
+}
+
+.naBake__ControlsPane {
+    width                   : 360px;
+    flex                    : 0 0 360px;
+    overflow-y              : auto;
+    padding                 : 12px;
+    border-right            : 1px solid var(--na-border);
+    background              : var(--na-bg-primary);
+}
+
+.naBake__ContentPane {
+    flex                    : 1 1 auto;
+    display                 : flex;
+    flex-direction          : column;
+    gap                     : 12px;
+    padding                 : 12px;
+    overflow-y              : auto;
+    min-width               : 0;
+}
+
+.naBake__Card,
+.naBake__Panel {
+    background              : var(--na-bg-secondary);
+    border                  : 1px solid var(--na-border);
+    border-radius           : 6px;
+    padding                 : 12px;
+    margin-bottom           : 12px;
+}
+
+.naBake__Panel {
+    margin-bottom           : 0;
+    display                 : flex;
+    flex-direction          : column;
+}
+
+.naBake__Card--actions {
+    margin-bottom           : 0;
+}
+
+.naBake__CardTitle,
+.naBake__PanelTitle {
+    font-size               : 11px;
+    font-weight             : 700;
+    text-transform          : uppercase;
+    letter-spacing          : 0.05em;
+    color                   : var(--na-text-secondary);
+}
+
+.naBake__CardTitle {
+    margin-bottom           : 10px;
+}
+
+.naBake__PanelHeader {
+    display                 : flex;
+    align-items             : center;
+    justify-content         : space-between;
+    padding-bottom          : 8px;
+    margin-bottom           : 8px;
+    border-bottom           : 1px solid var(--na-border);
+}
+
+.naBake__Badge {
+    font-size               : 11px;
+    font-weight             : 700;
+    padding                 : 2px 8px;
+    border-radius           : 999px;
+    background              : #e3edf9;
+    color                   : var(--na-accent-blue);
+}
+
+.naBake__Badge--green {
+    background              : #e2f3e8;
+    color                   : var(--na-accent-green);
+}
+
+.naBake__Field {
+    margin-bottom           : 11px;
+}
+
+.naBake__Field:last-child {
+    margin-bottom           : 0;
+}
+
+.naBake__Field--row {
+    display                 : flex;
+    align-items             : flex-start;
+    justify-content         : space-between;
+    gap                     : 10px;
+}
+
+.naBake__Label {
+    display                 : block;
+    font-weight             : 600;
+    margin-bottom           : 4px;
+    font-size               : 12px;
+}
+
+.naBake__CheckLabel {
+    display                 : flex;
+    align-items             : center;
+    gap                     : 8px;
+    font-weight             : 600;
+    font-size               : 12px;
+    cursor                  : pointer;
+}
+
+.naBake__Hint {
+    font-size               : 11px;
+    color                   : var(--na-text-secondary);
+    margin-top              : 4px;
+    line-height             : 1.35;
+}
+
+.naBake__Hint--center {
+    text-align              : center;
+    margin-top              : 8px;
+}
+
+.naBake__SliderRow {
+    display                 : flex;
+    align-items             : center;
+    gap                     : 8px;
+}
+
+.naBake__Slider {
+    flex                    : 1 1 auto;
+    accent-color            : var(--na-accent-blue);
+    cursor                  : pointer;
+}
+
+.naBake__Input,
+.naBake__Select {
+    width                   : 100%;
+    padding                 : 5px 8px;
+    border                  : 1px solid var(--na-border);
+    border-radius           : 4px;
+    font-family             : inherit;
+    font-size               : 12px;
+    color                   : var(--na-text-primary);
+    background              : var(--na-bg-secondary);
+}
+
+.naBake__Select--inline {
+    width                   : auto;
+}
+
+.naBake__Input--num {
+    width                   : 72px;
+    flex                    : 0 0 auto;
+    text-align              : right;
+}
+
+.naBake__Input--hex {
+    width                   : 94px;
+    font-family             : Consolas, monospace;
+}
+
+.naBake__ColorRow {
+    display                 : flex;
+    align-items             : center;
+    gap                     : 6px;
+}
+
+.naBake__ColorSwatch {
+    width                   : 30px;
+    height                  : 28px;
+    padding                 : 1px;
+    border                  : 1px solid var(--na-border);
+    border-radius           : 4px;
+    background              : #ffffff;
+    cursor                  : pointer;
+}
+
+.naBake__Btn {
+    display                 : inline-flex;
+    align-items             : center;
+    justify-content         : center;
+    padding                 : 7px 12px;
+    border                  : 1px solid var(--na-border);
+    border-radius           : 5px;
+    font-family             : inherit;
+    font-size               : 12px;
+    font-weight             : 600;
+    cursor                  : pointer;
+    background              : var(--na-bg-secondary);
+    color                   : var(--na-text-primary);
+    transition              : background 0.12s ease, border-color 0.12s ease;
+}
+
+.naBake__Btn:hover {
+    background              : var(--na-bg-tertiary);
+}
+
+.naBake__Btn--primary {
+    width                   : 100%;
+    padding                 : 9px 14px;
+    background              : var(--na-accent-blue);
+    border-color            : var(--na-accent-blue);
+    color                   : #ffffff;
+    font-size               : 13px;
+}
+
+.naBake__Btn--primary:hover {
+    background              : var(--na-accent-blue-hover);
+}
+
+.naBake__Btn--amber {
+    background              : #fdf4e7;
+    border-color            : #e3b878;
+    color                   : #8b5109;
+}
+
+.naBake__Btn--amber:hover {
+    background              : #fae7cb;
+}
+
+.naBake__Btn--small {
+    padding                 : 4px 8px;
+    font-size               : 11px;
+}
+
+.naBake__ActionGrid {
+    display                 : grid;
+    grid-template-columns   : 1fr 1fr;
+    gap                     : 8px;
+    margin-top              : 8px;
+}
+
+.naBake__Empty {
+    padding                 : 14px 8px;
+    color                   : var(--na-text-secondary);
+    font-size               : 12px;
+    text-align              : center;
+}
+
+.naBake__ScopeCard,
+.naBake__RecordRow {
+    border                  : 1px solid var(--na-border);
+    border-radius           : 5px;
+    padding                 : 9px 10px;
+    margin-bottom           : 8px;
+    background              : #fafbfc;
+}
+
+.naBake__ScopeCard:last-child,
+.naBake__RecordRow:last-child {
+    margin-bottom           : 0;
+}
+
+.naBake__RowTop {
+    display                 : flex;
+    align-items             : center;
+    justify-content         : space-between;
+    gap                     : 8px;
+    margin-bottom           : 4px;
+}
+
+.naBake__RowTitle {
+    font-weight             : 700;
+    font-size               : 12px;
+    word-break              : break-all;
+}
+
+.naBake__RowMeta {
+    font-size               : 11px;
+    color                   : var(--na-text-secondary);
+    line-height             : 1.4;
+}
+
+.naBake__RowBtns {
+    display                 : flex;
+    gap                     : 6px;
+    flex                    : 0 0 auto;
+}
+
+.naBake__FaceTable {
+    width                   : 100%;
+    border-collapse         : collapse;
+    margin-top              : 6px;
+    font-size               : 11px;
+}
+
+.naBake__FaceTable th,
+.naBake__FaceTable td {
+    text-align              : left;
+    padding                 : 3px 6px;
+    border-top              : 1px solid #e4e7eb;
+}
+
+.naBake__FaceTable th {
+    color                   : var(--na-text-secondary);
+    font-weight             : 600;
+}
+
+.naBake__StatusBar {
+    padding                 : 7px 14px;
+    background              : var(--na-bg-secondary);
+    border-top              : 1px solid var(--na-border);
+    flex                    : 0 0 auto;
+}
+
+.naBake__StatusText {
+    font-size               : 12px;
+    color                   : var(--na-text-secondary);
+}
+
+.naBake__StatusText--ok {
+    color                   : var(--na-accent-green);
+    font-weight             : 600;
+}
+
+.naBake__StatusText--err {
+    color                   : var(--na-accent-red);
+    font-weight             : 600;
+}

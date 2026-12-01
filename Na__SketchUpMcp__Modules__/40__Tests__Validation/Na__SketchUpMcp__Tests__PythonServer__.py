@@ -67,6 +67,7 @@ class NaFakeBridge:
         self.pick_polls = 0                 # 1.0.30: looks at a waiting input_pick
         self.pick_never = False
         self.proposal_polls = 0
+        self.claim_polls = 0                # 1.0.49: bridge_claim wait_s polling test
         self.on_eval = None                 # 1.0.42: a function(params) giving ruby_eval's value (None: the echo)
         self.server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.server.bind(('127.0.0.1', 0))
@@ -153,6 +154,21 @@ class NaFakeBridge:
             answered = self.proposal_polls >= 2
             return {'id': rid, 'ok': True, 'result': {'name': 'PROPOSAL__Bed', 'answered': answered,
                                                        'replies': [{'text': 'Yes, go'}] if answered else []}}
+        if command == 'bridge_claim' and params.get('action') == 'acquire' and params.get('owner') == 'waiter':
+            self.claim_polls += 1
+            granted = self.claim_polls >= 3
+            return {'id': rid, 'ok': True, 'result': {'granted': granted, 'owner': 'waiter', 'mode': params.get('mode', 'write'),
+                                                       'queue_position': None if granted else 1, 'saw_wait_s': 'wait_s' in params}}
+        if command == 'cad_fidelity_audit' and (params.get('ab_output_path') or params.get('return_ab_image')):
+            return {'id': rid, 'ok': True, 'result': {
+                'pass': True, 'cad_to_model_pct': 100.0, 'model_to_cad_pct': 100.0, 'median_mm': 0.5,
+                '_ab_segments': {
+                    'plane': params.get('plane') or 'y',
+                    'title': 'Front CAD',
+                    'cad': [[0.0, 0.0, 4000.0, 0.0], [4000.0, 0.0, 4000.0, 2600.0], [4000.0, 2600.0, 0.0, 2600.0], [0.0, 2600.0, 0.0, 0.0]],
+                    'model': [[5.0, 5.0, 3995.0, 5.0], [3995.0, 5.0, 3995.0, 2595.0], [3995.0, 2595.0, 5.0, 2595.0], [5.0, 2595.0, 5.0, 5.0]]
+                }
+            }}
         return {'id': rid, 'ok': True, 'result': {'echo_command': command, 'echo_params': params}, 'warnings': ['fake warning'], 'undo': 'MCP: Fake'}
 
     def stop(self):
@@ -248,7 +264,7 @@ class NaMcpServerTests(unittest.TestCase):
 
     def test_tools_list(self):
         tools = self.session.request('tools/list')['result']['tools']
-        self.assertEqual(len(tools), 89)
+        self.assertEqual(len(tools), 95)
         for tool in tools:
             self.assertEqual(tool['inputSchema']['type'], 'object')
             self.assertNotIn('$use', json.dumps(tool['inputSchema']))
@@ -1332,6 +1348,125 @@ class NaWindowChoiceTests(unittest.TestCase):
         r3 = session.call('geometry_edit', {'operation': 'soften_edges', 'ids': [1], 'skip_helpers': True})['result']
         self.assertTrue(r3['isError'])
         self.assertIn('1.0.48', r3['content'][0]['text'])
+
+    # --- 1.0.49: topology_audit/cleanup, bridge_claim, dxf_import flags, cad_fidelity A/B PNG, headless SKP ---
+
+    def test_1049_property_since_gates_old_bridges(self):
+        self.first.bridge_version = '1.0.48'
+        session = self.session()
+        r1 = session.call('dxf_import', {'path': r'C:\temp\x.dxf', 'force_units': 'mm', 'color_filter': [1]})['result']
+        self.assertTrue(r1['isError'])
+        self.assertIn('1.0.49', r1['content'][0]['text'])
+        r2 = session.call('cad_fidelity_audit', {'cad_group': 'Roof', 'model_targets': ['Building'], 'plane': 'z'})['result']
+        self.assertTrue(r2['isError'])
+        self.assertIn('1.0.49', r2['content'][0]['text'])
+        r3 = session.call('cad_fidelity_audit', {'cad_group': 'Front', 'model_targets': ['Building'], 'return_ab_image': True})['result']
+        self.assertTrue(r3['isError'])
+        self.assertIn('1.0.49', r3['content'][0]['text'])
+
+    def test_1049_bridge_claim_wait_s_polls_on_server_and_refuses_in_batch(self):
+        self.first.bridge_version = '1.0.49'
+        session = self.session()
+        res = session.call('bridge_claim', {'action': 'acquire', 'owner': 'waiter', 'mode': 'write', 'wait_s': 5})['result']
+        self.assertFalse(res['isError'], res['content'][0]['text'])
+        payload = json.loads(res['content'][0]['text'])
+        self.assertTrue(payload['granted'])
+        self.assertFalse(payload['saw_wait_s'])
+        self.assertEqual(payload['waited']['polls'], 3)
+        batch_res = session.call('batch_execute', {'steps': [{'tool': 'bridge_claim', 'arguments': {'action': 'status'}}]})['result']
+        self.assertTrue(batch_res['isError'])
+        self.assertIn('bridge_claim', batch_res['content'][0]['text'])
+
+    def test_1049_cad_fidelity_audit_renders_ab_png_overlay_and_stacked(self):
+        self.first.bridge_version = '1.0.49'
+        session = self.session()
+        out_overlay = os.path.join(self.temp_dir, 'ab', 'overlay.png')
+        out_stacked = os.path.join(self.temp_dir, 'ab', 'stacked.png')
+
+        r_ov = session.call('cad_fidelity_audit', {
+            'cad_group': 'Front', 'model_targets': ['Building'],
+            'ab_output_path': out_overlay, 'ab_mode': 'overlay', 'ab_width_px': 640, 'return_ab_image': True
+        })['result']
+        self.assertFalse(r_ov['isError'], r_ov['content'][0]['text'])
+        text_ov = r_ov['content'][0]['text']
+        self.assertNotIn('_ab_segments', text_ov)
+        payload_ov = json.loads(text_ov)
+        self.assertEqual(payload_ov['ab_image']['mode'], 'overlay')
+        self.assertTrue(os.path.isfile(out_overlay))
+        self.assertEqual(len(r_ov['content']), 2)
+        self.assertEqual(r_ov['content'][1]['type'], 'image')
+        self.assertTrue(base64.b64decode(r_ov['content'][1]['data']).startswith(b'\x89PNG\r\n\x1a\n'))
+
+        r_st = session.call('cad_fidelity_audit', {
+            'cad_group': 'Front', 'model_targets': ['Building'],
+            'ab_output_path': out_stacked, 'ab_mode': 'stacked', 'ab_width_px': 640, 'return_ab_image': False
+        })['result']
+        self.assertFalse(r_st['isError'], r_st['content'][0]['text'])
+        self.assertEqual(len(r_st['content']), 1)  # saved to disk, no inline image block
+        self.assertTrue(os.path.isfile(out_stacked))
+        with open(out_stacked, 'rb') as fh:
+            self.assertTrue(fh.read(8) == b'\x89PNG\r\n\x1a\n')
+
+    def test_1049_headless_skp_inspect_and_diff(self):
+        import Na__SketchUpMcp__Server__HeadlessSkp__ as Na__HeadlessSkp
+        session = self.session()
+        missing = session.call('skp_inspect_headless', {'path': os.path.join(self.temp_dir, 'nope.skp')})['result']
+        self.assertTrue(missing['isError'])
+        self.assertIn('file_error', missing['content'][0]['text'])
+
+        if not Na__HeadlessSkp.Na__HeadlessSkp__FindDllDir():
+            return
+        cooper_dir = r'C:\01__ValeProjects\ValeProjects__2026\62712__Cooper__Scheme-02__Whitecard\02__SketchUp\01__MainModel'
+        skp_a = os.path.join(cooper_dir, 'Cooper__WhiteCardModel__Scheme-02__0.2.0__FoReview__.skp')
+        skp_b = os.path.join(cooper_dir, 'Cooper__WhiteCardModel__Scheme-02__0.9.0__.skp')
+        if not (os.path.isfile(skp_a) and os.path.isfile(skp_b)):
+            return
+
+        insp = session.call('skp_inspect_headless', {
+            'path': skp_b, 'target_name': 'CooperS02__GableFramework__', 'include_tags': False, 'include_scenes': False
+        })['result']
+        self.assertFalse(insp['isError'], insp['content'][0]['text'])
+        insp_data = json.loads(insp['content'][0]['text'])
+        defs_by_name = {d['name']: d for d in insp_data.get('definitions', [])}
+        self.assertIn('CooperS02__GableFramework__', defs_by_name)
+        self.assertEqual(defs_by_name['CooperS02__GableFramework__']['faces'], 30)
+        self.assertEqual(defs_by_name['CooperS02__GableFramework__']['coplanar_hard_edges'], 4)
+
+        diff = session.call('skp_diff', {
+            'path_a': skp_a, 'path_b': skp_b,
+            'root_name': 'PROPOSED__MASSING__Orangery',
+            'definition_name': 'CooperS02__GableFramework__'
+        })['result']
+        self.assertFalse(diff['isError'], diff['content'][0]['text'])
+        diff_data = json.loads(diff['content'][0]['text'])
+        changed = {d['name']: d for d in diff_data['definitions']['changed']}
+        self.assertIn('CooperS02__GableFramework__', changed)
+        self.assertEqual(changed['CooperS02__GableFramework__']['faces'], [81, 30])
+        self.assertEqual(changed['CooperS02__GableFramework__']['coplanar_hard_edges'], [84, 4])
+        self.assertEqual(changed['CooperS02__GableFramework__']['size_mm'][0][0], 275.0)
+        self.assertEqual(changed['CooperS02__GableFramework__']['size_mm'][1][0], 285.0)
+
+    def test_1050_pattern_texture_bake_schema_and_forwarding(self):
+        session = self.session()
+        tools = {tool['name']: tool for tool in session.request('tools/list')['result']['tools']}
+        self.assertIn('pattern_texture_bake', tools)
+        schema = tools['pattern_texture_bake']['inputSchema']
+        self.assertEqual(schema['required'], ['action'])
+        self.assertEqual(schema['properties']['action']['enum'], ['status', 'bake', 'unbake', 'rebake'])
+        self.assertFalse(schema['properties']['keep_offset_bands_vector']['default'])
+
+        bad = session.call('pattern_texture_bake', {'action': 'explode'})['result']
+        self.assertTrue(bad['isError'])
+
+        ok = session.call('pattern_texture_bake', {
+            'action': 'bake', 'ids': [101, 102], 'mm_per_px': 4.0, 'max_texture_px': 2048,
+            'line_width_px': 1.6, 'contrast': 1.25, 'keep_offset_bands_vector': False, 'dry_run': True
+        })['result']
+        self.assertFalse(ok['isError'], ok['content'][0]['text'])
+        sent = self.first.requests[-1]
+        self.assertEqual(sent['command'], 'pattern_texture_bake')
+        self.assertEqual(sent['params']['action'], 'bake')
+        self.assertEqual(sent['params']['ids'], [101, 102])
 
 # endregion -------------------------------------------------------------------
 

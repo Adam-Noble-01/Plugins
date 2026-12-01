@@ -19,7 +19,7 @@
   "server": {
     "name": "sketchup",
     "title": "Na SketchUp MCP",
-    "version": "1.0.48",
+    "version": "1.0.50",
     "description": "Inspect, model, paint, tag, view and capture a live SketchUp 2026 model. Built by Noble Architecture.",
     "instructions_file": "85__Docs__AgentReference/Na__SketchUpMcp__ServerInstructions__.md",
     "guide_file": "85__Docs__AgentReference/Na__SketchUpMcp__AgentGuide__.md"
@@ -90,7 +90,16 @@
     "material_apply.uv_fit": "1.0.48",
     "view_capture.clean_capture": "1.0.48",
     "view_capture.rendering_options": "1.0.48",
-    "geometry_edit.skip_helpers": "1.0.48"
+    "geometry_edit.skip_helpers": "1.0.48",
+    "dxf_import.force_units": "1.0.49",
+    "dxf_import.color_filter": "1.0.49",
+    "dxf_import.strip_empty_layers": "1.0.49",
+    "cad_fidelity_audit.plane=z": "1.0.49",
+    "cad_fidelity_audit.profile_checks": "1.0.49",
+    "cad_fidelity_audit.ab_output_path": "1.0.49",
+    "cad_fidelity_audit.ab_mode": "1.0.49",
+    "cad_fidelity_audit.ab_width_px": "1.0.49",
+    "cad_fidelity_audit.return_ab_image": "1.0.49"
   },
   "common_schemas": {
     "frame": {
@@ -587,9 +596,10 @@
       "api": [
         "Sketchup::Model#import",
         "Sketchup::Model#active_entities",
-        "Sketchup::Model#definitions"
+        "Sketchup::Model#definitions",
+        "Sketchup::Layers#remove"
       ],
-      "description": "Import a DXF or DWG file in one undo step with automatic DXF unit-header inspection. Before calling SketchUp's importer (show_summary defaults to false so no modal blocks the bridge), reads the ASCII DXF HEADER section for $INSUNITS, $MEASUREMENT, $EXTMIN and $EXTMAX (when .dxf and check_dxf_header is true). Detects unit header mismatches such as $INSUNITS=1 (inches) when raw extents span thousands of millimetres, and compares raw extents against imported bounds in mm. Returns ok, added (id, type, name, def_name, min_mm, max_mm, size_mm in world mm), new_definitions, dxf_header and unit_warning. Refuses .skp (use component_place skp_path) and non-DXF/DWG files (use model_file action import).",
+      "description": "Import a DXF or DWG file in one undo step with automatic DXF unit-header inspection and optional ASCII pre-filtering. Before calling SketchUp's importer (show_summary defaults to false so no modal blocks the bridge), reads the ASCII DXF HEADER section for $INSUNITS, $MEASUREMENT, $EXTMIN and $EXTMAX. Optional force_units patches $INSUNITS/$MEASUREMENT on a temporary ASCII DXF copy (never mutating the source file) to fix unit-mismatched exports such as $INSUNITS=1 on 1:1 mm CAD. Optional color_filter keeps only ENTITIES matching AutoCAD ACI colour codes or names (e.g. [1] or [\"red\"] for red scheme revisions, resolving ByLayer from TABLES/LAYER). Optional strip_empty_layers removes newly created DXF tags that have zero entities inside the same undo step. Returns ok, added (world mm bounds), new_definitions, dxf_header, unit_warning, dxf_preprocess and stripped_layers.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -604,6 +614,34 @@
           "check_dxf_header": {
             "type": "boolean",
             "description": "Parse ASCII DXF $INSUNITS, $MEASUREMENT, $EXTMIN and $EXTMAX before importing and warn on unit mismatches (default true)."
+          },
+          "force_units": {
+            "type": "string",
+            "enum": [
+              "mm",
+              "cm",
+              "m",
+              "in",
+              "ft"
+            ],
+            "description": "Patch $INSUNITS and $MEASUREMENT on a temporary ASCII .dxf copy before importing (e.g. \"mm\" when $INSUNITS=1 on 1:1 mm geometry). Never edits the source file."
+          },
+          "color_filter": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "items": {
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "description": "Keep only ASCII .dxf ENTITIES matching these AutoCAD ACI colour codes (1..255) or names (\"red\", \"yellow\", \"green\", \"cyan\", \"blue\", \"magenta\", \"white\", \"grey\"), resolving ByLayer from TABLES/LAYER. Example: [1] for red scheme lines only."
+          },
+          "strip_empty_layers": {
+            "type": "boolean",
+            "default": false,
+            "description": "Remove newly imported DXF tags that hold zero entities inside the same undo step (default false)."
           },
           "operation_name": {
             "type": "string",
@@ -9732,7 +9770,7 @@
         "Sketchup::Layer#visible?",
         "Geom::Point3d#transform"
       ],
-      "description": "Read-only two-way CAD vs live model elevation fidelity audit. Projects visible edges of a vertical CAD group (cad_group, by persistent id or name) and one or more live model targets (model_targets, by persistent id, group name, or tag name) onto elevation plane x or y (auto-detected from cad_group if omitted) within depth_range or band_depth (default 350 mm each side). Returns Recall (cad_to_model_pct, catching missing geometry), Precision (model_to_cad_pct, catching hallucinated or generalised geometry), median/p90/p95/max distances in mm, pass boolean against min_recall/min_precision/max_median, optional per-region breakdown, and top worst uncovered CAD and extra model segment coordinates without writing ad-hoc ruby_eval scripts.",
+      "description": "Read-only two-way CAD vs live model elevation and plan fidelity audit. Projects visible edges of a CAD group (cad_group, by persistent id or name) and one or more live model targets (model_targets, by persistent id, group name, or tag name) onto plane x (Left/Right), y (Front/Back) or z (Top/Roof plan; auto-detected from cad_group if omitted) within depth_range or band_depth (default 350 mm each side). Returns Recall (cad_to_model_pct), Precision (model_to_cad_pct), median/p90/p95/max distances in mm, pass boolean, optional per-region breakdown, optional swept-profile projection checks (profile_checks, 2 mm gate at every height band), and optional zero-mutation Red-over-Blue A/B PNG rendering (ab_output_path / return_ab_image) without touching SketchUp's camera, tags or styles.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -9741,7 +9779,7 @@
               "integer",
               "string"
             ],
-            "description": "Persistent id, exact name, or unambiguous name substring of the vertical CAD elevation group."
+            "description": "Persistent id, exact name, or unambiguous name substring of the CAD elevation or plan group."
           },
           "model_targets": {
             "type": "array",
@@ -9759,9 +9797,10 @@
             "type": "string",
             "enum": [
               "x",
-              "y"
+              "y",
+              "z"
             ],
-            "description": "Elevation normal axis: \"y\" for Front/Back (u=X), \"x\" for Right/Left (u=Y). Auto-detected from cad_group if omitted."
+            "description": "Projection normal axis: \"y\" for Front/Back (u=X, v=Z), \"x\" for Right/Left (u=Y, v=Z), \"z\" for Top/Roof plan (u=X, v=Y). Auto-detected from cad_group if omitted."
           },
           "depth_range": {
             "type": "array",
@@ -9877,6 +9916,110 @@
             "default": 15,
             "description": "Maximum worst uncovered CAD and extra model segments returned (default 15)."
           },
+          "profile_checks": {
+            "type": "array",
+            "maxItems": 32,
+            "description": "Optional swept-profile projection checks (replaces na_profile_vs_cad.rb): compares outermost CAD vs model projection from a wall face at every height band (default tol_mm 2.0).",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Label for this profile check (e.g. \"cornice\", \"gutter\", \"barge\")."
+                },
+                "model_target": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ],
+                  "description": "Optional single target id/name/tag for this profile (defaults to all model_targets)."
+                },
+                "axis": {
+                  "type": "string",
+                  "enum": [
+                    "x",
+                    "y"
+                  ],
+                  "description": "Horizontal projection axis (defaults to elevation horizontal axis)."
+                },
+                "face": {
+                  "type": "number",
+                  "description": "Model wall datum coordinate along axis in call units."
+                },
+                "cad_face": {
+                  "type": "number",
+                  "description": "CAD wall datum coordinate along axis if offset from face (defaults to face)."
+                },
+                "cad_dz": {
+                  "type": "number",
+                  "default": 0,
+                  "description": "Vertical datum offset (model_z - cad_z) in call units (default 0)."
+                },
+                "out": {
+                  "type": "number",
+                  "enum": [
+                    -1,
+                    1
+                  ],
+                  "default": -1,
+                  "description": "Outward projection direction along axis: 1 or -1 (default -1)."
+                },
+                "z_from": {
+                  "type": "number",
+                  "description": "Lower Z height of the profile band in call units."
+                },
+                "z_to": {
+                  "type": "number",
+                  "description": "Upper Z height of the profile band in call units."
+                },
+                "step_mm": {
+                  "type": "number",
+                  "minimum": 1,
+                  "maximum": 500,
+                  "default": 10,
+                  "description": "Height sampling step in mm (default 10)."
+                },
+                "tol_mm": {
+                  "type": "number",
+                  "minimum": 0.1,
+                  "maximum": 100,
+                  "default": 2.0,
+                  "description": "Maximum allowed projection delta in mm (default 2.0)."
+                }
+              },
+              "required": [
+                "face",
+                "z_from",
+                "z_to"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "ab_output_path": {
+            "type": "string",
+            "description": "Optional PNG file path to save a zero-mutation Red (model) over Blue (CAD) A/B visual comparison rendered from projected segments."
+          },
+          "ab_mode": {
+            "type": "string",
+            "enum": [
+              "overlay",
+              "stacked"
+            ],
+            "default": "overlay",
+            "description": "A/B visual mode: \"overlay\" draws red model over blue CAD; \"stacked\" places model panel above CAD panel (default \"overlay\")."
+          },
+          "ab_width_px": {
+            "type": "integer",
+            "minimum": 320,
+            "maximum": 4000,
+            "default": 1600,
+            "description": "Output PNG width in pixels (default 1600)."
+          },
+          "return_ab_image": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return the rendered Red-over-Blue A/B PNG inline as an MCP image block (default false; automatically true if ab_output_path is passed unless explicitly set false)."
+          },
           "units": {
             "$use": "units"
           }
@@ -9884,6 +10027,503 @@
         "required": [
           "cad_group",
           "model_targets"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "topology_audit",
+      "title": "Audit Mesh Topology",
+      "runs_on": "bridge",
+      "handler_key": "topology_audit",
+      "mutates": false,
+      "timeout_s": 60,
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "api": [
+        "Sketchup::Edge#faces",
+        "Sketchup::Edge#soft?",
+        "Sketchup::Edge#smooth?",
+        "Sketchup::Face#normal",
+        "Sketchup::Face#plane",
+        "Sketchup::Face#vertices",
+        "Sketchup::Vertex#position",
+        "Geom::Vector3d#angle_between",
+        "Geom::Point3d#distance_to_plane",
+        "Sketchup::Group#manifold?"
+      ],
+      "description": "Fast read-only mesh topology audit across target group/component ids (or the whole model when ids is omitted). Deduplicates shared definitions, skips helper groups by default (00__OriginPoint / __HELPER), and returns total_faces, total_edges, coplanar_hard_edges (internal split seams between parallel flat faces), unsmoothed_curved_edges (hard edges between faces meeting at <= smooth_angle_deg, default 22.5 deg), open_edges, non_manifold_edges, stray_edges, manifold status, world-transform determinant det (catching mirrored instances where det < 0), and per-group breakdown. Pair with geometry_cleanup to fix reported issues in one undo step.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "$use": "ids",
+            "description": "Persistent ids of groups or components to audit recursively (omit to audit the whole model)."
+          },
+          "smooth_angle_deg": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 90,
+            "default": 22.5,
+            "description": "Dihedral angle threshold in degrees below which curved-surface edges should be soft and smooth (default 22.5)."
+          },
+          "coplanar_tol_deg": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5,
+            "default": 0.5,
+            "description": "Maximum normal angle difference in degrees for two adjacent faces to count as coplanar (default 0.5)."
+          },
+          "recursive": {
+            "type": "boolean",
+            "default": true,
+            "description": "Descend into nested groups and components (default true)."
+          },
+          "skip_helpers": {
+            "type": "boolean",
+            "default": true,
+            "description": "Skip 00__OriginPoint and __HELPER containers (default true)."
+          },
+          "include_hidden": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include hidden entities and entities on hidden tags (default false)."
+          },
+          "preserve_materials": {
+            "type": "boolean",
+            "default": true,
+            "description": "Only flag coplanar edges whose two adjacent faces share front material, back material and tag (default true)."
+          },
+          "only_issues": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return only groups with coplanar_hard_edges > 0 or unsmoothed_curved_edges > 0."
+          },
+          "max_depth": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 32,
+            "default": 16
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 200
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "geometry_cleanup",
+      "title": "Clean Mesh Topology",
+      "runs_on": "bridge",
+      "handler_key": "geometry_cleanup",
+      "mutates": true,
+      "timeout_s": 60,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "api": [
+        "Sketchup::Edge#faces",
+        "Sketchup::Edge#soft=",
+        "Sketchup::Edge#smooth=",
+        "Sketchup::Entities#erase_entities",
+        "Sketchup::Face#normal",
+        "Sketchup::Face#plane",
+        "Geom::Vector3d#angle_between",
+        "Geom::Point3d#distance_to_plane"
+      ],
+      "description": "Clean mesh topology inside one or more groups/components in one undo step: erases internal coplanar split edges between parallel flat faces (while preserving material/tag boundaries when preserve_materials is true), optionally removes stray 0-face edges, and softens + smooths hard edges on curved surfaces meeting at <= smooth_angle_deg (default 22.5 deg). Returns before/after counts, erased_coplanar_edges, smoothed_curved_edges, faces, edges, coplanar_hard_edges, unsmoothed_curved_edges, manifold, det, clean boolean, and per-group readback. Supports dry_run: true for preview and make_unique: true to isolate shared component definitions before cleaning.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "$use": "ids",
+            "description": "Persistent ids of the groups or components to clean."
+          },
+          "erase_coplanar": {
+            "type": "boolean",
+            "default": true,
+            "description": "Erase internal hard edges shared by two coplanar faces (default true)."
+          },
+          "smooth_curved": {
+            "type": "boolean",
+            "default": true,
+            "description": "Set soft=true and smooth=true on interior edges whose adjacent faces meet at <= smooth_angle_deg (default true)."
+          },
+          "erase_stray_edges": {
+            "type": "boolean",
+            "default": false,
+            "description": "Also erase stray edges with zero attached faces (default false)."
+          },
+          "smooth_angle_deg": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 90,
+            "default": 22.5,
+            "description": "Dihedral angle threshold in degrees for smoothing curved surfaces (default 22.5)."
+          },
+          "coplanar_tol_deg": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5,
+            "default": 0.5,
+            "description": "Maximum normal angle difference in degrees for coplanar edge merging (default 0.5)."
+          },
+          "preserve_materials": {
+            "type": "boolean",
+            "default": true,
+            "description": "Keep coplanar edges where adjacent faces differ in material, back material, or tag (default true)."
+          },
+          "recursive": {
+            "type": "boolean",
+            "default": true,
+            "description": "Clean nested groups and components recursively (default true)."
+          },
+          "make_unique": {
+            "type": "boolean",
+            "default": false,
+            "description": "Make shared definitions unique before editing so sibling copies are untouched (default false)."
+          },
+          "skip_helpers": {
+            "type": "boolean",
+            "default": true,
+            "description": "Skip 00__OriginPoint and __HELPER containers (default true)."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "Report what would be erased or smoothed without changing the model (default false)."
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bridge_claim",
+      "title": "Bridge Claim Lock",
+      "runs_on": "bridge",
+      "handler_key": "bridge_claim",
+      "mutates": false,
+      "timeout_s": 30,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "api": [],
+      "description": "PID-scoped read/write claim manager built directly into the SketchUp MCP bridge for concurrent multi-agent sessions (replaces Ruby-loaded na_agent_coord.rb). Supports exclusive write claims (with FIFO wait queue to prevent writer starvation), shared concurrent read claims, monotonic auto-expiring TTLs, heartbeats, status inspection, and an in-memory handoff note ring buffer. Survives Reload Plugin Data without constant warnings. Pass wait_s on action \"acquire\" to poll cleanly on the MCP server side until the claim is granted without ever blocking SketchUp's main thread.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "acquire",
+              "release",
+              "status",
+              "heartbeat",
+              "note"
+            ],
+            "description": "acquire a read/write claim, release your claim, read current status, extend ttl_s with heartbeat, or post a handoff note."
+          },
+          "owner": {
+            "type": "string",
+            "description": "Unique agent identifier (e.g. \"framework-3d\", \"roof-3d\", \"draftsman-2d\", \"validator\", \"MANAGER\"). Required for acquire, release, heartbeat and note."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "write",
+              "read"
+            ],
+            "default": "write",
+            "description": "Claim mode: exclusive \"write\" (default) or shared \"read\"."
+          },
+          "purpose": {
+            "type": "string",
+            "description": "Short note describing what you are reading or building while holding the claim."
+          },
+          "ttl_s": {
+            "type": "number",
+            "minimum": 5,
+            "maximum": 3600,
+            "default": 300,
+            "description": "Auto-expiry duration in seconds (default 300, max 3600)."
+          },
+          "wait_s": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 300,
+            "default": 0,
+            "description": "With action \"acquire\": maximum seconds the MCP server will poll until the claim is granted (default 0 = immediate check)."
+          },
+          "force": {
+            "type": "boolean",
+            "default": false,
+            "description": "With action \"acquire\": forcibly take over an active claim (default false)."
+          },
+          "message": {
+            "type": "string",
+            "description": "Handoff note text when action is \"note\"."
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "skp_inspect_headless",
+      "title": "Inspect SKP Headlessly",
+      "runs_on": "server",
+      "handler_key": "skp_inspect_headless",
+      "mutates": false,
+      "timeout_s": 120,
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "api": [],
+      "description": "Read-only standalone SketchUp C API (SketchUpAPI.dll) inspector that reads a single .skp file or audits an entire folder of .skp files headlessly in an isolated child process without touching any open SketchUp window. For a single .skp, returns SketchUp file version, root hierarchy, definitions with faces/edges/coplanar_hard_edges/unsmoothed_curved_edges/unpainted_edges/size_mm, optional Na__* attribute dictionaries, tags, scenes, and (when target_name is set) distinct X/Y/Z coordinate planes in mm. For a folder, audits every .skp recursively (skipping 00__Archive / 00__Retired / 95__TEMP__Ripdown) and returns world size_mm, bounds, face/edge counts, unpainted edge count, and 00__OriginPoint presence.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Absolute path to a .skp file or a folder of .skp files."
+          },
+          "target_name": {
+            "type": "string",
+            "description": "Optional substring filter for group/definition names; matching entries also return distinct_x_mm, distinct_y_mm and distinct_z_mm coordinate planes."
+          },
+          "max_depth": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 16,
+            "default": 2,
+            "description": "Maximum nesting depth to walk for single-file inspection (default 2)."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "default": 100,
+            "description": "Maximum roots, definitions, or directory .skp files returned (default 100)."
+          },
+          "include_definitions": {
+            "type": "boolean",
+            "default": true,
+            "description": "Include component definitions in single-file inspection (default true)."
+          },
+          "include_tags": {
+            "type": "boolean",
+            "default": true,
+            "description": "Include tag (layer) names in single-file inspection (default true)."
+          },
+          "include_scenes": {
+            "type": "boolean",
+            "default": true,
+            "description": "Include scene names in single-file inspection (default true)."
+          },
+          "include_materials": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include material names in single-file inspection (default false)."
+          },
+          "include_attributes": {
+            "type": "boolean",
+            "default": true,
+            "description": "Include Na__* attribute dictionaries on component definitions (default true)."
+          },
+          "glob": {
+            "type": "string",
+            "default": "*.skp",
+            "description": "Filename glob when path is a directory (default \"*.skp\")."
+          },
+          "recursive": {
+            "type": "boolean",
+            "default": true,
+            "description": "Search subdirectories when path is a directory (default true)."
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "skp_diff",
+      "title": "Diff Two SKP Files Headlessly",
+      "runs_on": "server",
+      "handler_key": "skp_diff",
+      "mutates": false,
+      "timeout_s": 120,
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "api": [],
+      "description": "Read-only standalone SketchUp C API (SketchUpAPI.dll) structural diff between two .skp files on disk without opening or touching any live SketchUp window. Compares file versions, root groups, component definitions (faces, edges, coplanar_hard_edges, unsmoothed_curved_edges, unpainted_edges, size_mm), tags, and scenes. Pass root_name (e.g. \"PROPOSED__MASSING__Orangery\") to diff direct child groups and component instances inside that root, or definition_name to include distinct X/Y/Z coordinate plane diffs for a specific component. Ideal for post-mortem revision diffs (e.g. 0.2.0 vs 0.9.0).",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "path_a": {
+            "type": "string",
+            "description": "Absolute path to the baseline .skp file (before)."
+          },
+          "path_b": {
+            "type": "string",
+            "description": "Absolute path to the comparison .skp file (after)."
+          },
+          "root_name": {
+            "type": "string",
+            "description": "Optional root group name whose direct children are diffed in detail."
+          },
+          "definition_name": {
+            "type": "string",
+            "description": "Optional definition substring filter; includes distinct_x_mm / distinct_y_mm / distinct_z_mm plane diffs."
+          },
+          "include_unchanged": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include the list of unchanged child names inside children_diff (default false)."
+          }
+        },
+        "required": [
+          "path_a",
+          "path_b"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "pattern_texture_bake",
+      "title": "Pattern Texture Bake",
+      "runs_on": "bridge",
+      "handler_key": "pattern_texture_bake",
+      "mutates": true,
+      "operation": false,
+      "timeout_s": 120,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "api": [
+        "Sketchup::Face#position_material",
+        "Sketchup::Materials#add",
+        "Sketchup::Material#texture=",
+        "Sketchup::Entity#attribute_dictionary"
+      ],
+      "description": "Reversible rasterise / vectorise tool for heavy 3D vector surface patterns (Rosemary plain tiles, slate, patio, brickwork, stonework, and Dark Grey offset bands) via Na Noble3d Modelling Tools 0.9.52+. Eliminates browser GPU LineSegments2 slowdowns in ValeVision 3D / TrueVision 3D by baking coplanar 3D vector edges into crisp anti-aliased MAT000E__BakedPattern__NPB####__Fnn textures corner-locked onto existing planar host faces (0 added geometry, manifold solids preserved, exported automatically in whitecard/indexed/full GLB modes), while archiving the full 3D vector tree in compressed Na__PatternBake__NPB#### AttributeDictionary chunks on the container. action: status (read-only inspection of unbaked vector candidates + stored NPB#### archives), bake (rasterise vectors to MAT000E__ textures + archive vectors), unbake (restore archived 3D vector groups/instances/edges/tags and reset face materials), rebake (re-render stored NPB#### record(s) with updated mm_per_px, max_texture_px, line_width_px, contrast, or keep_offset_bands_vector in one undo step). Supports dry_run:true.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "status",
+              "bake",
+              "unbake",
+              "rebake"
+            ],
+            "description": "status = inspect unbaked candidates and stored NPB#### records; bake = rasterise to MAT000E__ + archive vectors; unbake = restore 3D vectors; rebake = update raster settings on stored NPB#### record(s)."
+          },
+          "ids": {
+            "$use": "ids",
+            "description": "Optional container group/component ids (e.g. SUB__HostDwelling__Roof) or planar host face ids. When omitted (and use_selection is false), scans the entire model."
+          },
+          "use_selection": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true (and ids is omitted), targets the current SketchUp selection."
+          },
+          "bake_id": {
+            "type": "string",
+            "description": "Specific stored bake ID (e.g. \"NPB0001\") for unbake or rebake."
+          },
+          "bake_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Multiple stored bake IDs (e.g. [\"NPB0001\", \"NPB0002\"]) for unbake or rebake."
+          },
+          "mm_per_px": {
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 50.0,
+            "default": 5.0,
+            "description": "Target real-world millimetres per texture pixel (default 5.0; lower = sharper close-ups)."
+          },
+          "max_texture_px": {
+            "type": "integer",
+            "minimum": 128,
+            "maximum": 8192,
+            "default": 2048,
+            "description": "Maximum PNG width or height in pixels per host face (default 2048)."
+          },
+          "line_width_px": {
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 16.0,
+            "default": 1.6,
+            "description": "Anti-aliased stroke thickness in pixels (default 1.6)."
+          },
+          "contrast": {
+            "type": "number",
+            "minimum": 0.2,
+            "maximum": 4.0,
+            "default": 1.2,
+            "description": "Contrast multiplier relative to background_hex (1.0 = exact MTE RGB; default 1.2 deepens light L85 lines for mipmap clarity)."
+          },
+          "background_hex": {
+            "type": "string",
+            "default": "#FFFFFF",
+            "description": "Background fill colour as #RRGGBB (default \"#FFFFFF\" to match Vale Whitecard)."
+          },
+          "coplanar_tol_mm": {
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 100.0,
+            "default": 10.0,
+            "description": "Maximum normal lift tolerance in mm for matching lifted pattern edges to host faces (default 10.0)."
+          },
+          "keep_offset_bands_vector": {
+            "type": "boolean",
+            "default": false,
+            "description": "Default false (bakes both tiles and Dark Grey offset bands into the PNG). Set true to keep HipAndApexTiles / OffsetBand groups as live 3D vectors."
+          },
+          "export_png_dir": {
+            "type": "string",
+            "description": "Optional directory path to retain copies of the generated MAT000E__ PNG files on disk."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "Preview matched faces, segment counts, and texture dimensions without modifying the model."
+          }
+        },
+        "required": [
+          "action"
         ],
         "additionalProperties": false
       }

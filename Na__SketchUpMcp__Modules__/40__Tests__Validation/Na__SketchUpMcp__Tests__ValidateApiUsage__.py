@@ -87,6 +87,12 @@ NA_TRACER_CHECKED = [os.path.join('60__System__McpOperations', '*.rb')]
 NA_ORTHO_ROOT = os.path.join(os.path.dirname(NA_MODULES_ROOT), 'Na__Noble3dModellingTools__Modules__', '10__PluginModules',
                              '34__SourceCode__ToScaleOrthoTextureMaker')
 NA_ORTHO_CHECKED = ['*PointCloudOrtho*.rb']
+
+# pattern_texture_bake (1.0.50) calls into Noble 3D Tools' PatternTextureBaker module: every def in
+# it counts as defined, and its shared engine/raster/serializer files are checked like the bridge.
+NA_PATTERN_BAKER_ROOT = os.path.join(os.path.dirname(NA_MODULES_ROOT), 'Na__Noble3dModellingTools__Modules__', '10__PluginModules',
+                                     '37__SourceCode__PatternTextureBaker')
+NA_PATTERN_BAKER_CHECKED = ['*RasterEngine*.rb', '*DataSerializer*.rb', '*Engine*.rb']
 NA_SKETCHUP_TOP_LEVEL = re.compile(r'\b(PAGE_[A-Z_]+|MF_[A-Z]+|TB_[A-Z_]+|IDOK|IDCANCEL|TextAlign[A-Za-z]+|SnapTo_[A-Za-z]+|IDENTITY|ORIGIN|[XYZ]_AXIS)\b')
 
 # Method names allowed although the index does not list them, each with its reason.
@@ -290,10 +296,11 @@ def na_main():
     outliner_all, outliner_checked = na_partner_files(NA_OUTLINER_ROOT, NA_OUTLINER_CHECKED)
     tracer_all, tracer_checked = na_partner_files(NA_TRACER_ROOT, NA_TRACER_CHECKED)
     ortho_all, ortho_checked = na_partner_files(NA_ORTHO_ROOT, NA_ORTHO_CHECKED)
+    baker_all, baker_checked = na_partner_files(NA_PATTERN_BAKER_ROOT, NA_PATTERN_BAKER_CHECKED)
     api_count = na_check_registry_api(api, registry_raw, failures)
-    call_count = na_check_method_calls(api, files + partner_checked + studio_checked + viewer_checked + glb_checked + outliner_checked + tracer_checked + ortho_checked,
-                                       failures, partner_all + studio_all + viewer_all + tagutils_all + glb_all + outliner_all + tracer_all + ortho_all)
-    constant_count = na_check_constants(api, files + partner_checked + studio_checked + viewer_checked + glb_checked + outliner_checked + tracer_checked + ortho_checked,
+    call_count = na_check_method_calls(api, files + partner_checked + studio_checked + viewer_checked + glb_checked + outliner_checked + tracer_checked + ortho_checked + baker_checked,
+                                       failures, partner_all + studio_all + viewer_all + tagutils_all + glb_all + outliner_all + tracer_all + ortho_all + baker_all)
+    constant_count = na_check_constants(api, files + partner_checked + studio_checked + viewer_checked + glb_checked + outliner_checked + tracer_checked + ortho_checked + baker_checked,
                                         failures)
     route_count = na_check_routes(registry_raw, files, failures)
 
@@ -332,6 +339,10 @@ def na_main():
         print('Partner: %d Ortho module file(s) checked, %d defining.' % (len(ortho_checked), len(ortho_all)))
     else:
         print('Partner: Ortho module not found at %s; point_cloud_ortho_plane calls into it are unchecked.' % NA_ORTHO_ROOT)
+    if baker_checked:
+        print('Partner: %d PatternTextureBaker file(s) checked, %d defining.' % (len(baker_checked), len(baker_all)))
+    else:
+        print('Partner: PatternTextureBaker not found at %s; pattern_texture_bake calls into it are unchecked.' % NA_PATTERN_BAKER_ROOT)
     if failures:
         print('FAILED (%d):' % len(failures))
         for failure in failures:

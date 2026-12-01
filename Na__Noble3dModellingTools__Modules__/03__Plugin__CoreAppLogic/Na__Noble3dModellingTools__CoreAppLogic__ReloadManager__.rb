@@ -165,6 +165,12 @@ module Na__Noble3dModellingTools
                 puts '[Na__Noble3dModellingTools] Reload reset To Scale Ortho Texture Maker dialog.'
             end
 
+            if defined?(Na__PatternTextureBaker__DialogManager) &&
+               Na__PatternTextureBaker__DialogManager.respond_to?(:Na__PatternTextureBaker__ResetDialog)
+                Na__PatternTextureBaker__DialogManager.Na__PatternTextureBaker__ResetDialog
+                puts '[Na__Noble3dModellingTools] Reload reset Pattern Texture Baker dialog.'
+            end
+
             # Agent Outliner: its observers stay attached (their classes were
             # reopened by the reload); the dialog closes and reopens so its
             # HTML, CSS and JS reload too.

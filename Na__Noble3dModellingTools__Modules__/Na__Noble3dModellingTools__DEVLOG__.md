@@ -3,6 +3,19 @@
 
 ## Version History
 
+## Na Noble3d Modelling Tools | Version 0.9.52 - 01-Dec-2026 - Pattern Texture Baker: Reversible Rasterise / Vectorise (Bake / Unbake) for MAT000E Bespoke Pattern Textures
+
+- Pattern Texture Baker 0.1.0 (`10__PluginModules/37__SourceCode__PatternTextureBaker/`). Full entry in `10__PluginModules/37__SourceCode__PatternTextureBaker/Na__Noble3dModellingTools__PatternTextureBaker__DEVLOG__.md`.
+- **Reversible Bake / Unbake / Rebake (`NPB0001`..):** converts heavy 3D vector surface patterns (Rosemary plain tiles, slate, patio, brickwork, stonework, and Dark Grey offset bands) into crisp anti-aliased 24-bit RGB `MAT000E__BakedPattern__NPB####__Fnn` textures corner-locked onto existing coplanar `Sketchup::Face`s (`0` added faces, manifold status preserved, exported automatically in GLB Builder whitecard, indexed, and full modes). Archives the complete 3D vector group/instance/edge/tag/material hierarchy in compressed 16k-char `AttributeDictionary` chunks (`Na__PatternBake__NPB####`) so any slope can be unbaked back to live vectors or rebaked at new `mm_per_px`, `max_texture_px`, `line_width_px`, `contrast`, or `keep_offset_bands_vector` settings in one undo step.
+- **UI & Shortcut:** available on **Geometry Tools > Surface Pattern Tools**, **Material Utils > Vector Pattern Baking** (plus Quick Bake / Quick Unbake shortcut commands), and via the new **Bake / Unbake...** button inside **Face Pattern Generator**. Shared engine seam also powers `pattern_texture_bake` in Na SketchUp MCP 1.0.50.
+- **Validation.** Offline unit suite (`pattern_texture_baker_unit.rb.test`), `su_ruby.py syntax`, `su_lint.py`, and `node --check` all clean. Not yet tested inside SketchUp.
+
+## Na Noble3d Modelling Tools | Version 0.9.51 - 01-Dec-2026 - Component Editor Tools: Two-Way ValeVision Detail Library Export and SketchUp Reconstruction
+
+- Component Editor Tools 0.6.10. Full entry in `10__PluginModules/21__SourceCode__ComponentEditorTools/Na__Noble3dModellingTools__ComponentEditorTools__DEVLOG__.md`.
+- **Two-way Object Library 2.1 parity (`Na__McpDetailLibrary`):** exports SketchUp Components, Products, and nested Assemblies (with `ROT###` hinge joints and co-located `.skp` masters) in columnified house JSON, and reconstructs Detail Library records back into SketchUp definitions, DataLib `MAT`/`MTE` materials, styled edges, and nested assembly trees in a single undo step.
+- **Validation.** Offline round-trip unit suite (`detail_library_unit.rb.test`), `mcp_operations_unit.rb.test`, `su_ruby.py syntax`, and `su_lint.py` all clean. Not yet tested inside SketchUp.
+
 ## Na Noble3d Modelling Tools | Version 0.9.50 - 30-Nov-2026 - Component Editor Tools: Insert Loads Library Files Saved by SketchUp 2027
 
 - Component Editor Tools 0.6.9. The full entry and checklist are in `10__PluginModules/21__SourceCode__ComponentEditorTools/Na__Noble3dModellingTools__ComponentEditorTools__DEVLOG__.md`.

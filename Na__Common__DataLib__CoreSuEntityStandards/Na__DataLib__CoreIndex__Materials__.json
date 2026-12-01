@@ -2,8 +2,9 @@
     "meta": {
         "fileName"          : "Na__DataLib__CoreIndex__Materials__.json",
         "description"       : "Single source of truth for all Noble Architecture standard indexed face materials and their PBR render settings. Used by SketchUp plugins (GLB exporter, Window Configurator) and the TrueVision3D WebApp renderer for dynamic material lookup and swapping.",
-        "version"           : "1.14.0",
-        "lastUpdated"       : "29-Nov-2026",
+        "version"           : "1.15.0",
+        "lastUpdated"       : "01-Dec-2026",
+        "masterLibraryNote" : "Master Material Library across the Vale & Noble ecosystem (Adam, 01-Dec-2026): ValeVision 3D MaxEngine and ValeVision Detail Library consume this single SSOT together with Na__MaterialsSystem__ProceduralPbr__.js for close-up hardwood grain, weathered lead, extruded mill aluminium, EPDM seals, and Vale Paint Card clearcoat finishes. Vale Lantern Designer will consolidate onto this same master material library in a future pass so only one master material library is maintained across all apps.",
         "sourceFiles"       : [
             "WE10_--_Public-Repo_--_Live-Website/na-apps/30__TrueVision__CoreAppCode/02__Src__AppModules/02__AppData/Na__AppConfig__MaterialsLibrary.json (v2.1.0)",
             "Na__ArchTools__3dWindowConfigTool__Modules__/Na__AppConfig__MaterialsLibrary.json (v1.0.0)"
@@ -316,8 +317,18 @@
                 "EmissiveIntensity"  : 1.6,
                 "EnvMapIntensity"    : 0.1,
                 "AoExclude"          : true
+            },
+            "MAT180__Seal__EpdmGasket__Black": {
+                "SketchUpName"       : "MAT180__Seal__EpdmGasket__Black",
+                "Description"        : "Extruded black EPDM rubber weather-seal and glazing gasket for casement rebates, glazing beads, and roof lantern cappings.",
+                "BaseColor"          : "rgb(34, 36, 38)",
+                "Opacity"            : 1.00,
+                "Transparent"        : false,
+                "PbrRoughness"       : 0.78,
+                "PbrMetallic"        : 0.0,
+                "EnvMapIntensity"    : 0.15
             }
-       
+
         },
 
         "MAT300__PaintSeries__": {
@@ -344,15 +355,78 @@
                 "Description"       : "Farrow & Ball Down Pipe - dark charcoal grey",
                 "BaseColor"         : "rgb(98, 102, 100)",
                 "PbrRoughness"      : 0.9
+            },
+            "MAT310__Paint__ValeCard__ValeWhite": {
+                "SketchUpName"          : "MAT310__Paint__ValeCard__ValeWhite",
+                "Description"           : "Vale Paint Card no.01 Vale White - signature satin micropore joinery paint with subtle clearcoat sheen.",
+                "BaseColor"             : "rgb(244, 242, 236)",
+                "RenderAlbedoHex"       : "#f2efe8",
+                "PbrRoughness"          : 0.42,
+                "PbrMetallic"           : 0.0,
+                "PbrClearCoat"          : 0.18,
+                "PbrClearCoatRoughness" : 0.38,
+                "EnvMapIntensity"       : 0.35,
+                "ProceduralRecipe"      : { "Type": "painted_joinery", "RepeatPerMetre": 6.0, "GrainStrength": 0.06, "BumpScale": 0.04 }
+            },
+            "MAT311__Paint__ValeCard__Lichen": {
+                "SketchUpName"          : "MAT311__Paint__ValeCard__Lichen",
+                "Description"           : "Vale Paint Card Lichen - soft heritage grey-green joinery paint with satin clearcoat sheen.",
+                "BaseColor"             : "rgb(184, 188, 174)",
+                "RenderAlbedoHex"       : "#b6baa9",
+                "PbrRoughness"          : 0.44,
+                "PbrMetallic"           : 0.0,
+                "PbrClearCoat"          : 0.16,
+                "PbrClearCoatRoughness" : 0.40,
+                "EnvMapIntensity"       : 0.32,
+                "ProceduralRecipe"      : { "Type": "painted_joinery", "RepeatPerMetre": 6.0, "GrainStrength": 0.06, "BumpScale": 0.04 }
+            },
+            "MAT312__Paint__ValeCard__Anthracite": {
+                "SketchUpName"          : "MAT312__Paint__ValeCard__Anthracite",
+                "Description"           : "Vale Anthracite Grey (RAL 7016 render-tuned albedo) for powder-coated extrusions and dark joinery.",
+                "BaseColor"             : "rgb(56, 62, 66)",
+                "RenderAlbedoHex"       : "#424850",
+                "PbrRoughness"          : 0.40,
+                "PbrMetallic"           : 0.05,
+                "PbrClearCoat"          : 0.14,
+                "PbrClearCoatRoughness" : 0.42,
+                "EnvMapIntensity"       : 0.45,
+                "ProceduralRecipe"      : { "Type": "painted_joinery", "RepeatPerMetre": 6.0, "GrainStrength": 0.05, "BumpScale": 0.03 }
             }
         },
 
         "MAT500__TimberSeries__": {
             "MAT541__Timber__Sapele": {
-                "SketchUpName"      : "MAT541__Timber__Sapele",
-                "Description"       : "Sapele hardwood - warm reddish-brown grain",
-                "BaseColor"         : "rgb(180, 160, 140)",
-                "PbrRoughness"      : 0.75
+                "SketchUpName"          : "MAT541__Timber__Sapele",
+                "Description"           : "Sapele hardwood - warm reddish-brown sealed joinery with deterministic pore grain",
+                "BaseColor"             : "rgb(148, 96, 68)",
+                "RenderAlbedoHex"       : "#966246",
+                "PbrRoughness"          : 0.56,
+                "PbrClearCoat"          : 0.22,
+                "PbrClearCoatRoughness" : 0.45,
+                "EnvMapIntensity"       : 0.35,
+                "ProceduralRecipe"      : { "Type": "timber_hardwood", "RepeatPerMetre": 4.0, "GrainStrength": 0.18, "BumpScale": 0.12 }
+            },
+            "MAT542__Timber__Accoya": {
+                "SketchUpName"          : "MAT542__Timber__Accoya",
+                "Description"           : "Accoya acetylated durable joinery timber (unpainted / cut-section exposure in construction details)",
+                "BaseColor"             : "rgb(214, 192, 158)",
+                "RenderAlbedoHex"       : "#d6c09e",
+                "PbrRoughness"          : 0.62,
+                "PbrClearCoat"          : 0.12,
+                "PbrClearCoatRoughness" : 0.52,
+                "EnvMapIntensity"       : 0.25,
+                "ProceduralRecipe"      : { "Type": "timber_hardwood", "RepeatPerMetre": 4.5, "GrainStrength": 0.14, "BumpScale": 0.09 }
+            },
+            "MAT543__Timber__EuropeanOak": {
+                "SketchUpName"          : "MAT543__Timber__EuropeanOak",
+                "Description"           : "European Oak hardwood for window cills, door thresholds, and structural framing",
+                "BaseColor"             : "rgb(186, 154, 114)",
+                "RenderAlbedoHex"       : "#ba9a72",
+                "PbrRoughness"          : 0.58,
+                "PbrClearCoat"          : 0.16,
+                "PbrClearCoatRoughness" : 0.48,
+                "EnvMapIntensity"       : 0.30,
+                "ProceduralRecipe"      : { "Type": "timber_hardwood", "RepeatPerMetre": 3.8, "GrainStrength": 0.20, "BumpScale": 0.14 }
             }
         },
 
@@ -440,6 +514,26 @@
                 "PbrRoughness"    : 0.55,
                 "PbrMetallic"     : 0.75,
                 "EnvMapIntensity" : 0.5
+            },
+            "MAT621__Metal__Sheet__WeatheredLead": {
+                "SketchUpName"     : "MAT621__Metal__Sheet__WeatheredLead",
+                "Description"      : "Code 4/5 weathered lead sheet for flashings, cill trays, and entablature weatherings - oiled cloth-pass patina",
+                "BaseColor"        : "rgb(112, 117, 122)",
+                "RenderAlbedoHex"  : "#73787e",
+                "PbrRoughness"     : 0.52,
+                "PbrMetallic"      : 0.72,
+                "EnvMapIntensity"  : 0.55,
+                "ProceduralRecipe" : { "Type": "weathered_lead", "RepeatPerMetre": 2.5, "GrainStrength": 0.12, "BumpScale": 0.08 }
+            },
+            "MAT622__Metal__Extrusion__MillAluminium": {
+                "SketchUpName"     : "MAT622__Metal__Extrusion__MillAluminium",
+                "Description"      : "Extruded mill aluminium for roof lantern bars, thermal breaks, and carriers - directional die-line brushed roughness",
+                "BaseColor"        : "rgb(206, 211, 216)",
+                "RenderAlbedoHex"  : "#ced3d8",
+                "PbrRoughness"     : 0.28,
+                "PbrMetallic"      : 0.92,
+                "EnvMapIntensity"  : 0.85,
+                "ProceduralRecipe" : { "Type": "brushed_aluminium", "RepeatPerMetre": 8.0, "GrainStrength": 0.14, "BumpScale": 0.06 }
             }
         },
 

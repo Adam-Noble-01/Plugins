@@ -3,6 +3,71 @@
 
 ## Version History
 
+## Na SketchUp MCP | Version 1.0.50 - 01-Dec-2026 - Reversible Pattern Texture Baker (`pattern_texture_bake`) for MAT000E Bespoke Pattern Textures
+
+### Context
+Telfer-Smith 64481 survey roof session (01-Dec-2026): pushing 125,115 3D vector Rosemary tile and offset-band edges to ValeVision 3D produced ~250,000 GPU `LineSegments2` fat-line triangles per frame and slowed browser rendering severely. Adam requested an optional reversible final step across Noble 3D Tools (`0.9.52`) and SketchUp MCP (`1.0.50`) to bake approved 3D vector patterns onto coplanar host faces as `MAT000E__` bespoke textures while archiving the vector hierarchy inside the `.skp` for one-step Unbake or Rebake.
+
+### Changed
+- **`pattern_texture_bake` (bridge, new, 95th tool):** Added `10__BridgeHandlers/Na__SketchUpMcp__Handlers__PatternBake__.rb`, forwarding cleanly to `Na__Noble3dModellingTools::Na__PatternTextureBaker__Engine` (`0.9.52+`). Supports `action`: `status` (read-only candidate + `NPB####` archive inspection), `bake` (rasterise coplanar vector groups onto existing host `Sketchup::Face`s as `MAT000E__BakedPattern__NPB####__Fnn` corner-locked textures + compress vector groups/instances/edges/tags into `Na__PatternBake__NPB####` chunks), `unbake` (restore full 3D vector hierarchy and original face materials), and `rebake` (re-render stored `NPB####` records with updated `mm_per_px`, `max_texture_px`, `line_width_px`, `contrast`, `background_hex`, or `keep_offset_bands_vector` in one undo step), plus `dry_run: true`.
+- **`ValidateApiUsage` partner check:** Registered `37__SourceCode__PatternTextureBaker` (`RasterEngine`, `DataSerializer`, `Engine`) so every SketchUp API call and constant inside the shared baker engine is verified offline against the official SketchUp API index.
+
+### Files Changed
+- `02__Plugin__CoreAppData/Na__SketchUpMcp__CoreAppData__AppConfig__.json` (`bridge_version` `1.0.50`)
+- `02__Plugin__CoreAppData/Na__SketchUpMcp__CoreAppData__ToolRegistry__.json` (`server.version` `1.0.50`, 95 tools, `pattern_texture_bake`)
+- `02__Plugin__CoreAppData/01__CoreAppLoaders/Na__SketchUpMcp__CoreAppLoaders__Main__.rb`
+- `04__Plugin__BridgeCore/Na__SketchUpMcp__BridgeCore__CommandRouter__.rb`
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__PatternBake__.rb` (new)
+- `40__Tests__Validation/Na__SketchUpMcp__Tests__ValidateApiUsage__.py`
+- `40__Tests__Validation/Na__SketchUpMcp__Tests__PythonServer__.py` (+1 test, tool count `95`)
+- `AGENTS.md` (tool count `95`)
+
+### Validation Checklist for Adam
+1. Run **Extensions > Na Noble3d Modelling Tools > Settings > Reload Plugin Data** (`0.9.52`) and **Extensions > Na SketchUp MCP > Reload Plugin Data** (`1.0.50`), then restart the MCP client so `pattern_texture_bake` (`95` tools) loads.
+2. Offline suites (`ValidateApiUsage`, `RunRubyChecks`, `PythonServer`, `Main --check`, `su_lint.py`, and `pattern_texture_baker_unit.rb.test`) all passed.
+3. Live inside SketchUp (not yet tested by agent): select `SUB__HostDwelling__Roof` or open **Pattern Texture Baker** (`Geometry Tools > Surface Pattern Tools` or `Face Pattern Generator > Bake / Unbake...`), run Bake, verify `Ctrl+Z` / Unbake / Rebake, and export via Cloud Sync to ValeVision 3D.
+
+## Na SketchUp MCP | Version 1.0.49 - 01-Dec-2026 - Topology Audit & Cleanup, Headless SKP Inspect & Diff, Native Bridge Claims, DXF Filtering and CAD Fidelity A/B Overlays
+
+### Context
+Cooper 62712 Scheme-02 retrospective (27-Nov-2026 to 01-Dec-2026):
+1. `CooperS02__GableFramework__` shipped with `84` visible coplanar hard split edges on flat bargeboard and cheek faces; catching and fixing coplanar seams and `22.5 deg` curved-surface smoothing required custom Ruby rather than a dedicated read-only audit and one-undo cleanup tool.
+2. Auditing 61 `Va__CoreLib__3dAssets` SKPs and diffing Cooper `0.2.0` vs `0.9.0` (while live SketchUp held another project) required bespoke Python `ctypes` scripts against `SketchUpAPI.dll`.
+3. `cad_fidelity_audit` (1.0.45) handled vertical `x`/`y` elevation edges only, leaving horizontal roof/floor plans (`plane: "z"`), swept-profile projection checks (`na_profile_vs_cad.rb`), and Red-over-Blue A/B PNG visual overlays split across external scripts.
+4. Cooper Scheme-02's ASCII DXF declared `$INSUNITS=1` (inches) on 1:1 mm geometry and carried 2,395 entities (mixed existing blue/black + red Scheme-02 revision lines) plus empty DXF layers that had to be cleaned after import.
+5. Concurrent multi-agent sessions relied on Ruby-loaded `na_agent_coord.rb` (which prints constant warnings on reload and resets on crash) instead of a native PID-scoped claim lock in the MCP bridge.
+
+### Changed
+- **`topology_audit` (bridge, new, read-only; 90th tool) and `geometry_cleanup` (bridge, new, mutating, 1 undo step; 91st tool):** Added `10__BridgeHandlers/Na__SketchUpMcp__Handlers__TopologyCleanup__.rb`. Detects and cleans internal coplanar hard split edges between parallel flat faces (preserving material/tag boundaries when `preserve_materials: true`), applies the `22.5 deg` curved-surface smoothing rule (`soft=true, smooth=true`), optionally erases stray 0-face edges, skips helper groups (`00__OriginPoint`, `01__/02__ClearanceLines`, `Na__BoundingBox__Selection`), and returns `{faces, edges, coplanar_hard_edges, unsmoothed_curved_edges, open_edges, non_manifold_edges, stray_edges, manifold, det, volume_mm3}` with `dry_run: true` and `make_unique: true` support.
+- **`bridge_claim` (bridge, new, read/write lock; 92nd tool):** Added `04__Plugin__BridgeCore/Na__SketchUpMcp__BridgeCore__ClaimManager__.rb` and `10__BridgeHandlers/Na__SketchUpMcp__Handlers__Claim__.rb`. PID-scoped exclusive `write` and shared `read` claims with monotonic auto-expiring TTL (`5..3600 s`, default `300 s`), FIFO queue with writer anti-starvation, `heartbeat`, `force` preemption, `status`, and a 60-entry handoff `note` ring buffer. Survives Reload Plugin Data without losing state or constant warnings. Optional `wait_s` polls cleanly inside `Server__ToolRunner__.py` so SketchUp's main thread is never blocked. Refused inside `batch_execute`.
+- **`skp_inspect_headless` (server, new, read-only; 93rd tool) and `skp_diff` (server, new, read-only; 94th tool):** Added `30__McpServer__Python/Na__SketchUpMcp__Server__HeadlessSkp__.py` (pure Python 3.9+ stdlib `ctypes` binding to `SketchUpAPI.dll`). Runs inside an isolated `--worker` child subprocess so `SUInitialize`/`SUTerminate` always execute on the child's main thread and never touch any open SketchUp window. Supports single-file inspection (versions, roots, definitions, faces/edges/coplanar/unsmoothed/unpainted counts, `Na__*` attributes, tags, scenes, and `distinct_x/y/z_mm` planes for `target_name`), recursive directory audits (skipping `00__Archive`/`00__Retired`/`95__TEMP__Ripdown`), and full structural revision diffs (`root_name` child diffs + `definition_name` plane diffs).
+- **`dxf_import` upgraded (`force_units`, `color_filter`, `strip_empty_layers`):** Added pure Ruby ASCII DXF pre-processing (`Na__Handlers__ModelFile__PrepareFilteredDxf`) using binary I/O (safe under SketchUp's embedded Ruby 3.2 without `enc/trans` ISO-8859-1 converters). Patches `$INSUNITS`/`$MEASUREMENT` and/or filters `ENTITIES` by AutoCAD ACI codes/aliases (resolving `ByLayer` from `TABLES/LAYER` and grouping `POLYLINE`/`INSERT`...`SEQEND`) into a temporary copy under `91__UserConfig__LocalOnly/TempDxf` (deleted in `ensure`, source never modified). Optional `strip_empty_layers: true` removes newly created empty DXF tags inside the same undo step. Added `"Sketchup::Layers#remove"` to `dxf_import` API deps and `property_since` entries at `"1.0.49"`.
+- **`cad_fidelity_audit` upgraded (`plane: "z"`, `profile_checks`, Red-over-Blue A/B PNG overlays):** Added horizontal `plane: "z"` (Top/Roof/Floor plan inference and projection), `profile_checks` (pure Ruby swept-profile projection delta check at every height band, default `2.0 mm` gate, unifying `na_profile_vs_cad.rb`), and zero-mutation Red-over-Blue A/B PNG rendering via new pure-stdlib `30__McpServer__Python/Na__SketchUpMcp__Server__CadOverlay__.py` (`ab_output_path`, `ab_mode: "overlay" | "stacked"`, `ab_width_px`, `return_ab_image`). Added `property_since` entries at `"1.0.49"`.
+
+### Files Changed
+- `02__Plugin__CoreAppData/Na__SketchUpMcp__CoreAppData__AppConfig__.json` (`bridge_version` `1.0.49`)
+- `02__Plugin__CoreAppData/Na__SketchUpMcp__CoreAppData__ToolRegistry__.json` (`server.version` `1.0.49`, 94 tools, 5 new tools, `dxf_import` + `cad_fidelity_audit` upgrades, 9 `property_since` entries)
+- `02__Plugin__CoreAppData/01__CoreAppLoaders/Na__SketchUpMcp__CoreAppLoaders__Main__.rb`
+- `04__Plugin__BridgeCore/Na__SketchUpMcp__BridgeCore__ClaimManager__.rb` (new)
+- `04__Plugin__BridgeCore/Na__SketchUpMcp__BridgeCore__CommandRouter__.rb`
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__TopologyCleanup__.rb` (new)
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__Claim__.rb` (new)
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__ModelFile__.rb`
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__CadFidelity__.rb`
+- `30__McpServer__Python/Na__SketchUpMcp__Server__CadOverlay__.py` (new)
+- `30__McpServer__Python/Na__SketchUpMcp__Server__HeadlessSkp__.py` (new)
+- `30__McpServer__Python/Na__SketchUpMcp__Server__ToolRunner__.py`
+- `40__Tests__Validation/Na__SketchUpMcp__Tests__BridgeCore__.rb.test` (+4 suites)
+- `40__Tests__Validation/Na__SketchUpMcp__Tests__PythonServer__.py` (+4 tests, tool count `94`)
+- `AGENTS.md` (tool count `94`, `ClaimManager`)
+
+### Validation Checklist for Adam
+1. Run **Extensions > Na SketchUp MCP > Reload Plugin Data** in any open SketchUp window (bridge reports `1.0.49`), and restart the MCP client so all `94` tools load (`sketchup_status` reports server `1.0.49`, `94` tools).
+2. `ValidateApiUsage` (94 tools, 368 API dependencies, 63 Ruby files, 87 routes), `Main --check` (`1.0.49`, 94 tools), `node --check`, and `su_lint.py` (7 Ruby files: 0 errors, 0 warnings) all passed.
+3. `RunRubyChecks`: 64/64 Ruby files compile under Ruby 3.2.2; `BridgeCore` 222 passed (all 4 new 1.0.49 suites pass; only pre-existing sibling plugin `glb builder` action-list mismatch failed).
+4. `PythonServer`: 89/89 pass including live headless `skp_inspect_headless` and `skp_diff` over stdio against Cooper `0.2.0` vs `0.9.0` (`CooperS02__GableFramework__` `faces: [81, 30]`, `coplanar_hard_edges: [84, 4]`, X width `275.0 -> 285.0 mm`); note pre-existing 1.0.48 `test_open_window_skp_version_parser_and_newer_major_refusal` expects `27.0.267` to be refused as newer than installed SketchUp and therefore fails on machines running SketchUp 2027.
+5. In a scratch window (`sketchup_scratch_open`), verify live: `topology_audit` + `geometry_cleanup` (Ctrl+Z undo restores edges cleanly), `bridge_claim` (`acquire`/`status`/`release`), `dxf_import` with `force_units: "mm"` + `color_filter: [1]` + `strip_empty_layers: true`, and `cad_fidelity_audit` with `plane: "z"` + `return_ab_image: true`.
+
 ## Na SketchUp MCP | Version 1.0.48 - 30-Nov-2026 - UV Fit on Paint, Clean Capture Overrides, Recursive Geometry Isolation and .skp Version Guard
 
 ### Context

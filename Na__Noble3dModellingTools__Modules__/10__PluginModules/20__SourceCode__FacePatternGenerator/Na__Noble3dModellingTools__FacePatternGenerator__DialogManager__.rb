@@ -169,6 +169,21 @@ module Na__Noble3dModellingTools
                 end
             end
 
+            dialog.add_action_callback('na_open_pattern_baker') do |_ctx, _payload|
+                begin
+                    if defined?(Na__PatternTextureBaker) &&
+                       Na__PatternTextureBaker.respond_to?(:Na__PatternTextureBaker__Run)
+                        Na__PatternTextureBaker.Na__PatternTextureBaker__Run
+                        na_push_status(dialog, 'Opened Pattern Texture Baker.', true)
+                    else
+                        na_push_status(dialog, 'Pattern Texture Baker module is not loaded; run Reload Plugin Data.', false)
+                    end
+                rescue => error
+                    puts "[Na__FacePatternGenerator] na_open_pattern_baker error: #{error.class}: #{error.message}"
+                    na_push_status(dialog, "Could not open Pattern Texture Baker: #{error.message}", false)
+                end
+            end
+
             dialog.add_action_callback('na_js_log') do |_ctx, message|
                 puts "[Na__FacePatternGenerator][JS] #{message}"
             end

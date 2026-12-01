@@ -213,6 +213,15 @@ module Na__Noble3dModellingTools
             when 'textured_plane_to_image'
                 proc { Na__TexturedPlaneToImage.Na__TexturedPlaneToImage__Run }
 
+            when 'pattern_texture_baker'
+                proc { Na__PatternTextureBaker.Na__PatternTextureBaker__Run }
+
+            when 'pattern_texture_bake_selected'
+                proc { Na__PatternTextureBaker.Na__PatternTextureBaker__RunBakeSelected }
+
+            when 'pattern_texture_unbake_selected'
+                proc { Na__PatternTextureBaker.Na__PatternTextureBaker__RunUnbakeSelected }
+
             else
                 nil
             end

@@ -8,6 +8,15 @@
 ## Version History
 
 # ---------------------------------------------------------
+### GLB Builder Utility - Version 2.16.4 - 01-Dec-2026
+#### Neutral `[1.0, 1.0, 1.0]` Base Colour Factor on Unenriched Embedded Textures (`MAT000E__` Pattern Bake Parity)
+Adam: "We need to create an optional final step ... that can bake that texture and map to the roof planes at a decent enough quality, and gets exported to ValeVision / TrueVision 3D as a special bespoke texture/material asset as required." (01-Dec-2026, Telfer-Smith 64481 Rosemary roof bake).
+
+- SketchUp automatically sets `material.color` to the average RGB of an assigned texture image, while `TextureHandling` already bakes any SketchUp material colorization into the exported PNG via `texture.write(temp_path, true)`.
+- Exporting `material.color` as `pbrMetallicRoughness.baseColorFactor` alongside `baseColorTexture` caused glTF viewers (`MaxEngine` and `TrueVision 3D`) to multiply `baseColorFactor * baseColorTexture`, tinting `#FFFFFF` whitecard pixels on `MAT000E__BakedPattern__*` roof planes noticeably grey relative to untextured `Na__Material__WhiteMat` walls.
+- `MaterialHandling` (`3.2.2`): when `baseColorTexture` is embedded on a non-enriched material (`!enriched`, including all `MAT000E__` exempt bespoke textures), `baseColorFactor[0..2]` is now pinned to `[1.0, 1.0, 1.0]` while preserving `baseColorFactor[3]` (the SketchUp Opacity alpha channel).
+
+# ---------------------------------------------------------
 ### GLB Builder Utility - Version 2.16.3 - 30-Nov-2026
 #### SketchUp Duplicate Material Suffix Normalisation and Uncatalogued Opacity Safeguard
 Adam: "Yes, fix everything and do your suggestions. Let's do everything right." (30-Nov-2026), after SK02's internal walk-in shower screens, kitchen pendant glass bulbs, and laundry appliance glass doors rendered opaque in TrueVision 3D.

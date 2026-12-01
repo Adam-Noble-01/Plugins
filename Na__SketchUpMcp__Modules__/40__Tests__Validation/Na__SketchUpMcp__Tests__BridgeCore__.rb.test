@@ -149,6 +149,7 @@ NA_ROOT = $NA_MODULES_ROOT
     10__BridgeHandlers/Na__SketchUpMcp__Handlers__WallOpening__.rb
     10__BridgeHandlers/Na__SketchUpMcp__Handlers__EdgeAudit__.rb
     10__BridgeHandlers/Na__SketchUpMcp__Handlers__CadFidelity__.rb
+    10__BridgeHandlers/Na__SketchUpMcp__Handlers__PatternBake__.rb
 ].each { |relative| load File.join(NA_ROOT, relative) }
 
 # Keep test connection files and settings out of the real 91__UserConfig__LocalOnly.
@@ -1984,6 +1985,181 @@ na_check('geometry_edit skip_helpers predicate matches standard library helper g
         hg.Na__Handlers__GeometryEdit__IsHelperName('01__ClearanceLines', 'Layer0') &&
         hg.Na__Handlers__GeometryEdit__IsHelperName('Na__BoundingBox__Selection', 'Layer0') &&
         !hg.Na__Handlers__GeometryEdit__IsHelperName('17_4082_01__HandTowels__SubGroup__BottomTowel', 'Layer0')
+end
+
+# endregion -------------------------------------------------------------------
+
+# -----------------------------------------------------------------------------
+# REGION | 1.0.49: topology_audit / geometry_cleanup, bridge_claim, dxf_import filter, cad_fidelity_audit Z & profiles
+# -----------------------------------------------------------------------------
+
+require_relative '../04__Plugin__BridgeCore/Na__SketchUpMcp__BridgeCore__ClaimManager__'
+require_relative '../10__BridgeHandlers/Na__SketchUpMcp__Handlers__TopologyCleanup__'
+require_relative '../10__BridgeHandlers/Na__SketchUpMcp__Handlers__Claim__'
+
+TC = Na__SketchUpMcp::Na__Handlers__TopologyCleanup
+CM = Na__SketchUpMcp::Na__ClaimManager
+
+na_check('topology_audit / geometry_cleanup: dihedral classifier, determinant, summary and routes (1.0.49)') do
+    ident  = [1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1]
+    scale2 = [2, 0, 0, 0,  0, 2, 0, 0,  0, 0, 2, 0,  0, 0, 0, 1]
+    mirror = [-1, 0, 0, 0, 0, 1, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1]
+
+    rows = [
+        { 'id' => 1, 'name' => 'GableClean', 'faces' => 30, 'edges' => 84,
+          'coplanar_hard_edges' => 0, 'unsmoothed_curved_edges' => 0,
+          'open_edges' => 0, 'non_manifold_edges' => 0, 'stray_edges' => 0,
+          'manifold' => true, 'det' => 1.0 },
+        { 'id' => 2, 'name' => 'GableMessy', 'faces' => 81, 'edges' => 210,
+          'coplanar_hard_edges' => 84, 'unsmoothed_curved_edges' => 12,
+          'open_edges' => 2, 'non_manifold_edges' => 0, 'stray_edges' => 3,
+          'manifold' => false, 'det' => -1.0 }
+    ]
+    all_sum = TC.Na__Handlers__TopologyCleanup__SummarizeRows(rows, only_issues: false)
+    iss_sum = TC.Na__Handlers__TopologyCleanup__SummarizeRows(rows, only_issues: true)
+    clean_sum = TC.Na__Handlers__TopologyCleanup__SummarizeRows([rows[0]], only_issues: false)
+    routes = Na__SketchUpMcp::Na__CommandRouter::NA_HANDLER_ROUTES
+
+    TC.Na__Handlers__TopologyCleanup__ClassifyDihedral(0.0) == 'coplanar' &&
+        TC.Na__Handlers__TopologyCleanup__ClassifyDihedral(0.45) == 'coplanar' &&
+        TC.Na__Handlers__TopologyCleanup__ClassifyDihedral(15.0) == 'unsmoothed_curve' &&
+        TC.Na__Handlers__TopologyCleanup__ClassifyDihedral(22.5) == 'unsmoothed_curve' &&
+        TC.Na__Handlers__TopologyCleanup__ClassifyDihedral(90.0) == 'sharp' &&
+        TC.Na__Handlers__TopologyCleanup__Determinant(ident) == 1.0 &&
+        TC.Na__Handlers__TopologyCleanup__Determinant(scale2) == 8.0 &&
+        TC.Na__Handlers__TopologyCleanup__Determinant(mirror) == -1.0 &&
+        all_sum['clean'] == false && all_sum['coplanar_hard_edges'] == 84 &&
+        all_sum['unsmoothed_curved_edges'] == 12 && all_sum['non_manifold_solids'] == 1 &&
+        all_sum['mirrored_instances'] == 1 && all_sum['groups_with_issues'] == 1 &&
+        iss_sum['groups'].length == 1 && iss_sum['groups'][0]['name'] == 'GableMessy' &&
+        clean_sum['clean'] == true && clean_sum['summary'].start_with?('Clean:') &&
+        routes['topology_audit'] == [:Na__Handlers__TopologyCleanup, :Na__Handlers__TopologyCleanup__Audit] &&
+        routes['geometry_cleanup'] == [:Na__Handlers__TopologyCleanup, :Na__Handlers__TopologyCleanup__Cleanup]
+end
+
+na_check('bridge_claim: write exclusivity, concurrent reads, FIFO anti-starvation, TTL expiry, force and notes (1.0.49)') do
+    CM.Na__ClaimManager__Reset!
+    t = 1000.0
+    w1 = CM.Na__ClaimManager__Acquire(owner: 'framework-3d', purpose: 'build walls', mode: 'write', ttl_s: 60.0, now: t)
+    w1_ren = CM.Na__ClaimManager__Acquire(owner: 'framework-3d', purpose: 'finish walls', mode: 'write', ttl_s: 60.0, now: t + 10.0)
+    w2_wait = CM.Na__ClaimManager__Acquire(owner: 'roof-3d', purpose: 'build roof', mode: 'write', ttl_s: 60.0, now: t + 12.0)
+    r1_wait = CM.Na__ClaimManager__Acquire(owner: 'validator', purpose: 'audit', mode: 'read', ttl_s: 60.0, now: t + 13.0)
+    hb = CM.Na__ClaimManager__Heartbeat(owner: 'framework-3d', ttl_s: 90.0, now: t + 20.0)
+    nt = CM.Na__ClaimManager__Note(owner: 'framework-3d', message: 'transom done', now: t + 21.0)
+    rel1 = CM.Na__ClaimManager__Release(owner: 'framework-3d', now: t + 25.0)
+    # Anti-starvation: roof-3d is first in queue, so validator read is still held back while roof-3d waits.
+    r1_still_wait = CM.Na__ClaimManager__Acquire(owner: 'validator', purpose: 'audit', mode: 'read', ttl_s: 60.0, now: t + 26.0)
+    w2_ok = CM.Na__ClaimManager__Acquire(owner: 'roof-3d', purpose: 'build roof', mode: 'write', ttl_s: 30.0, now: t + 27.0)
+    # TTL expiry: at t + 60.0 (33 s later > 30 s TTL), roof-3d's write claim expires automatically!
+    r1_ok = CM.Na__ClaimManager__Acquire(owner: 'validator', purpose: 'audit', mode: 'read', ttl_s: 60.0, now: t + 60.0)
+    r2_ok = CM.Na__ClaimManager__Acquire(owner: 'researcher', purpose: 'check assets', mode: 'read', ttl_s: 60.0, now: t + 61.0)
+    st = CM.Na__ClaimManager__Status(now: t + 62.0)
+    # Force write preempts active readers
+    wf = CM.Na__ClaimManager__Acquire(owner: 'MANAGER', purpose: 'emergency save', mode: 'write', ttl_s: 60.0, force: true, now: t + 63.0)
+    st_after = CM.Na__ClaimManager__Status(now: t + 64.0)
+    CM.Na__ClaimManager__Reset!
+
+    routes = Na__SketchUpMcp::Na__CommandRouter::NA_HANDLER_ROUTES
+    forbidden = Na__SketchUpMcp::Na__CommandRouter::NA_BATCH_FORBIDDEN
+
+    w1['granted'] == true && w1_ren['granted'] == true && w1_ren['reentrant'] == true &&
+        w2_wait['granted'] == false && w2_wait['position'] == 1 &&
+        r1_wait['granted'] == false &&
+        hb['ok'] == true && nt['ok'] == true &&
+        rel1['released'] == true && rel1['next_in_queue'] == 'roof-3d' &&
+        r1_still_wait['granted'] == false &&
+        w2_ok['granted'] == true &&
+        r1_ok['granted'] == true && r2_ok['granted'] == true &&
+        st['read_claims'].length == 2 && st['log'].any? { |l| l.include?('transom done') } &&
+        wf['granted'] == true && st_after['read_claims'].empty? && st_after['write_claim']['owner'] == 'MANAGER' &&
+        routes['bridge_claim'] == [:Na__Handlers__Claim, :Na__Handlers__Claim__Manage] &&
+        forbidden.key?('bridge_claim')
+end
+
+na_check('dxf_import: PrepareFilteredDxf patches force_units and filters ACI/ByLayer + POLYLINE/SEQEND (1.0.49)') do
+    dir = Dir.mktmpdir('na_mcp_dxf_1049_')
+    src = File.join(dir, 'scheme.dxf')
+    dst = File.join(dir, 'filtered.dxf')
+    dwg = File.join(dir, 'plan.dwg')
+    File.binwrite(dwg, 'AC1032')
+    dxf_text = [
+        '0', 'SECTION', '2', 'HEADER',
+        '9', '$INSUNITS', '70', '1',
+        '9', '$MEASUREMENT', '70', '0',
+        '0', 'ENDSEC',
+        '0', 'SECTION', '2', 'TABLES',
+        '0', 'TABLE', '2', 'LAYER',
+        '0', 'LAYER', '2', 'RED_NEW', '62', '1',
+        '0', 'LAYER', '2', 'BLUE_EX', '62', '5',
+        '0', 'ENDTAB',
+        '0', 'ENDSEC',
+        '0', 'SECTION', '2', 'ENTITIES',
+        '0', 'LINE', '8', '0', '62', '1', '10', '0', '20', '0', '11', '100', '21', '0',
+        '0', 'LWPOLYLINE', '8', 'RED_NEW', '10', '0', '20', '0', '10', '200', '20', '0',
+        '0', 'LINE', '8', 'BLUE_EX', '10', '0', '20', '10', '11', '300', '21', '10',
+        '0', 'POLYLINE', '8', 'RED_NEW',
+        '0', 'VERTEX', '8', 'RED_NEW', '10', '0', '20', '0',
+        '0', 'VERTEX', '8', 'RED_NEW', '10', '50', '20', '50',
+        '0', 'SEQEND', '8', 'RED_NEW',
+        '0', 'POLYLINE', '8', 'BLUE_EX',
+        '0', 'VERTEX', '8', 'BLUE_EX', '10', '0', '20', '0',
+        '0', 'SEQEND', '8', 'BLUE_EX',
+        '0', 'ENDSEC', '0', 'EOF'
+    ].join("\n") + "\n"
+    File.write(src, dxf_text)
+
+    rep = MF.Na__Handlers__ModelFile__PrepareFilteredDxf(src, dst, force_units: 'mm', color_filter: [1])
+    hdr = MF.Na__Handlers__ModelFile__ParseDxfHeader(dst)
+    out_text = File.read(dst)
+    ok = rep['forced_units'] == 'mm' &&
+         rep['color_filter_aci'] == [1] &&
+         rep['entities_total'] == 5 &&
+         rep['entities_kept'] == 3 &&
+         rep['entities_dropped'] == 2 &&
+         hdr['insunits'] == 4 && hdr['measurement'] == 1 &&
+         out_text.include?('RED_NEW') && !out_text.include?("LINE\r\n8\r\nBLUE_EX") &&
+         File.read(src) == dxf_text &&
+         na_refuses('invalid_params') { MF.Na__Handlers__ModelFile__PrepareFilteredDxf(dwg, dst, force_units: 'mm') }
+    FileUtils.rm_rf(dir)
+    ok
+end
+
+na_check('cad_fidelity_audit: horizontal plane z (roof plan) and CompareProfile 2mm projection gate (1.0.49)') do
+    # Horizontal roof plan at Z = 3400 mm
+    plan_cad = [
+        [0.0, 0.0, 3400.0, 4000.0, 0.0, 3400.0],
+        [4000.0, 0.0, 3400.0, 4000.0, 3000.0, 3400.0],
+        [4000.0, 3000.0, 3400.0, 0.0, 3000.0, 3400.0],
+        [0.0, 3000.0, 3400.0, 0.0, 0.0, 3400.0]
+    ]
+    plan_mod = plan_cad.map { |e| [e[0] + 1.0, e[1] + 1.0, e[2] - 40.0, e[3] + 1.0, e[4] + 1.0, e[5] - 40.0] }
+    plan_mod << [500.0, 500.0, 100.0, 1500.0, 500.0, 100.0] # ground floor edge outside Z slab
+    pl, coord = CF.Na__Handlers__CadFidelity__InferPlane(plan_cad)
+    c_segs = CF.Na__Handlers__CadFidelity__ProjectEdges(plan_cad, plane: pl)
+    m_segs = CF.Na__Handlers__CadFidelity__ProjectEdges(plan_mod, plane: pl, depth_range: [coord - 350.0, coord + 350.0])
+    z_res = CF.Na__Handlers__CadFidelity__CompareSegments(c_segs, m_segs, tol_mm: 6.0)
+
+    # Swept profile projection check: wall face at X=1000, projecting out=-1 by 120 mm from Z=2400..2600
+    cad_prof = [[880.0, 0.0, 2400.0, 880.0, 0.0, 2600.0]]
+    mod_good = [[879.0, 0.0, 2400.0, 879.0, 0.0, 2600.0]]  # 121 mm projection -> 1 mm delta -> PASS
+    mod_bad  = [[860.0, 0.0, 2400.0, 860.0, 0.0, 2600.0]]  # 140 mm projection -> 20 mm delta -> FAIL
+    p_ok = CF.Na__Handlers__CadFidelity__CompareProfile(cad_prof, mod_good, axis: 'x', face: 1000.0, out: -1, z_from: 2400.0, z_to: 2600.0, step_mm: 20.0, tol_mm: 2.0, name: 'cornice')
+    p_fail = CF.Na__Handlers__CadFidelity__CompareProfile(cad_prof, mod_bad, axis: 'x', face: 1000.0, out: -1, z_from: 2400.0, z_to: 2600.0, step_mm: 20.0, tol_mm: 2.0, name: 'cornice')
+
+    pl == 'z' && na_close([coord], [3400.0], 0.1) &&
+        z_res['pass'] == true && z_res['cad_to_model_pct'] == 100.0 && z_res['model_to_cad_pct'] == 100.0 &&
+        p_ok['ok'] == true && p_ok['worst_mm'] == 1.0 && p_ok['bands_tested'] >= 10 &&
+        p_fail['ok'] == false && p_fail['worst_mm'] == 20.0
+end
+
+na_check('pattern_texture_bake: routed, validates action enum, and reports unsupported cleanly without Noble 3D Tools loaded (1.0.50)') do
+    pb = Na__SketchUpMcp::Na__Handlers__PatternBake
+    tool = Na__SketchUpMcp::Na__ConfigLoader.Na__ConfigLoader__ToolByName('pattern_texture_bake')
+    ctx  = { model: nil, warnings: [] }
+    tool && tool['handler_key'] == 'pattern_texture_bake' &&
+        tool['input_schema']['properties']['action']['enum'] == pb::NA_ACTIONS &&
+        na_refuses('invalid_params') { pb.Na__Handlers__PatternBake__Run({ 'action' => 'nope' }, ctx) } &&
+        na_refuses('unsupported')    { pb.Na__Handlers__PatternBake__Run({ 'action' => 'status' }, ctx) }
 end
 
 # endregion -------------------------------------------------------------------

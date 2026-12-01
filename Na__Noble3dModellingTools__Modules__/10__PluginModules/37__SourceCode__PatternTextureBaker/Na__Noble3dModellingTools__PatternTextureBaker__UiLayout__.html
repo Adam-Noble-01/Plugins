@@ -1,0 +1,166 @@
+<!doctype html>
+<!--
+=============================================================================
+NA NOBLE3D MODELLING TOOLS - PATTERN TEXTURE BAKER - UI LAYOUT
+=============================================================================
+
+FILE       : Na__Noble3dModellingTools__PatternTextureBaker__UiLayout__.html
+PURPOSE    : HtmlDialog interface for baking 3D vector patterns (Rosemary tiles,
+             slate, patio, brickwork, stonework, offset bands) into MAT000E__
+             bespoke face textures with lossless AttributeDictionary archiving
+             for one-click Unbake (vectorise) and Rebake.
+CREATED    : 01-Dec-2026
+
+=============================================================================
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Na Noble3d Tools : Pattern Texture Baker</title>
+  <style>
+    {{STYLESHEET_CONTENT}}
+  </style>
+</head>
+<body>
+
+  <div class="naBake__App">
+
+    <!-- Top Toolbar -->
+    <header class="naBake__Toolbar">
+      <span class="naBake__ToolbarTitle">Pattern Texture Baker</span>
+      <span class="naBake__ToolbarSub" id="naBake_selectionMeta">Inspecting model...</span>
+      <div class="naBake__Spacer"></div>
+      <label class="naBake__ScopeLabel" for="naBake_scopeSelect">Target Scope:</label>
+      <select id="naBake_scopeSelect" class="naBake__Select naBake__Select--inline">
+        <option value="selection">Current Selection (Fallback: Model)</option>
+        <option value="model">Entire Model</option>
+      </select>
+      <button id="naBake_btnRefresh" class="naBake__Btn naBake__Btn--secondary" type="button">Refresh Selection</button>
+    </header>
+
+    <!-- Main Split -->
+    <div class="naBake__Main">
+
+      <!-- Left Column: Raster Parameters + Primary Actions -->
+      <aside class="naBake__ControlsPane">
+
+        <div class="naBake__Card">
+          <div class="naBake__CardTitle">Raster Resolution &amp; Line Styling</div>
+
+          <div class="naBake__Field">
+            <label class="naBake__Label" for="naBake_mmPerPx">Resolution (mm per pixel)</label>
+            <div class="naBake__SliderRow">
+              <input id="naBake_mmPerPxRange" class="naBake__Slider" type="range" min="1.0" max="20.0" step="0.5" value="5.0" />
+              <input id="naBake_mmPerPx" class="naBake__Input naBake__Input--num" type="number" min="0.5" max="50.0" step="0.5" value="5.0" />
+            </div>
+            <div class="naBake__Hint">Lower = sharper close-up lines (3 to 5 mm/px recommended for pitched roofs).</div>
+          </div>
+
+          <div class="naBake__Field">
+            <label class="naBake__Label" for="naBake_maxTexPx">Max Texture Dimension (px)</label>
+            <select id="naBake_maxTexPx" class="naBake__Select">
+              <option value="1024">1024 px (Lightweight)</option>
+              <option value="2048" selected>2048 px (Recommended Web / ValeVision)</option>
+              <option value="4096">4096 px (High Detail Large Roofs)</option>
+              <option value="8192">8192 px (Ultra Print)</option>
+            </select>
+            <div class="naBake__Hint">Caps maximum PNG width or height per roof/wall plane so browser VRAM stays lean.</div>
+          </div>
+
+          <div class="naBake__Field">
+            <label class="naBake__Label" for="naBake_lineWidthPx">Line Weight (pixels)</label>
+            <div class="naBake__SliderRow">
+              <input id="naBake_lineWidthPxRange" class="naBake__Slider" type="range" min="0.8" max="6.0" step="0.1" value="1.6" />
+              <input id="naBake_lineWidthPx" class="naBake__Input naBake__Input--num" type="number" min="0.5" max="16.0" step="0.1" value="1.6" />
+            </div>
+            <div class="naBake__Hint">Anti-aliased stroke thickness in pixels (1.5 to 2.0 px stays crisp across mipmaps).</div>
+          </div>
+
+          <div class="naBake__Field">
+            <label class="naBake__Label" for="naBake_contrast">Contrast Multiplier</label>
+            <div class="naBake__SliderRow">
+              <input id="naBake_contrastRange" class="naBake__Slider" type="range" min="0.6" max="2.5" step="0.05" value="1.20" />
+              <input id="naBake_contrast" class="naBake__Input naBake__Input--num" type="number" min="0.2" max="4.0" step="0.05" value="1.20" />
+            </div>
+            <div class="naBake__Hint">1.00 = exact MTE edge colour; &gt;1.00 deepens light L85 lines so distant views stay legible.</div>
+          </div>
+
+          <div class="naBake__Field naBake__Field--row">
+            <div>
+              <label class="naBake__Label" for="naBake_bgHex">Background Fill</label>
+              <div class="naBake__ColorRow">
+                <input id="naBake_bgPicker" class="naBake__ColorSwatch" type="color" value="#ffffff" />
+                <input id="naBake_bgHex" class="naBake__Input naBake__Input--hex" type="text" value="#FFFFFF" maxlength="7" />
+              </div>
+            </div>
+            <div>
+              <label class="naBake__Label" for="naBake_coplanarTol">Lift Tol. (mm)</label>
+              <input id="naBake_coplanarTol" class="naBake__Input naBake__Input--num" type="number" min="0.5" max="100.0" step="0.5" value="10.0" />
+            </div>
+          </div>
+
+          <div class="naBake__Field">
+            <label class="naBake__CheckLabel">
+              <input id="naBake_keepBands" type="checkbox" />
+              <span>Keep Offset / Hip / Ridge Bands as 3D Vectors</span>
+            </label>
+            <div class="naBake__Hint">Unchecked (default) bakes both tiles and Dark Grey offset bands into one texture per slope.</div>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="naBake__Card naBake__Card--actions">
+          <button id="naBake_btnBake" class="naBake__Btn naBake__Btn--primary" type="button">Bake Vectors to MAT000E Texture</button>
+          <div class="naBake__ActionGrid">
+            <button id="naBake_btnRebakeAll" class="naBake__Btn naBake__Btn--amber" type="button" title="Re-render stored bake records in target scope using current sliders">Rebake Scope</button>
+            <button id="naBake_btnUnbakeAll" class="naBake__Btn naBake__Btn--secondary" type="button" title="Restore archived 3D vector groups and reset face materials in target scope">Unbake to Vectors</button>
+          </div>
+          <div class="naBake__Hint naBake__Hint--center">Every Bake, Rebake, or Unbake is a single SketchUp Undo step and travels inside the .skp file.</div>
+        </div>
+
+      </aside>
+
+      <!-- Right Column: Live Candidate Preview + Stored Archives -->
+      <section class="naBake__ContentPane">
+
+        <!-- Live Candidates -->
+        <div class="naBake__Panel">
+          <div class="naBake__PanelHeader">
+            <span class="naBake__PanelTitle">Unbaked Vector Candidates in Target Scope</span>
+            <span class="naBake__Badge" id="naBake_candSummaryBadge">0 faces</span>
+          </div>
+          <div class="naBake__PanelBody" id="naBake_candidatesBody">
+            <div class="naBake__Empty">No unbaked vector patterns found in current scope.</div>
+          </div>
+        </div>
+
+        <!-- Stored NPB#### Records -->
+        <div class="naBake__Panel">
+          <div class="naBake__PanelHeader">
+            <span class="naBake__PanelTitle">Stored Bake Archives in Model (NPB####)</span>
+            <span class="naBake__Badge naBake__Badge--green" id="naBake_recordsSummaryBadge">0 stored</span>
+          </div>
+          <div class="naBake__PanelBody" id="naBake_recordsBody">
+            <div class="naBake__Empty">No baked pattern archives stored in this model yet.</div>
+          </div>
+        </div>
+
+      </section>
+
+    </div>
+
+    <!-- Footer Status Bar -->
+    <footer class="naBake__StatusBar">
+      <div class="naBake__StatusText" id="naBake_statusText">Ready.</div>
+    </footer>
+
+  </div>
+
+  <script>
+    {{SCRIPTS_CONTENT}}
+  </script>
+
+</body>
+</html>

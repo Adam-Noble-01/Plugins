@@ -25,6 +25,16 @@ Parent migration entry: main devlog **Version 0.5.1** (16-Jun-2026).
 # VERSION HISTORY
 # =============================================================================
 
+# Na Noble3d Modelling Tools - Component Editor Tools
+## Version 0.6.10 - 01-Dec-2026 - Two-Way ValeVision Detail Library (Object Library 2.1) Export and Reconstruction
+
+- **What Adam asked for.** Full MCP and two-way SketchUp parity for `ValeVision | Detail Library`: export individual Components and Products or whole nested Assemblies from SketchUp 2027 in house-style columnified JSON alongside co-located `.skp` source masters, and reconstruct any Detail Library asset or assembly JSON back into editable SketchUp definitions for human editing and auditing.
+- **Added `12__McpOperations/Na__ComponentEditorTools__McpOperations__DetailLibrary__.rb` (`Na__McpDetailLibrary`):**
+  - `Na__ComponentEditorTools__ExportDetailAsset`: captures `00__OriginPoint` local coordinates, smooth `face.mesh(7)` normals, styled edges (`soft`, `smooth`, `hidden`, `MTE###` edge colours), and 2D Front/Right/Top orthographic linework into `DetailAsset__Record__*` JSON, saves the `.skp` into `ServerData__SourceCadFiles/`, and updates `ObjectLibrary__MasterIndex__.json`.
+  - `Na__ComponentEditorTools__ExportDetailAssembly`: walks nested assembly groups/instances, exports unique `NN_NNNN` child parts once, decomposes instance transforms (`PositionSuMm`, `RotationSuDeg`, `Scale`), turns `ROT###` hinge linework helpers into `HingePivot` joints, saves the `.skp` master, and writes columnified `AssemblyData__.json`.
+  - `Na__ComponentEditorTools__ImportDetailToSketchUp`: reads any `Vale__Id` or JSON record from `10__ObjectLibrary__ValeStandards/`, resolves `MAT###` and `MTE###` colours from `Na__Common__DataLib__CoreSuEntityStandards`, and rebuilds linked `ComponentDefinition`s, `00__OriginPoint` markers, `ROT###` hinge helpers, and nested assembly instances in one undo step.
+- **Validation.** Offline `tests/detail_library_unit.rb.test`, `tests/mcp_operations_unit.rb.test`, `tests/syntax.rb.test`, `su_ruby.py syntax`, and `su_lint.py` all clean. Not yet tested inside a live SketchUp window.
+
 # Na Noble3d Modelling Tools — Component Editor Tools
 ## Version 0.6.9 - 30-Nov-2026 - Insert Loads Library Files Saved by SketchUp 2027
 

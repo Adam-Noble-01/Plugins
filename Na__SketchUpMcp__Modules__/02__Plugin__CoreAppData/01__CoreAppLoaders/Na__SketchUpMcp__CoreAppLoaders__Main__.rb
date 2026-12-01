@@ -48,6 +48,7 @@ require_relative '../../06__Plugin__BridgeHelpers/Na__SketchUpMcp__BridgeHelpers
 # Bridge core services
 require_relative '../../04__Plugin__BridgeCore/Na__SketchUpMcp__BridgeCore__ConnectionFile__'
 require_relative '../../04__Plugin__BridgeCore/Na__SketchUpMcp__BridgeCore__ApiSelfTest__'
+require_relative '../../04__Plugin__BridgeCore/Na__SketchUpMcp__BridgeCore__ClaimManager__'
 require_relative '../../04__Plugin__BridgeCore/Na__SketchUpMcp__BridgeCore__CommandRouter__'
 require_relative '../../04__Plugin__BridgeCore/Na__SketchUpMcp__BridgeCore__SocketServer__'
 
@@ -89,6 +90,9 @@ require_relative '../../10__BridgeHandlers/Na__SketchUpMcp__Handlers__MatchPhoto
 require_relative '../../10__BridgeHandlers/Na__SketchUpMcp__Handlers__WallOpening__'
 require_relative '../../10__BridgeHandlers/Na__SketchUpMcp__Handlers__EdgeAudit__'
 require_relative '../../10__BridgeHandlers/Na__SketchUpMcp__Handlers__CadFidelity__'
+require_relative '../../10__BridgeHandlers/Na__SketchUpMcp__Handlers__TopologyCleanup__'
+require_relative '../../10__BridgeHandlers/Na__SketchUpMcp__Handlers__Claim__'
+require_relative '../../10__BridgeHandlers/Na__SketchUpMcp__Handlers__PatternBake__'
 
 # User interface and maintenance
 require_relative '../../03__Plugin__CoreAppLogic/Na__SketchUpMcp__CoreAppLogic__DialogManager__'

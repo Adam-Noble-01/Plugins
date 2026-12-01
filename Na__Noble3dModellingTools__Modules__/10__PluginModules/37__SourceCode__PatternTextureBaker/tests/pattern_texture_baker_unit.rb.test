@@ -1,0 +1,632 @@
+# Offline unit tests for Pattern Texture Baker (Noble 3D Tools 37__SourceCode__PatternTextureBaker).
+# Runs inside SketchUp's bundled Ruby (no SketchUp process required):
+#   python <Plugins>/Na__SketchUpMcp__Modules__/40__Tests__Validation/Na__SketchUpMcp__Tests__RunRubyChecks__.py <this file>
+
+Encoding.const_set(:UTF_8, Encoding.find('UTF-8')) unless Encoding.const_defined?(:UTF_8)
+Encoding.const_set(:BINARY, Encoding.find('ASCII-8BIT')) unless Encoding.const_defined?(:BINARY)
+
+require 'json'
+require 'zlib'
+require 'tmpdir'
+require 'fileutils'
+
+$na_failures = []
+$na_checks   = 0
+
+def check(label)
+    $na_checks += 1
+    ok = begin
+        yield
+    rescue StandardError => error
+        $na_failures << "#{label} (raised #{error.class}: #{error.message})"
+        return
+    end
+    $na_failures << label unless ok
+end
+
+# -----------------------------------------------------------------------------
+# Minimal SketchUp & Geom Stubs for Full End-to-End Offline Bake/Unbake Testing
+# -----------------------------------------------------------------------------
+
+unless defined?(Geom::Point3d)
+    module Geom
+        class Vector3d
+            attr_accessor :x, :y, :z
+            def initialize(x = 0.0, y = 0.0, z = 0.0)
+                if x.is_a?(Array)
+                    @x, @y, @z = x[0].to_f, x[1].to_f, x[2].to_f
+                else
+                    @x, @y, @z = x.to_f, y.to_f, z.to_f
+                end
+            end
+            def length; Math.sqrt((@x * @x) + (@y * @y) + (@z * @z)); end
+            def normalize
+                l = length
+                l > 1e-12 ? Vector3d.new(@x / l, @y / l, @z / l) : Vector3d.new(0, 0, 0)
+            end
+            def reverse; Vector3d.new(-@x, -@y, -@z); end
+            def %(other); (@x * other.x) + (@y * other.y) + (@z * other.z); end
+            def *(other)
+                Vector3d.new(
+                    (@y * other.z) - (@z * other.y),
+                    (@z * other.x) - (@x * other.z),
+                    (@x * other.y) - (@y * other.x)
+                )
+            end
+            def to_a; [@x, @y, @z]; end
+        end
+
+        class Point3d
+            attr_accessor :x, :y, :z
+            def initialize(x = 0.0, y = 0.0, z = 0.0)
+                if x.is_a?(Array)
+                    @x, @y, @z = x[0].to_f, x[1].to_f, x[2].to_f
+                else
+                    @x, @y, @z = x.to_f, y.to_f, z.to_f
+                end
+            end
+            def -(other)
+                if other.is_a?(Point3d)
+                    Vector3d.new(@x - other.x, @y - other.y, @z - other.z)
+                else
+                    Point3d.new(@x - other.x, @y - other.y, @z - other.z)
+                end
+            end
+            def +(vec); Point3d.new(@x + vec.x, @y + vec.y, @z + vec.z); end
+            def distance(other); (self - other).length; end
+            def to_a; [@x, @y, @z]; end
+        end
+
+        # Column-major 4x4 matrix matching SketchUp's Geom::Transformation#to_a
+        class Transformation
+            attr_reader :m
+            def initialize(arg = nil)
+                if arg.is_a?(Array) && arg.length == 16
+                    @m = arg.map(&:to_f)
+                elsif arg.is_a?(Point3d) || arg.is_a?(Vector3d)
+                    @m = [1.0, 0.0, 0.0, 0.0,
+                          0.0, 1.0, 0.0, 0.0,
+                          0.0, 0.0, 1.0, 0.0,
+                          arg.x, arg.y, arg.z, 1.0]
+                else
+                    @m = [1.0, 0.0, 0.0, 0.0,
+                          0.0, 1.0, 0.0, 0.0,
+                          0.0, 0.0, 1.0, 0.0,
+                          0.0, 0.0, 0.0, 1.0]
+                end
+            end
+            def to_a; @m.dup; end
+            def *(other)
+                if other.is_a?(Point3d)
+                    Point3d.new(
+                        (@m[0] * other.x) + (@m[4] * other.y) + (@m[8]  * other.z) + @m[12],
+                        (@m[1] * other.x) + (@m[5] * other.y) + (@m[9]  * other.z) + @m[13],
+                        (@m[2] * other.x) + (@m[6] * other.y) + (@m[10] * other.z) + @m[14]
+                    )
+                elsif other.is_a?(Transformation)
+                    a = @m
+                    b = other.m
+                    out = Array.new(16, 0.0)
+                    4.times do |col|
+                        4.times do |row|
+                            sum = 0.0
+                            4.times { |k| sum += a[(k * 4) + row] * b[(col * 4) + k] }
+                            out[(col * 4) + row] = sum
+                        end
+                    end
+                    Transformation.new(out)
+                end
+            end
+            # Rigid/translation inverse sufficient for affine rigid transforms
+            def inverse
+                r00, r10, r20 = @m[0], @m[1], @m[2]
+                r01, r11, r21 = @m[4], @m[5], @m[6]
+                r02, r12, r22 = @m[8], @m[9], @m[10]
+                tx,  ty,  tz  = @m[12], @m[13], @m[14]
+                itx = -((r00 * tx) + (r10 * ty) + (r20 * tz))
+                ity = -((r01 * tx) + (r11 * ty) + (r21 * tz))
+                itz = -((r02 * tx) + (r12 * ty) + (r22 * tz))
+                Transformation.new([
+                    r00, r01, r02, 0.0,
+                    r10, r11, r12, 0.0,
+                    r20, r21, r22, 0.0,
+                    itx, ity, itz, 1.0
+                ])
+            end
+        end
+    end
+end
+
+unless defined?(Sketchup::Model)
+    module Sketchup
+        $na_next_pid = 100
+
+        module AttrHost
+            def attribute_dictionaries
+                @na_dicts ||= FakeAttrDicts.new
+            end
+            def attribute_dictionary(name, create = false)
+                d = attribute_dictionaries[name]
+                if d.nil? && create
+                    d = attribute_dictionaries.create(name)
+                end
+                d
+            end
+        end
+
+        class FakeAttrDict
+            include Enumerable
+            attr_reader :name
+            def initialize(name); @name = name.to_s; @data = {}; end
+            def [](k); @data[k.to_s]; end
+            def []=(k, v); @data[k.to_s] = v; end
+            def delete_key(k); @data.delete(k.to_s); end
+            def each(&blk); @data.each(&blk); end
+        end
+
+        class FakeAttrDicts
+            include Enumerable
+            def initialize; @map = {}; end
+            def [](name); @map[name.to_s]; end
+            def create(name); @map[name.to_s] = FakeAttrDict.new(name); end
+            def delete(name_or_dict)
+                key = name_or_dict.respond_to?(:name) ? name_or_dict.name : name_or_dict.to_s
+                @map.delete(key)
+            end
+            def each(&blk); @map.values.each(&blk); end
+        end
+
+        Color   = Struct.new(:red, :green, :blue)
+        Texture = Struct.new(:filename, :size)
+        Vertex  = Struct.new(:position)
+        Loop    = Struct.new(:vertices, :outer_flag) { def outer?; !!outer_flag; end }
+        Layer   = Struct.new(:name)
+
+        class Layers
+            include Enumerable
+            def initialize; @map = { 'Layer0' => Layer.new('Layer0') }; end
+            def [](name); @map[name.to_s]; end
+            def add(name); @map[name.to_s] ||= Layer.new(name.to_s); end
+            def each(&blk); @map.values.each(&blk); end
+        end
+
+        class Material
+            attr_reader :name
+            attr_accessor :color, :texture_obj
+            def initialize(name); @name = name.to_s; @color = Color.new(255, 255, 255); end
+            def texture=(path)
+                raise "Missing PNG at #{path}" unless File.exist?(path)
+                @png_bytes = File.binread(path)
+                @texture_obj = Texture.new(path, nil)
+            end
+            def texture; @texture_obj; end
+            def png_bytes; @png_bytes; end
+        end
+
+        class Materials
+            include Enumerable
+            def initialize; @list = []; end
+            def [](name); @list.find { |m| m.name == name.to_s }; end
+            def add(name)
+                m = Material.new(name)
+                @list << m
+                m
+            end
+            def remove(mat); @list.delete(mat); end
+            def each(&blk); @list.each(&blk); end
+        end
+
+        class Edge
+            include AttrHost
+            attr_reader :start, :end, :persistent_id
+            attr_accessor :material, :soft, :smooth, :hidden, :layer
+            def initialize(p0, p1)
+                @start = Vertex.new(p0)
+                @end   = Vertex.new(p1)
+                @persistent_id = ($na_next_pid += 1)
+                @valid = true
+            end
+            def soft?; !!@soft; end
+            def smooth?; !!@smooth; end
+            def hidden?; !!@hidden; end
+            def valid?; @valid; end
+            def erase!; @valid = false; end
+        end
+
+        class Face
+            include AttrHost
+            attr_reader :outer_loop, :loops, :normal, :persistent_id, :positioned_uvs
+            attr_accessor :material, :back_material, :hidden
+            def initialize(points, normal)
+                verts = points.map { |pt| Vertex.new(pt) }
+                @outer_loop = Loop.new(verts, true)
+                @loops      = [@outer_loop]
+                @normal     = normal
+                @persistent_id = ($na_next_pid += 1)
+                @valid = true
+            end
+            def position_material(mat, corner_uvs, on_front)
+                @material = mat if on_front
+                @positioned_uvs = corner_uvs
+            end
+            def hidden?; !!@hidden; end
+            def valid?; @valid; end
+        end
+
+        class Entities
+            include Enumerable
+            def initialize(model)
+                @model = model
+                @items = []
+            end
+            def each(&blk); @items.select { |e| !e.respond_to?(:valid?) || e.valid? }.each(&blk); end
+            def length; to_a.length; end
+            def include?(ent); to_a.include?(ent); end
+            def add_line(p0, p1)
+                e = Edge.new(p0, p1)
+                @items << e
+                @model.register_pid(e)
+                e
+            end
+            def add_face(*pts)
+                pts = pts.first if pts.length == 1 && pts.first.is_a?(Array)
+                v1 = pts[1] - pts[0]
+                v2 = pts[2] - pts[0]
+                n  = (v1 * v2).normalize
+                f  = Face.new(pts, n)
+                @items << f
+                @model.register_pid(f)
+                f
+            end
+            def add_group
+                defn = @model.definitions.add("GroupDef_#{$na_next_pid += 1}", group_flag: true)
+                g    = Group.new(@model, defn, self)
+                defn.instances << g
+                @items << g
+                @model.register_pid(g)
+                g
+            end
+            def add_instance(defn, tr)
+                ci = ComponentInstance.new(@model, defn, tr, self)
+                defn.instances << ci
+                @items << ci
+                @model.register_pid(ci)
+                ci
+            end
+            def remove_child(ent); @items.delete(ent); end
+        end
+
+        class ComponentDefinition
+            include AttrHost
+            attr_reader :name, :entities, :instances
+            def initialize(model, name, group_flag: false)
+                @model = model
+                @name  = name.to_s
+                @entities = Entities.new(model)
+                @instances = []
+                @group = group_flag
+            end
+            def image?; false; end
+            def count_used_instances; @instances.count(&:valid?); end
+        end
+
+        class Definitions
+            include Enumerable
+            def initialize(model); @model = model; @list = []; end
+            def [](name); @list.find { |d| d.name == name.to_s }; end
+            def add(name, group_flag: false)
+                d = ComponentDefinition.new(@model, name, group_flag: group_flag)
+                @list << d
+                d
+            end
+            def remove(defn); @list.delete(defn); end
+            def each(&blk); @list.dup.each(&blk); end
+        end
+
+        class Group
+            include AttrHost
+            attr_accessor :name, :transformation, :material, :layer, :locked, :hidden
+            attr_reader :definition, :persistent_id
+            def initialize(model, defn, owner_ents)
+                @model = model
+                @definition = defn
+                @owner_ents = owner_ents
+                @name = ''
+                @transformation = Geom::Transformation.new
+                @layer = model.layers['Layer0']
+                @persistent_id = ($na_next_pid += 1)
+                @valid = true
+            end
+            def entities; @definition.entities; end
+            def locked?; !!@locked; end
+            def hidden?; !!@hidden; end
+            def valid?; @valid; end
+            def erase!
+                @valid = false
+                @definition.instances.delete(self)
+                @owner_ents.remove_child(self)
+            end
+        end
+
+        class ComponentInstance
+            include AttrHost
+            attr_accessor :name, :transformation, :material, :layer, :locked, :hidden
+            attr_reader :definition, :persistent_id
+            def initialize(model, defn, tr, owner_ents)
+                @model = model
+                @definition = defn
+                @owner_ents = owner_ents
+                @name = ''
+                @transformation = tr
+                @layer = model.layers['Layer0']
+                @persistent_id = ($na_next_pid += 1)
+                @valid = true
+            end
+            def locked?; !!@locked; end
+            def hidden?; !!@hidden; end
+            def valid?; @valid; end
+            def erase!
+                @valid = false
+                @definition.instances.delete(self)
+                @owner_ents.remove_child(self)
+            end
+        end
+
+        class Model
+            include AttrHost
+            attr_reader :entities, :definitions, :materials, :layers, :selection
+            attr_accessor :active_path
+            def initialize
+                @layers      = Layers.new
+                @materials   = Materials.new
+                @definitions = Definitions.new(self)
+                @entities    = Entities.new(self)
+                @selection   = []
+                @pid_map     = {}
+                @ops         = 0
+            end
+            def register_pid(ent); @pid_map[ent.persistent_id] = ent; end
+            def find_entity_by_persistent_id(pid); @pid_map[pid.to_i]; end
+            def start_operation(_name, _disable_ui = true); @ops += 1; end
+            def commit_operation; @ops -= 1; end
+            def abort_operation; @ops -= 1; end
+        end
+    end
+end
+
+load File.expand_path('../Na__Noble3dModellingTools__PatternTextureBaker__RasterEngine__.rb', __dir__)
+load File.expand_path('../Na__Noble3dModellingTools__PatternTextureBaker__DataSerializer__.rb', __dir__)
+load File.expand_path('../Na__Noble3dModellingTools__PatternTextureBaker__Engine__.rb', __dir__)
+
+RASTER = Na__Noble3dModellingTools::Na__PatternTextureBaker__RasterEngine
+SERIAL = Na__Noble3dModellingTools::Na__PatternTextureBaker__DataSerializer
+ENGINE = Na__Noble3dModellingTools::Na__PatternTextureBaker__Engine
+
+# -----------------------------------------------------------------------------
+# 1. RasterEngine & PNG Encoder Tests
+# -----------------------------------------------------------------------------
+
+check('PNG encoder writes valid signature, IHDR, IDAT, IEND and decompresses back to exact RGB pixels') do
+    png = RASTER.Na__RasterEngine__RenderPngBytes(
+        segments: [
+            { u0: 10.0, v0: 50.0, u1: 90.0, v1: 50.0, rgb: [217, 217, 217] },
+            { u0: 50.0, v0: 10.0, u1: 50.0, v1: 90.0, rgb: [102, 102, 102] }
+        ],
+        bounds:  { u0_mm: 0.0, u1_mm: 100.0, v0_mm: 0.0, v1_mm: 100.0, width_px: 101, height_px: 101 },
+        options: { background_rgb: [255, 255, 255], line_width_px: 2.0, contrast: 1.0 }
+    )
+
+    sig_ok  = png.byteslice(0, 8) == "\x89PNG\r\n\x1a\n".b
+    ihdr_len = png.byteslice(8, 4).unpack1('N')
+    ihdr_typ = png.byteslice(12, 4)
+    w, h, bd, ct = png.byteslice(16, 13).unpack('NNCC')
+
+    idat_pos = 8 + 12 + ihdr_len
+    idat_len = png.byteslice(idat_pos, 4).unpack1('N')
+    idat_typ = png.byteslice(idat_pos + 4, 4)
+    raw_scan = Zlib::Inflate.inflate(png.byteslice(idat_pos + 8, idat_len))
+
+    corner_px = RASTER.Na__RasterEngine__GetPixelFromScanlines(raw_scan, 101, 2, 2)
+    light_px  = RASTER.Na__RasterEngine__GetPixelFromScanlines(raw_scan, 101, 20, 50)
+    cross_px  = RASTER.Na__RasterEngine__GetPixelFromScanlines(raw_scan, 101, 50, 50)
+
+    # Painter's order: Dark Grey L40 [102,102,102] must draw on top of Light Grey L85 [217,217,217] at (50,50)
+    sig_ok && ihdr_typ == 'IHDR' && w == 101 && h == 101 && bd == 8 && ct == 2 &&
+        idat_typ == 'IDAT' && corner_px == [255, 255, 255] &&
+        light_px == [217, 217, 217] && cross_px == [102, 102, 102]
+end
+
+check('Contrast multiplier deepens L85 grey cleanly without overflowing byte bounds') do
+    exact   = RASTER.Na__RasterEngine__ApplyContrast([217, 217, 217], [255, 255, 255], 1.0)
+    boosted = RASTER.Na__RasterEngine__ApplyContrast([217, 217, 217], [255, 255, 255], 1.5)
+    clamped = RASTER.Na__RasterEngine__ApplyContrast([50, 50, 50],    [255, 255, 255], 4.0)
+    exact == [217, 217, 217] && boosted == [198, 198, 198] && clamped == [0, 0, 0]
+end
+
+# -----------------------------------------------------------------------------
+# 2. DataSerializer Multi-Chunk Deflate Round-Trip
+# -----------------------------------------------------------------------------
+
+check('DataSerializer chunks payloads > 16k chars and restores UTF-8 JSON identically') do
+    big_payload = {
+        'title' => 'Telfer-Smith Rosemary Tile Archive',
+        'edges' => (1..2500).map { |i| [i * 1.125, i * 0.75, 12.345678, (i + 1) * 1.125, i * 0.75, 12.345678, 1] }
+    }
+    chunks   = SERIAL.Na__DataSerializer__CompressToChunks(big_payload, 4096)
+    restored = SERIAL.Na__DataSerializer__DecompressFromChunks(chunks)
+    chunks.length >= 3 && restored['title'] == big_payload['title'] &&
+        restored['edges'].length == 2500 && restored['edges'].last == big_payload['edges'].last
+end
+
+# -----------------------------------------------------------------------------
+# 3. Full End-to-End Engine Bake -> Unbake -> Rebake & Offset-Band Toggle
+# -----------------------------------------------------------------------------
+
+def build_test_roof_model
+    mm = 1.0 / 25.4
+    model = Sketchup::Model.new
+    m_l85 = model.materials.add('MTE107__LineColour__LightGrey__L85')
+    m_l85.color = Sketchup::Color.new(217, 217, 217)
+    m_l40 = model.materials.add('MTE103__LineColour__DarkGrey__L40')
+    m_l40.color = Sketchup::Color.new(102, 102, 102)
+
+    roof_root = model.entities.add_group
+    roof_root.name = 'SUB__HostDwelling__Roof'
+
+    # Solid mass child group with a sloped 2000 x 1500 mm roof face
+    mass_grp = roof_root.entities.add_group
+    mass_grp.name = 'Roof__Main__Mass'
+    slope_face = mass_grp.entities.add_face(
+        Geom::Point3d.new(0, 0, 0),
+        Geom::Point3d.new(2000 * mm, 0, 0),
+        Geom::Point3d.new(2000 * mm, 1200 * mm, 900 * mm),
+        Geom::Point3d.new(0, 1200 * mm, 900 * mm)
+    )
+
+    # Tile component definition (faceless 4-edge tile)
+    tile_def = model.definitions.add('TileDef__Rosemary__Test')
+    [
+        [0, 0, 0, 200 * mm, 0, 0],
+        [200 * mm, 0, 0, 200 * mm, 125 * mm, 0],
+        [200 * mm, 125 * mm, 0, 0, 125 * mm, 0],
+        [0, 125 * mm, 0, 0, 0, 0]
+    ].each do | c |
+        e = tile_def.entities.add_line(Geom::Point3d.new(c[0], c[1], c[2]), Geom::Point3d.new(c[3], c[4], c[5]))
+        e.material = m_l85
+    end
+
+    # Sibling detailing wrapper group holding BOTH a tile group and a hip/apex band group
+    det_wrap = roof_root.entities.add_group
+    det_wrap.name  = 'SUB__LineworkDetailing__RoofTiles'
+    det_wrap.layer = model.layers.add('08__LineworkDetailing')
+
+    # Unit basis along slope: u = (1,0,0), v = (0, 0.8, 0.6), n = (0, -0.6, 0.8)
+    tiles_grp = det_wrap.entities.add_group
+    tiles_grp.name = 'SUB__RoofTiles__SlopeA'
+    5.times do |ix|
+        tr = Geom::Transformation.new([
+            1.0, 0.0,  0.0, 0.0,
+            0.0, 0.8,  0.6, 0.0,
+            0.0, -0.6, 0.8, 0.0,
+            (200 + (ix * 250)) * mm, 300 * 0.8 * mm, 300 * 0.6 * mm, 1.0
+        ])
+        tiles_grp.entities.add_instance(tile_def, tr)
+    end
+    # Trimmed loose tile edge
+    te = tiles_grp.entities.add_line(
+        Geom::Point3d.new(100 * mm, 160 * mm, 120 * mm),
+        Geom::Point3d.new(1900 * mm, 160 * mm, 120 * mm)
+    )
+    te.material = m_l85
+
+    # Hip & apex offset band group
+    band_grp = det_wrap.entities.add_group
+    band_grp.name = 'SUB__HipAndApexTiles__SlopeA'
+    be = band_grp.entities.add_line(
+        Geom::Point3d.new(125 * mm, 100 * mm, 75 * mm),
+        Geom::Point3d.new(1875 * mm, 100 * mm, 75 * mm)
+    )
+    be.material = m_l40
+
+    [model, roof_root, mass_grp, slope_face]
+end
+
+check('Inspect -> Bake -> Rebake -> Unbake restores exact groups, instances, edges, tags, and nil face material') do
+    model, roof_root, _mass_grp, slope_face = build_test_roof_model
+
+    insp = ENGINE.Na__Engine__Inspect(model: model, targets: [roof_root])
+    insp_ok = insp[:success] && insp[:candidate_face_count] == 1 &&
+              insp[:candidate_pattern_groups] == 2 && insp[:candidate_segment_count] == 22
+
+    bake = ENGINE.Na__Engine__Bake(model: model, targets: [roof_root], options: { mm_per_px: 5.0 })
+    baked_mat = slope_face.material
+    bake_ok = bake[:success] && bake[:bake_ids] == ['NPB0001'] &&
+              baked_mat && baked_mat.name == 'MAT000E__BakedPattern__NPB0001__F01' &&
+              baked_mat.png_bytes.byteslice(0, 8) == "\x89PNG\r\n\x1a\n".b &&
+              slope_face.positioned_uvs.length == 8 &&
+              roof_root.entities.grep(Sketchup::Group).map(&:name) == ['Roof__Main__Mass']
+
+    # Rebake at finer 4.0 mm/px keeping the same NPB0001 ID
+    rebake = ENGINE.Na__Engine__Rebake(model: model, targets: [roof_root], options: { mm_per_px: 4.0, contrast: 1.35 })
+    rebake_rec = SERIAL.Na__DataSerializer__ReadBakeRecord(roof_root, 'NPB0001', include_payload: false)
+    rebake_ok  = rebake[:success] && rebake[:bake_ids] == ['NPB0001'] &&
+                 (rebake_rec[:settings]['mm_per_px'].to_f - 4.0).abs < 1e-6
+
+    # Unbake restores SUB__LineworkDetailing__RoofTiles, both child groups, 5 instances, 22 edges, and clears MAT000E__
+    unbake = ENGINE.Na__Engine__Unbake(model: model, targets: [roof_root])
+    det_restored = roof_root.entities.grep(Sketchup::Group).find { |g| g.name == 'SUB__LineworkDetailing__RoofTiles' }
+    unbake_ok = unbake[:success] && unbake[:restored_group_count] == 2 &&
+                unbake[:restored_instance_count] == 5 && unbake[:restored_edge_count] == 22 &&
+                slope_face.material.nil? && model.materials['MAT000E__BakedPattern__NPB0001__F01'].nil? &&
+                !det_restored.nil? && det_restored.layer.name == '08__LineworkDetailing' &&
+                SERIAL.Na__DataSerializer__ListModelBakeRecords(model).empty?
+
+    insp_ok && bake_ok && rebake_ok && unbake_ok
+end
+
+check('keep_offset_bands_vector: true bakes tile group while preserving hip/apex offset band group as live 3D vectors') do
+    model, roof_root, _mass_grp, slope_face = build_test_roof_model
+
+    bake = ENGINE.Na__Engine__Bake(
+        model:   model,
+        targets: [roof_root],
+        options: { mm_per_px: 5.0, keep_offset_bands_vector: true }
+    )
+    det_wrap   = roof_root.entities.grep(Sketchup::Group).find { |g| g.name == 'SUB__LineworkDetailing__RoofTiles' }
+    child_names = det_wrap ? det_wrap.entities.grep(Sketchup::Group).map(&:name) : []
+
+    keep_ok = bake[:success] && bake[:archived_group_count] == 1 &&
+              child_names == ['SUB__HipAndApexTiles__SlopeA'] && !slope_face.material.nil?
+
+    unbake = ENGINE.Na__Engine__Unbake(model: model, targets: [roof_root])
+    after_names = det_wrap.entities.grep(Sketchup::Group).map(&:name).sort
+    keep_ok && unbake[:success] && after_names == ['SUB__HipAndApexTiles__SlopeA', 'SUB__RoofTiles__SlopeA']
+end
+
+check('Deliberate fault checks: empty model Bake/Unbake and mismatched active_path return clean errors') do
+    empty_model = Sketchup::Model.new
+    no_bake     = ENGINE.Na__Engine__Bake(model: empty_model)
+    no_unbake   = ENGINE.Na__Engine__Unbake(model: empty_model)
+
+    model, roof_root, _mass_grp, _slope_face = build_test_roof_model
+    other_grp = model.entities.add_group
+    other_grp.name = 'UnrelatedOpenGroup'
+    model.active_path = [other_grp]
+    blocked = ENGINE.Na__Engine__Bake(model: model, targets: [roof_root])
+
+    !no_bake[:success] && !no_unbake[:success] && !blocked[:success] &&
+        blocked[:message].include?('Close the currently open editing context')
+end
+
+check('Single-face bake on a shared multi-slope HipAndApexTiles group consumes and restores only that slope\'s band edges') do
+    mm = 1.0 / 25.4
+    model, roof_root, mass_grp, slope_a = build_test_roof_model
+
+    # Add a second opposite roof slope on Roof__Main__Mass + its band edge inside shared SUB__HipAndApexTiles__SlopeA
+    slope_b = mass_grp.entities.add_face(
+        Geom::Point3d.new(0, 2400 * mm, 0),
+        Geom::Point3d.new(2000 * mm, 2400 * mm, 0),
+        Geom::Point3d.new(2000 * mm, 1200 * mm, 900 * mm),
+        Geom::Point3d.new(0, 1200 * mm, 900 * mm)
+    )
+    det_wrap = roof_root.entities.grep(Sketchup::Group).find { |g| g.name == 'SUB__LineworkDetailing__RoofTiles' }
+    band_grp = det_wrap.entities.grep(Sketchup::Group).find { |g| g.name == 'SUB__HipAndApexTiles__SlopeA' }
+    be2 = band_grp.entities.add_line(
+        Geom::Point3d.new(125 * mm, 2300 * mm, 75 * mm),
+        Geom::Point3d.new(1875 * mm, 2300 * mm, 75 * mm)
+    )
+    be2.material = model.materials['MTE103__LineColour__DarkGrey__L40']
+
+    # Bake ONLY slope_a (face selection)
+    bake = ENGINE.Na__Engine__Bake(model: model, targets: [slope_a])
+    rem_edges = band_grp.entities.grep(Sketchup::Edge).length
+    bake_ok   = bake[:success] && !slope_a.material.nil? && slope_b.material.nil? && rem_edges == 1
+
+    unbake = ENGINE.Na__Engine__Unbake(model: model, targets: [slope_a])
+    unbake_ok = unbake[:success] && slope_a.material.nil? && band_grp.entities.grep(Sketchup::Edge).length == 2
+    bake_ok && unbake_ok
+end
+
+puts "Pattern Texture Baker core: #{$na_checks - $na_failures.length} passed, #{$na_failures.length} failed."
+$na_failures.each { |failure| puts "  FAILED: #{failure}" }
+raise "#{$na_failures.length} check(s) failed" unless $na_failures.empty?

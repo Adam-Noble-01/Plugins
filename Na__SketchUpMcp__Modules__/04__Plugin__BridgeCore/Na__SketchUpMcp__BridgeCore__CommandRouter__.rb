@@ -127,7 +127,11 @@ module Na__SketchUpMcp
             'match_photo_edit'      => [:Na__Handlers__MatchPhoto,     :Na__Handlers__MatchPhoto__Edit],
             'wall_opening_edit'     => [:Na__Handlers__WallOpening,    :Na__Handlers__WallOpening__Edit],
             'edge_colour_audit'     => [:Na__Handlers__EdgeAudit,      :Na__Handlers__EdgeAudit__Audit],
-            'cad_fidelity_audit'    => [:Na__Handlers__CadFidelity,    :Na__Handlers__CadFidelity__Audit]
+            'cad_fidelity_audit'    => [:Na__Handlers__CadFidelity,    :Na__Handlers__CadFidelity__Audit],
+            'topology_audit'        => [:Na__Handlers__TopologyCleanup, :Na__Handlers__TopologyCleanup__Audit],
+            'geometry_cleanup'      => [:Na__Handlers__TopologyCleanup, :Na__Handlers__TopologyCleanup__Cleanup],
+            'bridge_claim'          => [:Na__Handlers__Claim,          :Na__Handlers__Claim__Manage],
+            'pattern_texture_bake'  => [:Na__Handlers__PatternBake,    :Na__Handlers__PatternBake__Run]
         }.freeze
 
         # Bridge commands that are not MCP tools in the registry.
@@ -152,7 +156,8 @@ module Na__SketchUpMcp
             'agent_outliner_edit' => 'the Agent Outliner writes each comment, flag or name in its own "MCP: Agent Outliner Edit" undo operation, which would end the batch\'s; call it on its own',
             'profile_tracer_library' => 'it writes the Profile Path Tracer library files, which cannot be rolled back with the batch; call it on its own',
             'input_pick'             => 'it hands SketchUp to Adam to click points and waits for him; call it on its own',
-            'proposal_preview'       => 'it asks Adam in the Agent Outliner, whose own undo step would end the batch\'s; call it on its own'
+            'proposal_preview'       => 'it asks Adam in the Agent Outliner, whose own undo step would end the batch\'s; call it on its own',
+            'bridge_claim'           => 'claims coordinate concurrent agents outside model undo steps and cannot be rolled back with a batch; call it on its own'
         }.freeze
 
         NA_REFERENCE = /\A\$(\d+)((?:\.[A-Za-z0-9_]+)*)\z/.freeze

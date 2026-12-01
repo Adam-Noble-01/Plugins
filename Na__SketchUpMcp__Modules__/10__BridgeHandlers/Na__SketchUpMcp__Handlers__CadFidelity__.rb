@@ -43,7 +43,7 @@ module Na__SketchUpMcp
 
             cad_selector   = Na__Params.Na__Params__Required(params, 'cad_group')
             target_sels    = Na__Params.Na__Params__Array(params, 'model_targets', required: true, min_items: 1, max_items: 200)
-            explicit_plane = Na__Params.Na__Params__Enum(params, 'plane', %w[x y], nil)
+            explicit_plane = Na__Params.Na__Params__Enum(params, 'plane', %w[x y z], nil)
             tol_mm         = Na__Params.Na__Params__Number(params, 'tol_mm', NA_DEFAULT_TOL_MM, min: 0.1, max: 500.0)
             min_edge_mm    = Na__Params.Na__Params__Number(params, 'min_edge_mm', NA_DEFAULT_MIN_EDGE_MM, min: 0.1, max: 5000.0)
             sample_step_mm = Na__Params.Na__Params__Number(params, 'sample_step_mm', NA_DEFAULT_STEP_MM, min: 1.0, max: 500.0)
@@ -54,6 +54,8 @@ module Na__SketchUpMcp
             include_hidden = Na__Params.Na__Params__Boolean(params, 'include_hidden', false)
             include_soft   = Na__Params.Na__Params__Boolean(params, 'include_soft', false)
             max_offenders  = Na__Params.Na__Params__Integer(params, 'max_offenders', NA_DEFAULT_OFFENDERS, min: 1, max: NA_MAX_OFFENDERS)
+            want_ab_image  = Na__Params.Na__Params__Has(params, 'ab_output_path') || Na__Params.Na__Params__Boolean(params, 'return_ab_image', false)
+            profile_specs  = na_parse_profile_checks_mm(params, unit)
 
             depth_range_mm = na_parse_depth_range_mm(params, unit)
             band_depth_mm  = na_parse_length_mm(params, 'band_depth', NA_DEFAULT_BAND_MM, unit)
@@ -71,7 +73,13 @@ module Na__SketchUpMcp
             plane_mm = inferred_coord
 
             if plane_mm.nil? && !cad_edges_3d.empty?
-                coords = cad_edges_3d.flat_map { |e| plane == 'x' ? [e[0], e[3]] : [e[1], e[4]] }
+                coords = cad_edges_3d.flat_map do |e|
+                    case plane
+                    when 'x' then [e[0], e[3]]
+                    when 'z' then [e[2], e[5]]
+                    else [e[1], e[4]]
+                    end
+                end
                 plane_mm = 0.5 * (coords.min + coords.max)
             end
 
@@ -137,6 +145,50 @@ module Na__SketchUpMcp
             result['plane'] = plane
             result['plane_mm'] = plane_mm.nil? ? nil : plane_mm.round(1)
             result['depth_range_mm'] = effective_depth.nil? ? nil : [effective_depth[0].round(1), effective_depth[1].round(1)]
+
+            if profile_specs && !profile_specs.empty?
+                profile_results = []
+                profile_specs.each do |pspec|
+                    p_edges = if pspec['model_target']
+                                  p_hits = na_resolve_target_containers(indexed, [pspec['model_target']])
+                                  arr = []
+                                  p_hits.each { |h| na_collect_world_edges(model, h[:path], include_hidden, true, arr, 0) }
+                                  arr
+                              else
+                                  mod_edges_3d
+                              end
+                    p_axis = pspec['axis'] || (plane == 'x' ? 'y' : 'x')
+                    p_res = self.Na__Handlers__CadFidelity__CompareProfile(
+                        cad_edges_3d,
+                        p_edges,
+                        axis: p_axis,
+                        face: pspec['face'],
+                        cad_face: pspec['cad_face'],
+                        cad_dz: pspec['cad_dz'],
+                        out: pspec['out'],
+                        z_from: pspec['z_from'],
+                        z_to: pspec['z_to'],
+                        step_mm: pspec['step_mm'],
+                        tol_mm: pspec['tol_mm'],
+                        name: pspec['name']
+                    )
+                    profile_results << p_res
+                    unless p_res['ok']
+                        result['fail_reasons'] << format("profile '%s' worst %.2f mm > %.2f mm", p_res['name'], p_res['worst_mm'].to_f, p_res['tol_mm'].to_f)
+                        result['pass'] = false
+                    end
+                end
+                result['profile_checks'] = profile_results
+            end
+
+            if want_ab_image
+                result['_ab_segments'] = {
+                    'plane' => plane,
+                    'title' => "#{na_display_name(cad_hit[:inst])} (#{plane.upcase})",
+                    'cad'   => cad_segs.map { |s| [s[0].round(1), s[1].round(1), s[2].round(1), s[3].round(1)] },
+                    'model' => model_segs.map { |s| [s[0].round(1), s[1].round(1), s[2].round(1), s[3].round(1)] }
+                }
+            end
             result
         end
 
@@ -150,27 +202,29 @@ module Na__SketchUpMcp
             pts3 = raw_edges.select { |e| e.is_a?(Array) && e.length == 6 }
             return [nil, nil] if pts3.empty?
 
-            min_x = Float::INFINITY
-            max_x = -Float::INFINITY
-            min_y = Float::INFINITY
-            max_y = -Float::INFINITY
+            min_x = Float::INFINITY; max_x = -Float::INFINITY
+            min_y = Float::INFINITY; max_y = -Float::INFINITY
+            min_z = Float::INFINITY; max_z = -Float::INFINITY
             pts3.each do |e|
-                min_x = e[0] if e[0] < min_x
-                min_x = e[3] if e[3] < min_x
-                max_x = e[0] if e[0] > max_x
-                max_x = e[3] if e[3] > max_x
-                min_y = e[1] if e[1] < min_y
-                min_y = e[4] if e[4] < min_y
-                max_y = e[1] if e[1] > max_y
-                max_y = e[4] if e[4] > max_y
+                min_x = e[0] if e[0] < min_x; min_x = e[3] if e[3] < min_x
+                max_x = e[0] if e[0] > max_x; max_x = e[3] if e[3] > max_x
+                min_y = e[1] if e[1] < min_y; min_y = e[4] if e[4] < min_y
+                max_y = e[1] if e[1] > max_y; max_y = e[4] if e[4] > max_y
+                min_z = e[2] if e[2] < min_z; min_z = e[5] if e[5] < min_z
+                max_z = e[2] if e[2] > max_z; max_z = e[5] if e[5] > max_z
             end
 
             dx = max_x - min_x
             dy = max_y - min_y
-            if dx <= flat_tol_mm && dy > flat_tol_mm
+            dz = max_z - min_z
+            if dz <= flat_tol_mm && dx > flat_tol_mm && dy > flat_tol_mm
+                ['z', 0.5 * (min_z + max_z)]
+            elsif dx <= flat_tol_mm && dy > flat_tol_mm
                 ['x', 0.5 * (min_x + max_x)]
             elsif dy <= flat_tol_mm && dx > flat_tol_mm
                 ['y', 0.5 * (min_y + max_y)]
+            elsif dz <= dx && dz <= dy
+                ['z', 0.5 * (min_z + max_z)]
             elsif dx < dy
                 ['x', 0.5 * (min_x + max_x)]
             else
@@ -180,8 +234,8 @@ module Na__SketchUpMcp
 
         def self.Na__Handlers__CadFidelity__ProjectEdges(raw_edges, plane: 'y', depth_range: nil, min_edge_mm: NA_DEFAULT_MIN_EDGE_MM, clip_box: nil, dedupe_mm: 0.2)
             plane_key = plane.to_s.downcase
-            unless plane_key == 'x' || plane_key == 'y'
-                raise Na__McpError.new('invalid_params', "Unsupported plane '#{plane}'; expected 'x' or 'y'.", nil)
+            unless plane_key == 'x' || plane_key == 'y' || plane_key == 'z'
+                raise Na__McpError.new('invalid_params', "Unsupported plane '#{plane}'; expected 'x', 'y', or 'z'.", nil)
             end
 
             d_lo = nil
@@ -199,22 +253,17 @@ module Na__SketchUpMcp
                 next unless e.is_a?(Array)
 
                 if e.length == 6
-                    x0 = e[0].to_f
-                    y0 = e[1].to_f
-                    z0 = e[2].to_f
-                    x1 = e[3].to_f
-                    y1 = e[4].to_f
-                    z1 = e[5].to_f
+                    x0 = e[0].to_f; y0 = e[1].to_f; z0 = e[2].to_f
+                    x1 = e[3].to_f; y1 = e[4].to_f; z1 = e[5].to_f
                     if plane_key == 'y'
-                        u0 = x0
-                        d0 = y0
-                        u1 = x1
-                        d1 = y1
+                        u0 = x0; v0 = z0; d0 = y0
+                        u1 = x1; v1 = z1; d1 = y1
+                    elsif plane_key == 'x'
+                        u0 = y0; v0 = z0; d0 = x0
+                        u1 = y1; v1 = z1; d1 = x1
                     else
-                        u0 = y0
-                        d0 = x0
-                        u1 = y1
-                        d1 = x1
+                        u0 = x0; v0 = y0; d0 = z0
+                        u1 = x1; v1 = y1; d1 = z1
                     end
                     if d_lo && d_hi
                         iv = na_clip_1d(0.0, 1.0, d0, d1, d_lo, d_hi)
@@ -222,16 +271,14 @@ module Na__SketchUpMcp
 
                         t0, t1 = iv
                         du = u1 - u0
-                        dz = z1 - z0
-                        nu0 = u0 + t0 * du
-                        nz0 = z0 + t0 * dz
-                        nu1 = u0 + t1 * du
-                        nz1 = z0 + t1 * dz
-                        u0 = nu0
-                        z0 = nz0
-                        u1 = nu1
-                        z1 = nz1
+                        dv = v1 - v0
+                        u1 = u0 + t1 * du
+                        v1 = v0 + t1 * dv
+                        u0 = u0 + t0 * du
+                        v0 = v0 + t0 * dv
                     end
+                    z0 = v0
+                    z1 = v1
                 elsif e.length == 4
                     u0 = e[0].to_f
                     z0 = e[1].to_f
@@ -392,6 +439,104 @@ module Na__SketchUpMcp
                 'summary' => summary
             }
         end
+
+        # Pure Ruby swept-profile projection gate (unifies na_profile_vs_cad.rb):
+        # compares outermost projection from wall `face` along `axis` in direction
+        # `out` (+1 or -1) at every height band from z_from..z_to.
+        def self.Na__Handlers__CadFidelity__CompareProfile(cad_edges_3d, model_edges_3d, axis:, face:, out:, z_from:, z_to:,
+                                                           cad_face: nil, cad_dz: 0.0, step_mm: 10.0, tol_mm: 2.0, name: 'profile')
+            axis_key = axis.to_s.downcase
+            unless axis_key == 'x' || axis_key == 'y'
+                raise Na__McpError.new('invalid_params', "profile_checks axis must be 'x' or 'y', got #{axis.inspect}.", nil)
+            end
+            out_dir = out.to_f >= 0.0 ? 1.0 : -1.0
+            m_face = face.to_f
+            c_face = (cad_face.nil? ? face : cad_face).to_f
+            dz_off = cad_dz.to_f
+            step = [step_mm.to_f, 1.0].max
+            half = 0.5 * step
+            tol = tol_mm.to_f
+            z0 = [z_from.to_f, z_to.to_f].min
+            z1 = [z_from.to_f, z_to.to_f].max
+
+            rows = []
+            worst = 0.0
+            missing = 0
+            z = z0
+            while z <= z1 + 1.0e-6
+                c_proj = na_max_projection_at_z(cad_edges_3d, axis_key, c_face, out_dir, z - dz_off, half)
+                m_proj = na_max_projection_at_z(model_edges_3d, axis_key, m_face, out_dir, z, half)
+                if c_proj && m_proj
+                    delta = (m_proj - c_proj).abs
+                    worst = delta if delta > worst
+                    rows << [z.round(1), c_proj.round(2), m_proj.round(2), delta.round(2)]
+                else
+                    missing += 1
+                    rows << [z.round(1), c_proj ? c_proj.round(2) : nil, m_proj ? m_proj.round(2) : nil, nil]
+                end
+                z += step
+            end
+
+            tested = rows.length - missing
+            ok = tested > 0 && worst <= tol
+            {
+                'name'          => name.to_s,
+                'axis'          => axis_key,
+                'ok'            => ok,
+                'worst_mm'      => tested > 0 ? worst.round(2) : nil,
+                'tol_mm'        => tol.round(2),
+                'bands_tested'  => tested,
+                'bands_missing' => missing,
+                'rows'          => rows
+            }
+        end
+
+        def self.na_max_projection_at_z(edges_3d, axis_key, face_val, out_dir, z_target, half_band)
+            z_lo = z_target - half_band
+            z_hi = z_target + half_band
+            best = nil
+            edges_3d.each do |e|
+                next unless e.is_a?(Array) && e.length == 6
+
+                ez0 = e[2].to_f; ez1 = e[5].to_f
+                iv = na_clip_1d(0.0, 1.0, ez0, ez1, z_lo, z_hi)
+                next unless iv
+
+                c0 = axis_key == 'x' ? e[0].to_f : e[1].to_f
+                c1 = axis_key == 'x' ? e[3].to_f : e[4].to_f
+                p0 = ((c0 + iv[0] * (c1 - c0)) - face_val) * out_dir
+                p1 = ((c0 + iv[1] * (c1 - c0)) - face_val) * out_dir
+                m = p0 > p1 ? p0 : p1
+                best = m if best.nil? || m > best
+            end
+            best
+        end
+        private_class_method :na_max_projection_at_z
+
+        def self.na_parse_profile_checks_mm(params, unit)
+            return nil unless Na__Params.Na__Params__Has(params, 'profile_checks')
+
+            arr = Na__Params.Na__Params__Array(params, 'profile_checks', max_items: 32)
+            arr.map do |item|
+                unless item.is_a?(Hash)
+                    raise Na__McpError.new('invalid_params', 'Each item in profile_checks must be an object.', nil)
+                end
+                {
+                    'name'         => Na__Params.Na__Params__String(item, 'name', 'profile'),
+                    'model_target' => Na__Params.Na__Params__Has(item, 'model_target') ? item['model_target'] : nil,
+                    'axis'         => Na__Params.Na__Params__Enum(item, 'axis', %w[x y], nil),
+                    'face'         => Na__Units.Na__Units__ToInches(Na__Params.Na__Params__Required(item, 'face'), unit) * NA_MM_PER_INCH,
+                    'cad_face'     => Na__Params.Na__Params__Has(item, 'cad_face') ? Na__Units.Na__Units__ToInches(item['cad_face'], unit) * NA_MM_PER_INCH : nil,
+                    'cad_dz'       => Na__Params.Na__Params__Has(item, 'cad_dz') ? Na__Units.Na__Units__ToInches(item['cad_dz'], unit) * NA_MM_PER_INCH : 0.0,
+                    'out'          => Na__Params.Na__Params__Number(item, 'out', -1.0, min: -1.0, max: 1.0),
+                    'z_from'       => Na__Units.Na__Units__ToInches(Na__Params.Na__Params__Required(item, 'z_from'), unit) * NA_MM_PER_INCH,
+                    'z_to'         => Na__Units.Na__Units__ToInches(Na__Params.Na__Params__Required(item, 'z_to'), unit) * NA_MM_PER_INCH,
+                    'step_mm'      => Na__Params.Na__Params__Number(item, 'step_mm', 10.0, min: 1.0, max: 500.0),
+                    'tol_mm'       => Na__Params.Na__Params__Number(item, 'tol_mm', 2.0, min: 0.1, max: 100.0)
+                }
+            end
+        end
+        private_class_method :na_parse_profile_checks_mm
 
 # endregion -------------------------------------------------------------------
 

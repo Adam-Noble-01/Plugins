@@ -93,6 +93,17 @@
                 window.Na__FacePattern__AppCore.na_setStatus('Face refresh only works inside SketchUp.', false);
             }
         });
+
+        var btnOpenBaker = na_el('naFacePat_btnOpenBaker');
+        if (btnOpenBaker) {
+            btnOpenBaker.addEventListener('click', function () {
+                if (window.sketchup && window.sketchup.na_open_pattern_baker) {
+                    window.sketchup.na_open_pattern_baker('');
+                } else {
+                    window.Na__FacePattern__AppCore.na_setStatus('Pattern Texture Baker only opens inside SketchUp.', false);
+                }
+            });
+        }
     }
     // ------------------------------------------------------------
 

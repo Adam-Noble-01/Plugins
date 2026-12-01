@@ -43,6 +43,8 @@ import sys
 import time
 
 import Na__SketchUpMcp__Server__BridgeClient__ as Na__BridgeClientModule
+import Na__SketchUpMcp__Server__CadOverlay__ as Na__CadOverlay
+import Na__SketchUpMcp__Server__HeadlessSkp__ as Na__HeadlessSkp
 import Na__SketchUpMcp__Server__MatchPhoto__ as Na__MatchPhotoModule
 import Na__SketchUpMcp__Server__ScratchWindow__ as Na__ScratchWindow
 import Na__SketchUpMcp__Server__SchemaValidator__ as Na__SchemaValidator
@@ -71,7 +73,8 @@ NA_BATCH_FORBIDDEN = {'batch_execute': 'batches cannot nest', 'model_file': 'cal
                       'input_pick': 'it hands SketchUp to Adam and waits for him; call it on its own',
                       'proposal_preview': 'it asks Adam in the Agent Outliner; call it on its own',
                       'assembly_run_edit': 'a run is built in one undo operation of its own, which would end the batch; call it on its own',
-                      'point_cloud_ortho_plane': 'it captures in an undo operation it always aborts, then places the plane in its own; call it on its own'}
+                      'point_cloud_ortho_plane': 'it captures in an undo operation it always aborts, then places the plane in its own; call it on its own',
+                      'bridge_claim': 'claims coordinate concurrent agents outside model undo steps; call it on its own'}
 
 # Tools whose action "wait" is answered by polling: (poll action, default wait_s, seconds between polls).
 NA_WAIT_TOOLS = {'input_pick': ('result', 180, 0.5), 'proposal_preview': ('status', 300, 2.0)}
@@ -122,6 +125,16 @@ class Na__ToolRunner:
                     return na_success_result(Na__MatchPhotoModule.Na__MatchPhoto__Solve(arguments, tool.get('timeout_s', 200) - 10))
                 except Na__MatchPhotoModule.Na__MatchPhotoError as error:
                     return na_error_result(error.na_code, error.na_message, error.na_hint)
+            if name == 'skp_inspect_headless':                       # 1.0.49: standalone SketchUpAPI.dll C API inspector
+                try:
+                    return na_success_result(Na__HeadlessSkp.Na__HeadlessSkp__Inspect(arguments, tool.get('timeout_s', 120)))
+                except Na__HeadlessSkp.Na__HeadlessSkpError as error:
+                    return na_error_result(error.na_code, error.na_message, error.na_hint)
+            if name == 'skp_diff':                                   # 1.0.49: standalone SketchUpAPI.dll C API diff
+                try:
+                    return na_success_result(Na__HeadlessSkp.Na__HeadlessSkp__Diff(arguments, tool.get('timeout_s', 120)))
+                except Na__HeadlessSkp.Na__HeadlessSkpError as error:
+                    return na_error_result(error.na_code, error.na_message, error.na_hint)
             if name == 'batch_execute':
                 return self.na_batch(tool, arguments)
             if name == 'model_file':
@@ -135,6 +148,10 @@ class Na__ToolRunner:
             too_old = self.na_too_old([(name, arguments)])
             if too_old:
                 return too_old
+            if name == 'bridge_claim':                               # 1.0.49: poll wait_s here, never inside SketchUp
+                return self.na_claim(tool, arguments)
+            if name == 'cad_fidelity_audit':                         # 1.0.49: optional Red-over-Blue A/B PNG overlay
+                return self.na_cad_fidelity_audit(tool, arguments)
             return self.na_bridge_call(tool, arguments)
         except Na__BridgeClientModule.Na__BridgeError as error:
             return na_error_result(error.na_code, error.na_message, error.na_hint)
@@ -210,6 +227,56 @@ class Na__ToolRunner:
                                                else 'He may have answered in chat. Wait again, or ask him; build nothing until he says yes.')
                 return na_result_from_response(response, extra)
             time.sleep(interval)
+
+    # --- bridge_claim (1.0.49: poll wait_s on the server side) --------------------------
+
+    def na_claim(self, tool, arguments):
+        wait_s = float(arguments.get('wait_s') or 0.0)
+        poll_args = dict((key, value) for key, value in arguments.items() if key != 'wait_s')
+        if arguments.get('action') != 'acquire' or wait_s <= 0.0:
+            return self.na_bridge_call(tool, poll_args)
+        deadline = time.monotonic() + wait_s
+        polls = 0
+        while True:
+            response = self.na_bridge.Na__BridgeClient__Request(tool['name'], poll_args, tool.get('timeout_s', 30))
+            polls += 1
+            if not response.get('ok'):
+                return na_result_from_response(response)
+            result = response.get('result') or {}
+            if result.get('granted') or time.monotonic() >= deadline:
+                return na_result_from_response(response, {'waited': {'polls': polls, 'seconds_allowed': wait_s}})
+            remaining = deadline - time.monotonic()
+            time.sleep(min(0.4, max(0.05, remaining)))
+
+    # --- cad_fidelity_audit (1.0.49: pure-Python Red-over-Blue A/B PNG overlay) ---------
+
+    def na_cad_fidelity_audit(self, tool, arguments):
+        response = self.na_bridge.Na__BridgeClient__Request(tool['name'], arguments, tool.get('timeout_s', 60))
+        if response.get('ok') and isinstance(response.get('result'), dict) and '_ab_segments' in response['result']:
+            result = dict(response['result'])
+            ab_data = result.pop('_ab_segments', None)
+            if isinstance(ab_data, dict):
+                out_path = arguments.get('ab_output_path')
+                mode = arguments.get('ab_mode', 'overlay')
+                width_px = arguments.get('ab_width_px', 1600)
+                rendered = Na__CadOverlay.Na__CadOverlay__Render(ab_data, output_path=out_path, mode=mode, width_px=width_px)
+                if rendered:
+                    want_inline = bool(arguments.get('return_ab_image', True))
+                    if want_inline:
+                        result['ab_image'] = rendered
+                    else:
+                        result['ab_image'] = {
+                            'saved_to': rendered['image_file'],
+                            'width': rendered['width'],
+                            'height': rendered['height'],
+                            'mode': rendered['mode'],
+                            'cad_segments': rendered['cad_segments'],
+                            'model_segments': rendered['model_segments']
+                        }
+            patched = dict(response)
+            patched['result'] = result
+            return na_result_from_response(patched)
+        return na_result_from_response(response)
 
     # --- sketchup_close_window ----------------------------------------------------------
 

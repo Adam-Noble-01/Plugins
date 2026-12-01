@@ -30,6 +30,15 @@
 # -----------------------------------------------------------------------------
 #
 # DEVELOPMENT LOG:
+# 01-Dec-2026 - Version 3.2.2 (GLB Builder 2.16.4)
+# - Unenriched embedded texture baseColorFactor RGB pin: SketchUp automatically
+#   sets material.color to a texture's average RGB while TextureHandling already
+#   writes colorized PNG bytes via texture.write(path, true). Multiplying both
+#   in glTF darkened #FFFFFF whitecard backgrounds on MAT000E__ bespoke pattern
+#   textures in MaxEngine and TrueVision 3D. When baseColorTexture is embedded
+#   on an unenriched material, RGB is now pinned to [1.0, 1.0, 1.0] (preserving
+#   [3] SketchUp opacity alpha).
+#
 # 30-Nov-2026 - Version 3.2.1 (GLB Builder 2.16.3)
 # - SketchUp duplicate material suffix normalisation and uncatalogued opacity
 #   safeguard: when an indexed MAT###__ material carries a SketchUp import
@@ -234,6 +243,16 @@ module TrueVision3D
                             "index"    => texture_index,
                             "texCoord" => 0
                         }
+                        # SketchUp auto-sets material.color to the texture's average RGB while
+                        # TextureHandling exports colorized PNG bytes via texture.write(path, true).
+                        # Pin unenriched RGB to [1.0, 1.0, 1.0] so MAT000E__ #FFFFFF backgrounds
+                        # are not tinted grey by glTF baseColorFactor * baseColorTexture multiplication.
+                        unless enriched
+                            bcf = gltf_material["pbrMetallicRoughness"]["baseColorFactor"]
+                            bcf[0] = 1.0
+                            bcf[1] = 1.0
+                            bcf[2] = 1.0
+                        end
                     end
                 end
             end

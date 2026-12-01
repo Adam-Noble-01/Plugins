@@ -613,6 +613,38 @@
             "short_name"        : "Plane to Img",
             "handler_key"       : "textured_plane_to_image",
             "expose_to_hotkeys" : true
+        },
+        {
+            "command_id"        : "pattern_texture_baker",
+            "command_name"      : "Na Noble3d - Pattern Texture Baker",
+            "tooltip"           : "Bake 3D vector roof/wall patterns into MAT000E textures and archive vectors for lossless Unbake/Rebake",
+            "status_bar_text"   : "Open Pattern Texture Baker (Bake / Unbake / Rebake vector surface patterns)",
+            "menu_text"         : "Pattern Texture Baker",
+            "short_name"        : "Pattern Bake",
+            "handler_key"       : "pattern_texture_baker",
+            "expose_to_hotkeys" : true
+        },
+        {
+            "command_id"        : "pattern_texture_bake_selected",
+            "command_name"      : "Na Noble3d - Quick Bake Pattern to Texture",
+            "tooltip"           : "One-click bake of selected vector pattern containers/faces using saved Pattern Texture Baker settings",
+            "status_bar_text"   : "Bake selected vector patterns to MAT000E face textures",
+            "menu_text"         : "Quick Bake Pattern to Texture",
+            "short_name"        : "Quick Bake",
+            "quick_launch"      : false,
+            "handler_key"       : "pattern_texture_bake_selected",
+            "expose_to_hotkeys" : true
+        },
+        {
+            "command_id"        : "pattern_texture_unbake_selected",
+            "command_name"      : "Na Noble3d - Quick Unbake Pattern to Vectors",
+            "tooltip"           : "One-click unbake of selected baked containers/faces back to live 3D vector pattern groups",
+            "status_bar_text"   : "Restore archived 3D vector patterns on selected containers/faces",
+            "menu_text"         : "Quick Unbake Pattern to Vectors",
+            "short_name"        : "Quick Unbake",
+            "quick_launch"      : false,
+            "handler_key"       : "pattern_texture_unbake_selected",
+            "expose_to_hotkeys" : true
         }
     ],
     "buttons"                : [
@@ -1178,6 +1210,50 @@
             "description"            : "Select a single face, preview pattern fit in SVG, then apply directly onto the selected face perimeter."
         },
         {
+            "button_id"              : "btn_pattern_texture_baker_geom",
+            "tab_name"               : "Geometry Tools",
+            "tool_group_name"        : "Surface Pattern Tools",
+            "tool_group_description" : "Generate face-bound patio, brickwork, stonework, shrub, slate and rosemary tile patterns from one unified dialog.",
+            "tool_group_order"       : 55,
+            "button_order"           : 20,
+            "button_label"           : "Pattern Texture Baker (Bake / Unbake)",
+            "command_id"             : "pattern_texture_baker",
+            "description"            : "Rasterises heavy 3D vector surface patterns (such as tiled roofs and offset bands) into crisp MAT000E face textures for fast ValeVision / TrueVision rendering, while archiving the full 3D vector hierarchy inside the model for lossless Unbake and Rebake."
+        },
+        {
+            "button_id"              : "btn_pattern_texture_baker_mat",
+            "tab_name"               : "Material Utils",
+            "tool_group_name"        : "Vector Pattern Baking",
+            "tool_group_description" : "Reversible rasterise / vectorise tools for converting dense 3D linework patterns into MAT000E bespoke face textures.",
+            "tool_group_order"       : 40,
+            "button_order"           : 10,
+            "button_label"           : "Pattern Texture Baker",
+            "command_id"             : "pattern_texture_baker",
+            "description"            : "Opens the Pattern Texture Baker dialog to inspect, bake, rebake, or unbake 3D vector roof/wall patterns with resolution, line weight, contrast, and offset-band controls."
+        },
+        {
+            "button_id"              : "btn_pattern_texture_bake_selected",
+            "tab_name"               : "Material Utils",
+            "tool_group_name"        : "Vector Pattern Baking",
+            "tool_group_description" : "Reversible rasterise / vectorise tools for converting dense 3D linework patterns into MAT000E bespoke face textures.",
+            "tool_group_order"       : 40,
+            "button_order"           : 20,
+            "button_label"           : "Quick Bake Selected Pattern",
+            "command_id"             : "pattern_texture_bake_selected",
+            "description"            : "One-click bake of the selected patterned container or face using your last saved Pattern Texture Baker settings."
+        },
+        {
+            "button_id"              : "btn_pattern_texture_unbake_selected",
+            "tab_name"               : "Material Utils",
+            "tool_group_name"        : "Vector Pattern Baking",
+            "tool_group_description" : "Reversible rasterise / vectorise tools for converting dense 3D linework patterns into MAT000E bespoke face textures.",
+            "tool_group_order"       : 40,
+            "button_order"           : 30,
+            "button_label"           : "Quick Unbake Selected Pattern",
+            "command_id"             : "pattern_texture_unbake_selected",
+            "description"            : "One-click restore of archived 3D vector pattern groups and original face materials on the selected container or face."
+        },
+        {
             "button_id"              : "btn_reload_plugin",
             "tab_name"               : "Settings",
             "tool_group_name"        : "Plugin Maintenance",
@@ -1424,6 +1500,18 @@
         },
         {
             "command_id"        : "textured_plane_to_image",
+            "expose_to_hotkeys" : true
+        },
+        {
+            "command_id"        : "pattern_texture_baker",
+            "expose_to_hotkeys" : true
+        },
+        {
+            "command_id"        : "pattern_texture_bake_selected",
+            "expose_to_hotkeys" : true
+        },
+        {
+            "command_id"        : "pattern_texture_unbake_selected",
             "expose_to_hotkeys" : true
         }
     ]

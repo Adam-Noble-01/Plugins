@@ -41,6 +41,24 @@ module Na__SketchUpMcp
             16 => 'hm', 17 => 'gm', 18 => 'au', 19 => 'light_years', 20 => 'parsecs'
         }.freeze
         NA_DXF_MEASUREMENT_NAMES = { 0 => 'imperial', 1 => 'metric' }.freeze
+        NA_DXF_FORCE_UNIT_CODES = {
+            'in' => [1, 0],
+            'ft' => [2, 0],
+            'mm' => [4, 1],
+            'cm' => [5, 1],
+            'm'  => [6, 1]
+        }.freeze
+        NA_DXF_COLOR_ALIASES = {
+            'red'     => 1,
+            'yellow'  => 2,
+            'green'   => 3,
+            'cyan'    => 4,
+            'blue'    => 5,
+            'magenta' => 6,
+            'white'   => 7,
+            'grey'    => 8,
+            'gray'    => 8
+        }.freeze
 
 # endregion -------------------------------------------------------------------
 
@@ -222,22 +240,51 @@ module Na__SketchUpMcp
                                        'Use component_place with skp_path.')
             end
             path = na_existing_path(params, NA_DXF_EXTENSIONS)
-            show_summary = Na__Params.Na__Params__Boolean(params, 'show_summary', false)
-            check_header = Na__Params.Na__Params__Boolean(params, 'check_dxf_header', true)
-            raw_op_name = Na__Params.Na__Params__String(params, 'operation_name', 'Import DXF')
-            undo_label = raw_op_name.start_with?('MCP:') ? raw_op_name : "MCP: #{raw_op_name}"
+            show_summary       = Na__Params.Na__Params__Boolean(params, 'show_summary', false)
+            check_header       = Na__Params.Na__Params__Boolean(params, 'check_dxf_header', true)
+            force_units        = Na__Params.Na__Params__Enum(params, 'force_units', NA_DXF_FORCE_UNIT_CODES.keys, nil)
+            color_filter       = na_parse_dxf_color_filter(params)
+            strip_empty_layers = Na__Params.Na__Params__Boolean(params, 'strip_empty_layers', false)
+            raw_op_name        = Na__Params.Na__Params__String(params, 'operation_name', 'Import DXF')
+            undo_label         = raw_op_name.start_with?('MCP:') ? raw_op_name : "MCP: #{raw_op_name}"
 
             dxf_header = check_header ? self.Na__Handlers__ModelFile__ParseDxfHeader(path) : nil
+            filter_report = nil
+            import_path = path
+            temp_path = nil
+
+            if force_units || color_filter
+                temp_dir = Na__PathResolver.Na__PathResolver__EnsureDirectory(
+                    File.join(Na__PathResolver.Na__PathResolver__UserConfigDirectory, 'TempDxf')
+                )
+                stamp = "#{Time.now.to_i}_#{Process.pid}_#{rand(100_000)}"
+                temp_path = File.join(temp_dir, "Na__DxfFiltered__#{stamp}.dxf")
+                filter_report = self.Na__Handlers__ModelFile__PrepareFilteredDxf(
+                    path, temp_path, force_units: force_units, color_filter: color_filter
+                )
+                import_path = temp_path
+                dxf_header = self.Na__Handlers__ModelFile__ParseDxfHeader(import_path) if check_header
+            end
 
             model = ctx[:model]
             definitions_before = model.definitions.to_a.dup
             active_before = model.active_entities.to_a.dup
             root_before = model.entities.to_a.dup
+            layers_before = strip_empty_layers ? model.layers.to_a.dup : []
+            stripped_layers = []
 
-            ok = Na__CommandRouter.Na__CommandRouter__WithOperation(ctx, undo_label) do
-                model.import(path, { show_summary: show_summary })
+            begin
+                ok = Na__CommandRouter.Na__CommandRouter__WithOperation(ctx, undo_label) do
+                    imported_ok = model.import(import_path, { show_summary: show_summary })
+                    if imported_ok && strip_empty_layers
+                        stripped_layers = na_strip_empty_new_layers(model, layers_before)
+                    end
+                    imported_ok
+                end
+                na_require_success(ok, "dxf_import #{File.extname(path)}")
+            ensure
+                File.delete(temp_path) if temp_path && File.exist?(temp_path)
             end
-            na_require_success(ok, "dxf_import #{File.extname(path)}")
 
             new_definitions = model.definitions.to_a - definitions_before
             new_entities = model.active_entities.to_a - active_before
@@ -255,7 +302,7 @@ module Na__SketchUpMcp
                                   'Place it in the model, or press Esc and use component_place with the new definition.'
             end
 
-            {
+            payload = {
                 'ok'              => true,
                 'path'            => path,
                 'added'           => added,
@@ -266,7 +313,269 @@ module Na__SketchUpMcp
                 'active_tool'     => active_tool,
                 'summary'         => na_dxf_summary(path, new_entities.length, added, unit_warning)
             }
+            payload['dxf_preprocess'] = filter_report if filter_report
+            payload['stripped_layers'] = stripped_layers if strip_empty_layers
+            payload
         end
+
+        def self.na_parse_dxf_color_filter(params)
+            return nil unless Na__Params.Na__Params__Has(params, 'color_filter')
+
+            arr = Na__Params.Na__Params__Array(params, 'color_filter', min_items: 1, max_items: 64)
+            arr.map do |item|
+                if item.is_a?(Integer) || (item.is_a?(Float) && item == item.floor)
+                    code = item.to_i
+                elsif item.is_a?(String)
+                    key = item.strip.downcase
+                    code = NA_DXF_COLOR_ALIASES.key?(key) ? NA_DXF_COLOR_ALIASES[key] : (key =~ /\A\d+\z/ ? key.to_i : nil)
+                else
+                    code = nil
+                end
+                if code.nil? || code < 1 || code > 255
+                    raise Na__McpError.new('invalid_params', "Invalid DXF ACI colour in color_filter: #{item.inspect}.",
+                                           'Pass AutoCAD ACI integers 1..255 (e.g. [1] for red) or colour names ("red", "blue", "cyan").')
+                end
+                code
+            end.uniq
+        end
+        private_class_method :na_parse_dxf_color_filter
+
+        def self.na_strip_empty_new_layers(model, layers_before)
+            new_layers = model.layers.to_a - layers_before
+            return [] if new_layers.empty?
+
+            used = {}
+            scan = lambda do |ents|
+                ents.each do |ent|
+                    used[ent.layer] = true if ent.respond_to?(:layer) && ent.layer
+                end
+            end
+            scan.call(model.entities)
+            model.definitions.each { |defn| scan.call(defn.entities) }
+
+            removed = []
+            new_layers.each do |layer|
+                next if used[layer]
+                next if layer == model.active_layer
+
+                lname = layer.name.to_s
+                model.layers.remove(layer)
+                removed << lname
+            end
+            removed
+        end
+        private_class_method :na_strip_empty_new_layers
+
+        # Pure Ruby (tested offline in BridgeCore): pre-processes an ASCII .dxf file
+        # into dst_path, patching $INSUNITS/$MEASUREMENT (force_units) and/or keeping
+        # only ENTITIES matching color_filter ACI codes (resolving ByLayer colours
+        # from TABLES/LAYER). Never modifies the source file.
+        def self.Na__Handlers__ModelFile__PrepareFilteredDxf(src_path, dst_path, force_units: nil, color_filter: nil)
+            unless File.extname(src_path).casecmp?('.dxf')
+                raise Na__McpError.new('invalid_params', 'force_units and color_filter require an ASCII .dxf file (not .dwg).',
+                                       'Convert the .dwg to ASCII .dxf first, or omit force_units and color_filter.')
+            end
+            probe = File.open(src_path, 'rb') { |h| h.read(32) } || ''
+            if probe.start_with?('AutoCAD Binary DXF')
+                raise Na__McpError.new('invalid_params', 'force_units and color_filter require an ASCII .dxf file (binary DXF detected).',
+                                       'Re-save as ASCII DXF, or omit force_units and color_filter.')
+            end
+
+            raw_text = File.binread(src_path)
+            raw_text = raw_text.delete_prefix("\xEF\xBB\xBF".b)
+            raw_lines = raw_text.split("\n".b)
+            pairs = []
+            i = 0
+            while i + 1 < raw_lines.length
+                pairs << [raw_lines[i].strip, raw_lines[i + 1].chomp("\r".b)]
+                i += 2
+            end
+
+            # Pass 1: resolve LAYER table default ACI colours for ByLayer entities.
+            layer_colors = {}
+            if color_filter
+                in_tables = false
+                in_layer_rec = false
+                cur_layer = nil
+                cur_col = 7
+                pairs.each_with_index do |(code, val), idx|
+                    v = val.strip
+                    if code == '0' && v == 'SECTION'
+                        nxt = pairs[idx + 1]
+                        in_tables = (nxt && nxt[0] == '2' && nxt[1].strip == 'TABLES')
+                        in_layer_rec = false
+                    elsif code == '0' && v == 'ENDSEC'
+                        layer_colors[cur_layer.downcase] = cur_col.abs if in_layer_rec && cur_layer
+                        in_tables = false
+                        in_layer_rec = false
+                    elsif in_tables && code == '0'
+                        layer_colors[cur_layer.downcase] = cur_col.abs if in_layer_rec && cur_layer
+                        in_layer_rec = (v == 'LAYER')
+                        cur_layer = nil
+                        cur_col = 7
+                    elsif in_layer_rec
+                        cur_layer = v if code == '2'
+                        cur_col = v.to_i if code == '62'
+                    end
+                end
+            end
+
+            wanted_aci = color_filter ? color_filter.each_with_object({}) { |c, h| h[c] = true } : nil
+            target_insunits, target_meas = force_units ? NA_DXF_FORCE_UNIT_CODES[force_units] : [nil, nil]
+
+            out_pairs = []
+            section = nil
+            current_var = nil
+            saw_insunits = false
+            saw_meas = false
+            entities_total = 0
+            entities_kept = 0
+            entities_dropped = 0
+
+            idx = 0
+            n = pairs.length
+            while idx < n
+                code, val = pairs[idx]
+                v = val.strip
+
+                if code == '0' && v == 'SECTION' && idx + 1 < n && pairs[idx + 1][0] == '2'
+                    section = pairs[idx + 1][1].strip
+                    current_var = nil
+                    out_pairs << pairs[idx]
+                    out_pairs << pairs[idx + 1]
+                    idx += 2
+                    next
+                end
+
+                if section == 'HEADER'
+                    if code == '0' && v == 'ENDSEC'
+                        if target_insunits && !saw_insunits
+                            out_pairs << ['9', '$INSUNITS']
+                            out_pairs << ['70', target_insunits.to_s]
+                            saw_insunits = true
+                        end
+                        if target_meas && !saw_meas
+                            out_pairs << ['9', '$MEASUREMENT']
+                            out_pairs << ['70', target_meas.to_s]
+                            saw_meas = true
+                        end
+                        section = nil
+                        out_pairs << pairs[idx]
+                        idx += 1
+                        next
+                    end
+                    if code == '9'
+                        current_var = v
+                        out_pairs << pairs[idx]
+                    elsif current_var == '$INSUNITS' && code == '70' && target_insunits
+                        saw_insunits = true
+                        out_pairs << ['70', target_insunits.to_s]
+                    elsif current_var == '$MEASUREMENT' && code == '70' && target_meas
+                        saw_meas = true
+                        out_pairs << ['70', target_meas.to_s]
+                    else
+                        out_pairs << pairs[idx]
+                    end
+                    idx += 1
+                    next
+                end
+
+                if section == 'ENTITIES' && wanted_aci
+                    if code == '0' && v == 'ENDSEC'
+                        section = nil
+                        out_pairs << pairs[idx]
+                        idx += 1
+                        next
+                    end
+                    if code == '0'
+                        # Collect full entity (grouping POLYLINE/INSERT + VERTEX/ATTRIB + SEQEND).
+                        ent_pairs = [pairs[idx]]
+                        ent_type = v
+                        j = idx + 1
+                        has_seq = (ent_type == 'POLYLINE')
+                        while j < n
+                            c2, v2 = pairs[j]
+                            v2s = v2.strip
+                            if c2 == '0'
+                                if has_seq
+                                    ent_pairs << pairs[j]
+                                    j += 1
+                                    if v2s == 'SEQEND'
+                                        while j < n && pairs[j][0] != '0'
+                                            ent_pairs << pairs[j]
+                                            j += 1
+                                        end
+                                        break
+                                    end
+                                    next
+                                end
+                                break
+                            end
+                            has_seq = true if (ent_type == 'POLYLINE' || ent_type == 'INSERT') && c2 == '66' && v2s.to_i == 1
+                            ent_pairs << pairs[j]
+                            j += 1
+                        end
+
+                        entities_total += 1
+                        aci = na_resolve_entity_aci(ent_pairs, layer_colors)
+                        if wanted_aci[aci]
+                            out_pairs.concat(ent_pairs)
+                            entities_kept += 1
+                        else
+                            entities_dropped += 1
+                        end
+                        idx = j
+                        next
+                    end
+                end
+
+                section = nil if code == '0' && v == 'ENDSEC'
+                out_pairs << pairs[idx]
+                idx += 1
+            end
+
+            if wanted_aci && entities_kept.zero?
+                raise Na__McpError.new('not_found', "color_filter #{color_filter.inspect} matched 0 of #{entities_total} entities in #{File.basename(src_path)}.",
+                                       'Check the entity/layer ACI colours in the DXF (e.g. [1] for red) or omit color_filter.')
+            end
+
+            File.open(dst_path, 'wb') do |out|
+                out_pairs.each do |c, v_str|
+                    out.write(c)
+                    out.write("\r\n".b)
+                    out.write(v_str)
+                    out.write("\r\n".b)
+                end
+            end
+
+            {
+                'forced_units'     => force_units,
+                'forced_insunits'  => target_insunits,
+                'color_filter_aci' => color_filter,
+                'entities_total'   => entities_total,
+                'entities_kept'    => entities_kept,
+                'entities_dropped' => entities_dropped
+            }
+        end
+
+        def self.na_resolve_entity_aci(ent_pairs, layer_colors)
+            explicit_col = nil
+            layer_name = nil
+            ent_pairs.each do |code, val|
+                v = val.strip
+                break if code == '0' && !layer_name.nil? # stop at VERTEX/ATTRIB sub-entity
+
+                layer_name = v if code == '8' && layer_name.nil?
+                if code == '62' && explicit_col.nil?
+                    c = v.to_i
+                    explicit_col = c.abs if c != 0 && c != 256
+                end
+            end
+            return explicit_col if explicit_col
+
+            layer_name ? (layer_colors[layer_name.downcase] || 7) : 7
+        end
+        private_class_method :na_resolve_entity_aci
 
         def self.na_dxf_added_entry(entity, ctx)
             container_path = Na__Serializer.Na__Serializer__ContainerPath(ctx, entity)
