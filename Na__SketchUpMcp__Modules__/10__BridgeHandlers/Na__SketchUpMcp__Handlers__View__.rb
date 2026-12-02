@@ -93,6 +93,9 @@ module Na__SketchUpMcp
             'InactiveFade'   => 0.0
         }.freeze
 
+        NA_TURNAROUND_DEFAULT_VIEWS = %w[iso front right top bottom bottom_hidden].freeze
+        NA_TURNAROUND_ALLOWED_VIEWS = (NA_STANDARD_VIEWS.keys + %w[iso_hidden front_hidden right_hidden left_hidden back_hidden top_hidden bottom_hidden]).freeze
+
 # endregion -------------------------------------------------------------------
 
 # -----------------------------------------------------------------------------
@@ -433,6 +436,91 @@ module Na__SketchUpMcp
             end
             na_report_match_photo(result, photo_scene, model, params, overridden, ctx) if photo_scene
             result
+        end
+
+        # Capture multiple standard angles (including underside and Hidden Geometry ON)
+        # in one bridge round-trip for pure-Python contact-sheet stitching (1.0.52).
+        def self.Na__Handlers__View__CaptureTurnaround(params, ctx)
+            model = ctx[:model]
+            view = model.active_view
+            views = Na__Params.Na__Params__Array(params, 'views', NA_TURNAROUND_DEFAULT_VIEWS, min_items: 1, max_items: 12)
+            views.each do |vname|
+                unless NA_TURNAROUND_ALLOWED_VIEWS.include?(vname.to_s)
+                    raise Na__McpError.new('invalid_params', "Unknown turnaround view '#{vname}'.",
+                                           "Allowed views: #{NA_TURNAROUND_ALLOWED_VIEWS.join(', ')}.")
+                end
+            end
+            panel_w = Na__Params.Na__Params__Integer(params, 'panel_width', 640, min: 160, max: 1600)
+            panel_h = Na__Params.Na__Params__Integer(params, 'panel_height', 400, min: 120, max: 1200)
+            columns = Na__Params.Na__Params__Integer(params, 'columns', 3, min: 1, max: 4)
+            clean = Na__Params.Na__Params__Boolean(params, 'clean_capture', true)
+            antialias = Na__Params.Na__Params__Boolean(params, 'antialias', true)
+            tags_to_hide = na_tags_to_hide(model, params)
+            hidden_layers, _already = tags_to_hide.partition(&:visible?)
+            zoom_entities = if Na__Params.Na__Params__Has(params, 'zoom_ids')
+                                Na__EntityResolver.Na__EntityResolver__RequireEntities(model, Na__Params.Na__Params__IdArray(params, 'zoom_ids'), 'zoom_ids')
+                            else
+                                nil
+                            end
+            save_path = na_requested_save_path(params)
+            if save_path
+                expanded = File.expand_path(save_path)
+                expanded += '.png' if File.extname(expanded).empty?
+                if File.exist?(expanded) && !Na__Params.Na__Params__Boolean(params, 'overwrite', false)
+                    raise Na__McpError.new('file_error', "#{expanded} already exists.", 'Pass overwrite: true or choose another save_path.')
+                end
+                save_path = expanded
+            end
+
+            saved_camera = na_camera_copy(view.camera)
+            tmp_dir = Na__PathResolver.Na__PathResolver__EnsureDirectory(Na__PathResolver.Na__PathResolver__CapturesDirectory)
+            panels = []
+            started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+            begin
+                na_with_tags_hidden(hidden_layers, ctx) do
+                    views.each_with_index do |vname, idx|
+                        base_view, is_hidden = self.Na__Handlers__View__ParseTurnaroundView(vname)
+                        cam = na_camera_copy(saved_camera)
+                        cam.perspective = true
+                        na_standard_camera(cam, base_view, zoom_entities, model, ctx)
+                        view.camera = cam
+                        zoom_entities ? view.zoom(zoom_entities) : view.zoom_extents
+                        ro = clean ? NA_CLEAN_CAPTURE_OPTIONS.dup : {}
+                        ro['DrawHidden'] = is_hidden ? true : false
+                        panel_path = File.join(tmp_dir, "Na__SketchUpMcp__Turn__#{Time.now.strftime('%Y%m%d_%H%M%S')}_#{Random.rand(1_000_000)}_#{idx}.png")
+                        ok = na_with_rendering_options(model, ro, ctx) do
+                            view.write_image(filename: panel_path, width: panel_w, height: panel_h, antialias: antialias, transparent: false)
+                        end
+                        raise Na__McpError.new('operation_failed', "SketchUp could not render turnaround panel '#{vname}'.", 'Try smaller panel_width/panel_height.') unless ok && File.exist?(panel_path)
+
+                        label = is_hidden ? "#{base_view.upcase.tr('_', ' ')} (HIDDEN)" : base_view.upcase.tr('_', ' ')
+                        panels << { 'view' => vname.to_s, 'label' => label, 'path' => panel_path, 'width' => panel_w, 'height' => panel_h, 'hidden_geometry' => is_hidden }
+                    end
+                end
+            ensure
+                view.camera = saved_camera
+                view.invalidate
+            end
+            elapsed = (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round(2)
+            {
+                '_turnaround_panels' => panels,
+                '_turnaround_columns' => columns,
+                '_turnaround_save_path' => save_path,
+                'views' => views.map(&:to_s),
+                'panel_size' => [panel_w, panel_h],
+                'render_seconds' => elapsed,
+                'summary' => "Captured #{panels.length}-panel turnaround contact sheet (#{views.join(', ')}) in #{elapsed} s."
+            }
+        end
+
+        # Pure parser for turnaround view tokens: 'bottom_hidden' -> ['bottom', true].
+        def self.Na__Handlers__View__ParseTurnaroundView(vname)
+            text = vname.to_s
+            if text.end_with?('_hidden')
+                [text.sub(/_hidden\z/, ''), true]
+            else
+                [text, false]
+            end
         end
 
         # Build merged capture-only rendering_options hash (pure helper, tested offline).

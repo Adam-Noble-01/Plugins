@@ -1349,6 +1349,30 @@ check('category_tree: the whole view: categories in Configure\'s order holding p
 check('category_tree: a prefix nothing is named with is refused, naming the prefixes action',
       refusal('invalid_params') { OPS.Na__AgentOutliner__McpRead('category_tree', { 'prefix' => 'NOPE__Nothing' }) })
 
+# --- Copy for Agent from SketchUp (right-click menu and hotkey, 0.1.19) ---
+CFA = AO::Na__CopyForAgent
+check('copy for agent: the context menu handler was added once', ($NA_CONTEXT_HANDLERS || []).length == 1 && CFA.Na__Menu__Install == false)
+copied = nil
+CFA.define_singleton_method(:na_write_clipboard) { |text| copied = text }
+model.selection.clear
+nothing = CFA.Na__CopyForAgent__Run
+check('copy for agent: nothing selected copies nothing and says so in the status bar', !nothing[:success] && copied.nil? && Sketchup.status_text.to_s.include?('select'))
+model.selection.add(agent_box)
+done = CFA.Na__CopyForAgent__Run
+check('copy for agent: the selected object is copied with its id, type and the footer',
+      done[:success] && copied.include?("id #{agent_box.persistent_id}]") && copied.include?('1 object for the agent') && copied.include?('Tag: ') && copied.end_with?(AO::Na__ConfigStore.Na__Standards__All.dig('handoff', 'footer').to_s))
+check('copy for agent: the status bar says it was copied', Sketchup.status_text.to_s.include?('Copied 1 object'))
+menu_items = []
+fake_menu = Object.new
+fake_menu.define_singleton_method(:add_separator) { menu_items << :separator }
+fake_menu.define_singleton_method(:add_item) { |label, &block| menu_items << label }
+CFA.Na__Menu__Build(fake_menu)
+check('copy for agent: the right-click menu gets the item when a listed object is selected', menu_items == [:separator, 'Copy for Agent'])
+model.selection.clear
+menu_items.clear
+CFA.Na__Menu__Build(fake_menu)
+check('copy for agent: and nothing when none is', menu_items.empty?)
+
 report_and_exit
 raise "#{$NA_FAIL} checks failed" if $NA_FAIL > 0
 

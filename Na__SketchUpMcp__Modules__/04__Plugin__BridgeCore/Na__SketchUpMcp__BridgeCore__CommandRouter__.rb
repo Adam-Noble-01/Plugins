@@ -112,6 +112,7 @@ module Na__SketchUpMcp
             'view_get'              => [:Na__Handlers__View,         :Na__Handlers__View__Get],
             'view_set'              => [:Na__Handlers__View,         :Na__Handlers__View__Set],
             'view_capture'          => [:Na__Handlers__View,         :Na__Handlers__View__Capture],
+            'view_capture_turnaround' => [:Na__Handlers__View,       :Na__Handlers__View__CaptureTurnaround],
             'sketchup_send_action'  => [:Na__Handlers__Actions,      :Na__Handlers__Actions__SendAction],
             'model_undo'            => [:Na__Handlers__Actions,      :Na__Handlers__Actions__Undo],
             'ruby_eval'             => [:Na__Handlers__Ruby,         :Na__Handlers__Ruby__Eval],
@@ -131,7 +132,8 @@ module Na__SketchUpMcp
             'topology_audit'        => [:Na__Handlers__TopologyCleanup, :Na__Handlers__TopologyCleanup__Audit],
             'geometry_cleanup'      => [:Na__Handlers__TopologyCleanup, :Na__Handlers__TopologyCleanup__Cleanup],
             'bridge_claim'          => [:Na__Handlers__Claim,          :Na__Handlers__Claim__Manage],
-            'pattern_texture_bake'  => [:Na__Handlers__PatternBake,    :Na__Handlers__PatternBake__Run]
+            'pattern_texture_bake'  => [:Na__Handlers__PatternBake,    :Na__Handlers__PatternBake__Run],
+            'collision_audit'       => [:Na__Handlers__CollisionAudit, :Na__Handlers__CollisionAudit__Audit]
         }.freeze
 
         # Bridge commands that are not MCP tools in the registry.
@@ -157,7 +159,8 @@ module Na__SketchUpMcp
             'profile_tracer_library' => 'it writes the Profile Path Tracer library files, which cannot be rolled back with the batch; call it on its own',
             'input_pick'             => 'it hands SketchUp to Adam to click points and waits for him; call it on its own',
             'proposal_preview'       => 'it asks Adam in the Agent Outliner, whose own undo step would end the batch\'s; call it on its own',
-            'bridge_claim'           => 'claims coordinate concurrent agents outside model undo steps and cannot be rolled back with a batch; call it on its own'
+            'bridge_claim'           => 'claims coordinate concurrent agents outside model undo steps and cannot be rolled back with a batch; call it on its own',
+            'collision_audit'        => 'it runs zero-trace booleans inside an always-aborted operation; call it on its own'
         }.freeze
 
         NA_REFERENCE = /\A\$(\d+)((?:\.[A-Za-z0-9_]+)*)\z/.freeze
@@ -338,7 +341,25 @@ module Na__SketchUpMcp
 # REGION | Batch Execution
 # -----------------------------------------------------------------------------
 
+        # Refuse if expected_model was passed and matches neither the active model title nor path (1.0.52).
+        def self.Na__CommandRouter__CheckExpectedModel(params, ctx)
+            expected = Na__Params.Na__Params__String(params, 'expected_model', nil)
+            return if expected.nil? || expected.strip.empty?
+
+            model = ctx[:model]
+            title = model.title.to_s
+            path  = model.path.to_s
+            needle = expected.strip.downcase
+            return if title.downcase.include?(needle) || path.downcase.include?(needle)
+
+            label = title.empty? ? '(untitled)' : title
+            raise Na__McpError.new('context_error',
+                                   "Active SketchUp model is '#{label}', which does not match expected_model '#{expected}'.",
+                                   'Call sketchup_status(select_pid: ...) to switch to the intended SketchUp window before retrying.')
+        end
+
         def self.na_run_batch(params, ctx)
+            self.Na__CommandRouter__CheckExpectedModel(params, ctx)
             steps = Na__Params.Na__Params__Array(params, 'steps', nil, required: true, min_items: 1, max_items: 200)
             atomic = Na__Params.Na__Params__Boolean(params, 'atomic', true)
             stop_on_error = Na__Params.Na__Params__Boolean(params, 'stop_on_error', true)

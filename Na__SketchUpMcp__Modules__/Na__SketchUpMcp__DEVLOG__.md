@@ -3,6 +3,41 @@
 
 ## Version History
 
+## Na SketchUp MCP | Version 1.0.52 - 02-Dec-2026 - Native 3D Collision Audit (`collision_audit`), Multi-Angle Turnaround Contact Sheets (`view_capture_turnaround`), Self-Intersection & Under-Segmented Topology Checks, and `expected_model` Multi-Window Safety Guard
+
+### Context
+VG03 Vale Rainwater Goods build (`Vale__DetailLibrary__AssetsZoo__1.2.0__.skp`, 02-Dec-2026):
+1. Validating `124` overlapping solid pairs required ad-hoc `ruby_eval` scripts and tripped SketchUp Ruby's `entities.grep(Sketchup::Vertex) == []` trap until switched to Edge endpoints.
+2. Concave inner-hopper cavity blisters were invisible from standard isometric captures and required manual underside and Hidden Geometry inspection.
+3. Coarse 12-segment (`30 deg`) M8 fixing bolts passed the `22.5 deg` unsmoothed-curve check because `30 deg > 22.5 deg`, yet looked visibly faceted up close.
+4. Opening a second project window (`Trusted__WhiteCardModel__0.2.0__`) alongside `AssetsZoo` risked silent cross-window writes unless every mutating call checked `model.title`.
+
+### Changed
+- **`collision_audit` (bridge, new, 98th tool):** Added `10__BridgeHandlers/Na__SketchUpMcp__Handlers__CollisionAudit__.rb`. Runs zero-trace native `Solid#intersect` checks inside an always-aborted operation using Edge-endpoint world AABBs, optional `cross_ids`, positive self-overlap control, and hard guards (`max_leaves`, `max_pairs`, `max_faces`, `budget_s`). Forbidden inside `batch_execute`.
+- **`view_capture_turnaround` (bridge + pure-stdlib Python stitcher, new, 99th tool):** Added `Na__Handlers__View__CaptureTurnaround` in `10__BridgeHandlers/Na__SketchUpMcp__Handlers__View__.rb` and pure-stdlib PNG decoder/composer `30__McpServer__Python/Na__SketchUpMcp__Server__ContactSheet__.py`. Captures up to 12 angles (default: `iso`, `front`, `right`, `top`, `bottom`, `bottom_hidden` with temporary `DrawHidden: true`), stitches them into one labelled contact-sheet PNG, restores camera and rendering options cleanly with zero undo steps, and deletes temp panels.
+- **`topology_audit` enhancements:** Added `under_segmented_max_deg` (default `35.0`, reporting advisory `under_segmented_edges` in `(smooth_angle_deg, 35.0]` to catch 12-seg bolts/beads) and `check_self_intersection: true` (zero-trace `intersect_with` self-probe inside an aborted operation to catch hollow inner-cavity poke-throughs).
+- **`expected_model` guard:** Added optional `expected_model` substring guard on `ruby_eval` and `batch_execute` (`Na__CommandRouter__CheckExpectedModel`), refusing with `context_error` before opening any operation if the active model title/path does not match.
+
+### Files Changed
+- `02__Plugin__CoreAppData/Na__SketchUpMcp__CoreAppData__AppConfig__.json` (`bridge_version` `1.0.52`)
+- `02__Plugin__CoreAppData/Na__SketchUpMcp__CoreAppData__ToolRegistry__.json` (`server.version` `1.0.52`, 99 tools, `property_since`)
+- `02__Plugin__CoreAppData/01__CoreAppLoaders/Na__SketchUpMcp__CoreAppLoaders__Main__.rb`
+- `04__Plugin__BridgeCore/Na__SketchUpMcp__BridgeCore__CommandRouter__.rb`
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__CollisionAudit__.rb` (new)
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__Ruby__.rb`
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__TopologyCleanup__.rb`
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__View__.rb`
+- `30__McpServer__Python/Na__SketchUpMcp__Server__ContactSheet__.py` (new)
+- `30__McpServer__Python/Na__SketchUpMcp__Server__ToolRunner__.py`
+- `40__Tests__Validation/Na__SketchUpMcp__Tests__BridgeCore__.rb.test`
+- `40__Tests__Validation/Na__SketchUpMcp__Tests__PythonServer__.py`
+- `AGENTS.md` (tool count `99`)
+
+### Validation Checklist for Adam
+1. Run **Extensions > Na SketchUp MCP > Reload Plugin Data** (`1.0.52`) and restart the MCP client so `collision_audit` and `view_capture_turnaround` (`99` tools) register cleanly.
+2. Offline suites (`ValidateApiUsage`, `RunRubyChecks`, `PythonServer`, `Main --check`, `node --check UiBridge__.js`) all passed.
+3. Live check in SketchUp: run `view_capture_turnaround` on a rainwater hopper (verify 6-panel grid with underside + Hidden Geometry), `collision_audit` on a rainwater assembly (verify `0.0 mm3` + zero undo steps), and `topology_audit(check_self_intersection: true)`.
+
 ## Na SketchUp MCP | Version 1.0.50 - 01-Dec-2026 - Reversible Pattern Texture Baker (`pattern_texture_bake`) for MAT000E Bespoke Pattern Textures
 
 ### Context

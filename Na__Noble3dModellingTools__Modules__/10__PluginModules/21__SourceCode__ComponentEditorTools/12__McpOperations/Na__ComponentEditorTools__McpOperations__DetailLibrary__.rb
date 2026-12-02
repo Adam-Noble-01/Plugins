@@ -222,6 +222,28 @@ module Na__ComponentEditorTools
             height_mm = ((bounds_max[2] - bounds_min[2])).round(2)
             today     = self.Na__ComponentEditorTools__TodayUk
 
+            existing_doc = self.Na__ComponentEditorTools__ReadJsonSafe(json_path)
+            is_sub_part  = if args.key?('is_sub_part')
+                               !!args['is_sub_part']
+                           else
+                               !!(existing_doc && existing_doc.dig('DetailAsset__Record__Identity', 'Identity__IsSubPart'))
+                           end
+
+            identity_block = {
+                'Identity__ValeId'       => vale_id,
+                'Identity__Tier'         => tier,
+                'Identity__Name'         => title,
+                'Identity__Slug'         => slug,
+                'Identity__Shelf'        => (args['shelf'] || self.Na__ComponentEditorTools__DefaultClassification(vale_id, tier)['shelf']).to_s,
+                'Identity__Collection'   => (args['collection'] || self.Na__ComponentEditorTools__DefaultClassification(vale_id, tier)['collection']).to_s,
+                'Identity__Range'        => (args['range'] || self.Na__ComponentEditorTools__DefaultClassification(vale_id, tier)['range']).to_s,
+                'Identity__Status'       => (args['status'] || 'Approved Standard').to_s,
+                'Identity__ApprovedBy'   => (args['approved_by'] || 'USR00000001').to_s,
+                'Identity__ApprovedOn'   => today,
+                'Identity__ThumbnailUrl' => args['thumbnail_url']
+            }
+            identity_block['Identity__IsSubPart'] = true if is_sub_part
+
             doc = {
                 'DetailAsset__Record__Meta' => {
                     'Meta__FileName'      => file_name,
@@ -230,19 +252,7 @@ module Na__ComponentEditorTools
                     'Meta__Created'       => today,
                     'Meta__Author'        => (args['author'] || 'Adam Noble - Noble Architecture').to_s
                 },
-                'DetailAsset__Record__Identity' => {
-                    'Identity__ValeId'       => vale_id,
-                    'Identity__Tier'         => tier,
-                    'Identity__Name'         => title,
-                    'Identity__Slug'         => slug,
-                    'Identity__Shelf'        => (args['shelf'] || 'Openings').to_s,
-                    'Identity__Collection'   => (args['collection'] || 'Doors and Windows').to_s,
-                    'Identity__Range'        => (args['range'] || 'Casement Window Details').to_s,
-                    'Identity__Status'       => (args['status'] || 'Approved Standard').to_s,
-                    'Identity__ApprovedBy'   => (args['approved_by'] || 'USR00000001').to_s,
-                    'Identity__ApprovedOn'   => today,
-                    'Identity__ThumbnailUrl' => args['thumbnail_url']
-                },
+                'DetailAsset__Record__Identity' => identity_block,
                 'DetailAsset__Record__Specification' => {
                     'Spec__Summary'          => (args['summary'] || "#{title} exported from SketchUp 2027.").to_s,
                     'Spec__GeometryNote'     => (args['geometry_note'] || 'Authored in SketchUp 2027 and exported via Na__ComponentEditorTools.').to_s,
@@ -279,6 +289,10 @@ module Na__ComponentEditorTools
             end
 
             rel_record_path = "#{tier_folder}/#{series_dir}/#{folder_name}/#{file_name}"
+            has_skp         = skp_saved || self.Na__ComponentEditorTools__DirHasExt?(File.dirname(cad_abs), %w[.skp], [folder_name])
+            has_cad         = self.Na__ComponentEditorTools__DirHasExt?(File.dirname(cad_abs), %w[.dxf .dwg], [folder_name])
+            thumb_rel       = args['thumbnail_url'] || self.Na__ComponentEditorTools__DetectThumbnailRel(record_dir, lib_root, vale_id)
+
             self.Na__ComponentEditorTools__UpsertMasterIndex(lib_root, {
                 'Item__ValeId'       => vale_id,
                 'Item__Tier'         => tier,
@@ -288,10 +302,17 @@ module Na__ComponentEditorTools
                 'Item__Collection'   => doc['DetailAsset__Record__Identity']['Identity__Collection'],
                 'Item__Range'        => doc['DetailAsset__Record__Identity']['Identity__Range'],
                 'Item__Status'       => doc['DetailAsset__Record__Identity']['Identity__Status'],
-                'Item__Keywords'     => Array(args['keywords'] || [vale_id.downcase, slug.downcase]),
-                'Item__ThumbnailUrl' => args['thumbnail_url'],
+                'Item__ApprovedOn'   => today,
                 'Item__DataPath'     => rel_record_path,
-                'Item__ApprovedOn'   => today
+                'Item__ThumbnailUrl' => thumb_rel,
+                'Item__SizeMm'       => [width_mm, depth_mm, height_mm],
+                'Item__ResourceIds'  => Array(doc['DetailAsset__Record__Specification']['Spec__ResourceIds'] || []),
+                'Item__PartCount'    => 1,
+                'Item__JointCount'   => 0,
+                'Item__IsSubPart'    => is_sub_part,
+                'Item__HasSkpSource' => has_skp,
+                'Item__HasCadSource' => has_cad,
+                'Item__Keywords'     => Array(args['keywords'] || [vale_id.downcase, slug.downcase])
             })
 
             {
@@ -331,7 +352,7 @@ module Na__ComponentEditorTools
 
             slug       = (args['slug'] || self.Na__ComponentEditorTools__ExtractSlug(raw_name, vale_id)).to_s
             title      = (args['name'] || self.Na__ComponentEditorTools__HumanizeSlug(slug)).to_s
-            series_dir = (args['series_folder'] || '21_1000__WindowArrangements').to_s
+            series_dir = (args['series_folder'] || self.Na__ComponentEditorTools__DefaultSeriesFolder(vale_id, 'assembly')).to_s
             folder_name = "#{vale_id}__#{slug}"
             file_name   = "#{folder_name}__AssemblyData__.json"
             record_dir  = File.join(lib_root, '04__Assemblies', series_dir, folder_name)
@@ -361,7 +382,14 @@ module Na__ComponentEditorTools
                 warnings
             )
 
-            today = self.Na__ComponentEditorTools__TodayUk
+            today        = self.Na__ComponentEditorTools__TodayUk
+            existing_doc = self.Na__ComponentEditorTools__ReadJsonSafe(json_path)
+            cfg_blk      = if args['configurator'].is_a?(Hash)
+                               args['configurator']
+                           elsif existing_doc && existing_doc['DetailAssembly__Record__Configurator'].is_a?(Hash)
+                               existing_doc['DetailAssembly__Record__Configurator']
+                           end
+
             doc = {
                 'DetailAssembly__Record__Meta' => {
                     'Meta__FileName'      => file_name,
@@ -375,9 +403,9 @@ module Na__ComponentEditorTools
                     'Identity__Tier'         => 'assembly',
                     'Identity__Name'         => title,
                     'Identity__Subtitle'     => (args['subtitle'] || "#{title} authored in SketchUp 2027.").to_s,
-                    'Identity__Shelf'        => (args['shelf'] || 'Openings').to_s,
-                    'Identity__Collection'   => (args['collection'] || 'Doors and Windows').to_s,
-                    'Identity__Range'        => (args['range'] || 'Casement Window Details').to_s,
+                    'Identity__Shelf'        => (args['shelf'] || self.Na__ComponentEditorTools__DefaultClassification(vale_id, 'assembly')['shelf']).to_s,
+                    'Identity__Collection'   => (args['collection'] || self.Na__ComponentEditorTools__DefaultClassification(vale_id, 'assembly')['collection']).to_s,
+                    'Identity__Range'        => (args['range'] || self.Na__ComponentEditorTools__DefaultClassification(vale_id, 'assembly')['range']).to_s,
                     'Identity__Departments'  => Array(args['departments'] || %w[Concept Technical Production Sales]),
                     'Identity__Status'       => (args['status'] || 'Approved Standard').to_s,
                     'Identity__ApprovedBy'   => (args['approved_by'] || 'USR00000001').to_s,
@@ -399,6 +427,7 @@ module Na__ComponentEditorTools
                     'Source__Cad2dFile'    => "ServerData__SourceCadFiles/#{folder_name}__.dxf"
                 }
             }
+            doc['DetailAssembly__Record__Configurator'] = cfg_blk if cfg_blk
 
             self.Na__ComponentEditorTools__EnsureDir(File.dirname(cad_abs))
             File.write(self.Na__ComponentEditorTools__IoPath(json_path), self.Na__ComponentEditorTools__FormatHouseJson(doc) + "\n", mode: 'w:UTF-8')
@@ -409,19 +438,39 @@ module Na__ComponentEditorTools
             end
 
             rel_record_path = "04__Assemblies/#{series_dir}/#{folder_name}/#{file_name}"
+            part_nodes      = nodes.select { |n| n.is_a?(Hash) && !n['Node__RefValeId'].to_s.strip.empty? }
+            cfg_refs        = if cfg_blk
+                                  %w[Configurator__VerticalBarRefId Configurator__HorizontalBarRefId].map { |k| cfg_blk[k].to_s.strip }.reject(&:empty?)
+                              else
+                                  []
+                              end
+            unique_refs     = (part_nodes.map { |n| n['Node__RefValeId'].to_s.strip } + cfg_refs).uniq.sort
+            part_count      = part_nodes.sum { |n| (n['Node__Quantity'] || 1).to_i }
+            has_skp         = skp_saved || self.Na__ComponentEditorTools__DirHasExt?(File.dirname(cad_abs), %w[.skp], [folder_name])
+            has_cad         = self.Na__ComponentEditorTools__DirHasExt?(File.dirname(cad_abs), %w[.dxf .dwg], [folder_name])
+            thumb_rel       = args['thumbnail_url'] || self.Na__ComponentEditorTools__DetectThumbnailRel(record_dir, lib_root, vale_id)
+
             self.Na__ComponentEditorTools__UpsertMasterIndex(lib_root, {
-                'Item__ValeId'       => vale_id,
-                'Item__Tier'         => 'assembly',
-                'Item__Name'         => title,
-                'Item__Subtitle'     => doc['DetailAssembly__Record__Identity']['Identity__Subtitle'],
-                'Item__Shelf'        => doc['DetailAssembly__Record__Identity']['Identity__Shelf'],
-                'Item__Collection'   => doc['DetailAssembly__Record__Identity']['Identity__Collection'],
-                'Item__Range'        => doc['DetailAssembly__Record__Identity']['Identity__Range'],
-                'Item__Status'       => doc['DetailAssembly__Record__Identity']['Identity__Status'],
-                'Item__Keywords'     => doc['DetailAssembly__Record__Identity']['Identity__Keywords'],
-                'Item__ThumbnailUrl' => args['thumbnail_url'],
-                'Item__DataPath'     => rel_record_path,
-                'Item__ApprovedOn'   => today
+                'Item__ValeId'          => vale_id,
+                'Item__Tier'            => 'assembly',
+                'Item__Name'            => title,
+                'Item__Subtitle'        => doc['DetailAssembly__Record__Identity']['Identity__Subtitle'],
+                'Item__Shelf'           => doc['DetailAssembly__Record__Identity']['Identity__Shelf'],
+                'Item__Collection'      => doc['DetailAssembly__Record__Identity']['Identity__Collection'],
+                'Item__Range'           => doc['DetailAssembly__Record__Identity']['Identity__Range'],
+                'Item__Departments'     => Array(doc['DetailAssembly__Record__Identity']['Identity__Departments'] || []),
+                'Item__Status'          => doc['DetailAssembly__Record__Identity']['Identity__Status'],
+                'Item__ApprovedOn'      => today,
+                'Item__DataPath'        => rel_record_path,
+                'Item__ThumbnailUrl'    => thumb_rel,
+                'Item__PartCount'       => part_count,
+                'Item__UniqueRefs'      => unique_refs,
+                'Item__JointCount'      => joints.length,
+                'Item__HasExplode'      => !!doc.dig('DetailAssembly__Record__Kinematics', 'Kinematics__ExplodeEnabled'),
+                'Item__HasConfigurator' => !!(cfg_blk && cfg_blk['Configurator__Enabled']),
+                'Item__HasSkpSource'    => has_skp,
+                'Item__HasCadSource'    => has_cad,
+                'Item__Keywords'        => doc['DetailAssembly__Record__Identity']['Identity__Keywords']
             })
 
             {
@@ -628,20 +677,57 @@ module Na__ComponentEditorTools
         end
 
 
-        def self.Na__ComponentEditorTools__WalkMeshEntities(entities, xf, origin_pt, vertices_mm, normals_out, uvs_out, faces_out, edges_out, seen_edges, mat_counts, edge_mats)
+        # HELPER FUNCTION | True Signed Volume of a Closed Face Container
+        # ------------------------------------------------------------
+        # SketchUp's Group#volume is unsigned (always >= 0 even when every face
+        # normal points inward). Signed tetrahedron volume detects wholly
+        # inside-out manifold solids cleanly without mutating the source .skp.
+        # ------------------------------------------------------------
+        def self.Na__ComponentEditorTools__SignedVolume(entities)
+            sv = 0.0
+            entities.each do |ent|
+                next unless ent.is_a?(Sketchup::Face)
+                pm = ent.mesh(0)
+                next unless pm && pm.count_polygons > 0
+                (1..pm.count_polygons).each do |poly_i|
+                    poly = pm.polygon_at(poly_i)
+                    next unless poly && poly.length >= 3
+                    p0 = pm.point_at(poly[0].abs)
+                    p1 = pm.point_at(poly[1].abs)
+                    p2 = pm.point_at(poly[2].abs)
+                    cx = p1.y * p2.z - p1.z * p2.y
+                    cy = p1.z * p2.x - p1.x * p2.z
+                    cz = p1.x * p2.y - p1.y * p2.x
+                    sv += p0.x * cx + p0.y * cy + p0.z * cz
+                end
+            end
+            sv / 6.0
+        end
+        # ------------------------------------------------------------
+
+        def self.Na__ComponentEditorTools__WalkMeshEntities(entities, xf, origin_pt, vertices_mm, normals_out, uvs_out, faces_out, edges_out, seen_edges, mat_counts, edge_mats, flip_faces = false)
             a = xf.to_a
             det = a[0] * (a[5] * a[10] - a[6] * a[9]) -
                   a[1] * (a[4] * a[10] - a[6] * a[8]) +
                   a[2] * (a[4] * a[9]  - a[5] * a[8])
             mirrored = det < 0.0
+            effective_flip = mirrored ^ flip_faces
 
             entities.each do |ent|
                 if ent.is_a?(Sketchup::Group) || ent.is_a?(Sketchup::ComponentInstance)
                     next if self.Na__ComponentEditorTools__HelperContainer?(ent)
                     sub_ents = ent.is_a?(Sketchup::Group) ? ent.entities : ent.definition.entities
+                    sub_flip = false
+                    if ent.is_a?(Sketchup::Group) && ent.manifold?
+                        su_vol = ent.volume.to_f
+                        if su_vol > 1.0e-6
+                            sv = self.Na__ComponentEditorTools__SignedVolume(sub_ents)
+                            sub_flip = (sv < -0.5 * su_vol)
+                        end
+                    end
                     self.Na__ComponentEditorTools__WalkMeshEntities(
                         sub_ents, xf * ent.transformation, origin_pt,
-                        vertices_mm, normals_out, uvs_out, faces_out, edges_out, seen_edges, mat_counts, edge_mats
+                        vertices_mm, normals_out, uvs_out, faces_out, edges_out, seen_edges, mat_counts, edge_mats, sub_flip
                     )
                 elsif ent.is_a?(Sketchup::Face)
                     pm = ent.mesh(7)
@@ -655,8 +741,9 @@ module Na__ComponentEditorTools
                         vz = ((pt_w.z - origin_pt.z) * NA_INCH_TO_MM).round(3)
 
                         n_local = pm.normal_at(pi) || ent.normal
+                        n_local = n_local.reverse if n_local.dot(ent.normal) < 0.0
                         nw = n_local.transform(xf)
-                        nw.reverse! if mirrored
+                        nw.reverse! if effective_flip
                         nw.normalize! if nw.length > 1.0e-8
 
                         uv_pt = pm.uv_at(pi, true)
@@ -678,7 +765,7 @@ module Na__ComponentEditorTools
                         i1 = local_map[poly[1].abs]
                         i2 = local_map[poly[2].abs]
                         next unless i0 && i1 && i2
-                        if mirrored
+                        if effective_flip
                             tri_indices.concat([i0, i2, i1])
                         else
                             tri_indices.concat([i0, i1, i2])
@@ -1302,8 +1389,92 @@ module Na__ComponentEditorTools
             p = path_str.to_s
             return p unless RUBY_PLATFORM =~ /mswin|mingw|cygwin/i
             return p if p.start_with?('\\\\?\\')
-            win_p = p.tr('/', '\\')
-            win_p.length >= 230 ? "\\\\?\\#{win_p}" : p
+            abs   = File.expand_path(p)
+            win_p = abs.tr('/', '\\')
+            return p if win_p.length < 230
+            win_p.start_with?('\\\\') ? "\\\\?\\UNC\\#{win_p[2..]}" : "\\\\?\\#{win_p}"
+        end
+
+
+        def self.Na__ComponentEditorTools__ReadJsonSafe(path_str)
+            io_p = self.Na__ComponentEditorTools__IoPath(path_str)
+            return nil unless File.file?(io_p)
+            JSON.parse(File.read(io_p, encoding: 'UTF-8'))
+        rescue StandardError
+            nil
+        end
+
+
+        def self.Na__ComponentEditorTools__DirHasExt?(dir_path, exts, expected_stems = [])
+            Array(expected_stems).each do |stem|
+                exts.each do |ext|
+                    cand = File.join(dir_path, "#{stem}__#{ext}")
+                    return true if File.file?(self.Na__ComponentEditorTools__IoPath(cand))
+                    cand_plain = File.join(dir_path, "#{stem}#{ext}")
+                    return true if File.file?(self.Na__ComponentEditorTools__IoPath(cand_plain))
+                end
+            end
+            io_dir = self.Na__ComponentEditorTools__IoPath(dir_path)
+            return false unless File.directory?(io_dir)
+            Dir.children(io_dir).any? do |name|
+                exts.include?(File.extname(name).downcase) &&
+                    File.file?(self.Na__ComponentEditorTools__IoPath(File.join(dir_path, name)))
+            end
+        rescue StandardError
+            false
+        end
+
+
+        def self.Na__ComponentEditorTools__DetectThumbnailRel(record_dir, lib_root, vale_id = nil)
+            thumb_dir = File.join(record_dir, 'Content__Thumbnails')
+            base = File.expand_path(lib_root).tr('\\', '/').sub(%r{/+\z}, '') + '/'
+            if vale_id && !vale_id.to_s.empty?
+                %w[.webp .png .svg].each do |ext|
+                    cand = File.join(thumb_dir, "#{vale_id}__Thumbnail__#{ext}")
+                    if File.file?(self.Na__ComponentEditorTools__IoPath(cand))
+                        full = File.expand_path(cand).tr('\\', '/')
+                        return full[base.length..] if full.start_with?(base)
+                    end
+                end
+            end
+            io_dir = self.Na__ComponentEditorTools__IoPath(thumb_dir)
+            return nil unless File.directory?(io_dir)
+            entries = Dir.children(io_dir).sort
+            hit = entries.find { |n| n.downcase.end_with?('.webp') } ||
+                  entries.find { |n| n.downcase.end_with?('.png') }  ||
+                  entries.find { |n| n.downcase.end_with?('.svg') }
+            return nil unless hit
+            full = File.expand_path(File.join(thumb_dir, hit)).tr('\\', '/')
+            full.start_with?(base) ? full[base.length..] : nil
+        rescue StandardError
+            nil
+        end
+
+
+        def self.Na__ComponentEditorTools__WalkForRecord(dir_path, vale_id)
+            io_dir = self.Na__ComponentEditorTools__IoPath(dir_path)
+            return nil unless File.directory?(io_dir)
+            prefix = "#{vale_id}__"
+            Dir.children(io_dir).sort.each do |name|
+                child    = File.join(dir_path, name)
+                io_child = self.Na__ComponentEditorTools__IoPath(child)
+                if File.directory?(io_child)
+                    next if name == 'ServerData__SourceCadFiles' || name == 'Content__Thumbnails'
+                    if name.start_with?(prefix)
+                        %w[ComponentData__.json ProductData__.json AssemblyData__.json FamilyData__.json].each do |sfx|
+                            cand = File.join(child, "#{name}__#{sfx}")
+                            return cand if File.file?(self.Na__ComponentEditorTools__IoPath(cand))
+                        end
+                    end
+                    hit = self.Na__ComponentEditorTools__WalkForRecord(child, vale_id)
+                    return hit if hit
+                elsif name.start_with?(prefix) && name.end_with?('Data__.json')
+                    return child
+                end
+            end
+            nil
+        rescue StandardError
+            nil
         end
 
 
@@ -1360,7 +1531,7 @@ module Na__ComponentEditorTools
                     return p if File.file?(self.Na__ComponentEditorTools__IoPath(p))
                 end
             end
-            Dir.glob(File.join(lib_root.tr('\\', '/'), '**', "#{vale_id}__*Data__.json")).first
+            self.Na__ComponentEditorTools__WalkForRecord(lib_root, vale_id)
         end
 
 
@@ -1379,7 +1550,11 @@ module Na__ComponentEditorTools
             vid   = item_entry['Item__ValeId'].to_s
             pos   = items.index { |x| x['Item__ValeId'].to_s == vid }
             if pos
-                items[pos] = items[pos].merge(item_entry)
+                merged = items[pos].merge(item_entry)
+                if item_entry['Item__ThumbnailUrl'].nil? && !items[pos]['Item__ThumbnailUrl'].nil?
+                    merged['Item__ThumbnailUrl'] = items[pos]['Item__ThumbnailUrl']
+                end
+                items[pos] = merged
             else
                 items << item_entry
             end
@@ -1442,9 +1617,27 @@ module Na__ComponentEditorTools
 
 
         def self.Na__ComponentEditorTools__DefaultSeriesFolder(vale_id, tier)
-            return '30_1000__IronmongeryHardware' if tier == 'product'
-            m = vale_id.match(/\A(\d{2})_(\d)/)
+            vid = vale_id.to_s
+            return '52_1000__RainwaterComponents' if vid.start_with?('52_')
+            return '53_1000__RainwaterAssemblies' if vid.start_with?('53_')
+            return '50_1000__RoofFinialsCrestings' if vid.start_with?('50_')
+            return '30_1000__IronmongeryHardware' if tier == 'product' || vid.start_with?('30_')
+            return '21_1000__WindowArrangements'  if tier == 'assembly' || vid.start_with?('21_')
+            m = vid.match(/\A(\d{2})_(\d)/)
             m ? "#{m[1]}_#{m[2]}000__WindowComponents" : '20_1000__WindowComponents'
+        end
+
+
+        def self.Na__ComponentEditorTools__DefaultClassification(vale_id, tier)
+            vid = vale_id.to_s
+            if vid.start_with?('52_', '53_')
+                return { 'shelf' => 'Roof', 'collection' => 'Rainwater Goods', 'range' => 'Cast Aluminium Rainwater Systems' }
+            elsif vid.start_with?('50_')
+                return { 'shelf' => 'Roof', 'collection' => 'Roof Finials', 'range' => 'Roof Ornament & Finials' }
+            elsif tier == 'product' || vid.start_with?('30_')
+                return { 'shelf' => 'Openings', 'collection' => 'Ironmongery', 'range' => 'ValeSpec Architectural Ironmongery' }
+            end
+            { 'shelf' => 'Openings', 'collection' => 'Doors and Windows', 'range' => 'Casement Window Details' }
         end
 
 

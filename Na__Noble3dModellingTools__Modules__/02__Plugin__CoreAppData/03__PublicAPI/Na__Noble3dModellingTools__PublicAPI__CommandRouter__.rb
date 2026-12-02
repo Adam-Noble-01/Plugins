@@ -156,6 +156,9 @@ module Na__Noble3dModellingTools
             when 'toggle_agent_outliner'                                                    # <-- The key Adam binds: open, or close when open
                 proc { ::Na__AgentOutliner.Na__AgentOutliner__ToggleDialog }
 
+            when 'copy_for_agent'                                                           # <-- Right-click menu item and the key Adam binds (0.1.19)
+                proc { ::Na__AgentOutliner.Na__AgentOutliner__CopyForAgent }
+
             when 'untag_specific_in_selection'
                 proc { Na__UntagSpecificInSelection.Na__UntagSpecificInSelection__Run }
 

@@ -30,6 +30,55 @@ anything here waits for an agent, so Send reaches an agent on its next SketchUp 
 # VERSION HISTORY
 # =============================================================================
 
+## Version 0.1.19 - 02-Dec-2026 - Copy for Agent in SketchUp's Right-Click Menu, and a Key You Bind
+
+### Asked For
+
+Adam, 02-Dec-2026, with a screenshot of SketchUp's own right-click menu on a selected group: "Update the agent outliner tool so in
+the right click context menu there is a function that does the same as the copy for agent function. And also add hotkey handler
+support so you can bind a key like with my other plugins".
+
+### What Changed
+
+- **Copy for Agent** is now in SketchUp's model right-click menu (after a separator) whenever the selection holds a group,
+  component, image or section plane. It copies the same text as the Outliner's button to the clipboard and says so in the
+  status bar (and in the page's toast when the Outliner is open).
+- **Hotkey:** a new Noble 3D Tools command `copy_for_agent`, in the command registry with `expose_to_hotkeys`, so it is in
+  Extensions > Na__Noble3dModellingTools > Copy for Agent and can be bound in Window > Preferences > Shortcuts, like Show or Hide
+  Agent Outliner. It works with the Outliner closed.
+- **Built in Ruby**, from the SketchUp selection, so neither the menu nor the key needs the dialog open
+  (`Na__CopyForAgent.Na__CopyForAgent__Text`, over `Na__Payload__Object`). The layout follows the page's text line for line:
+  header, model, per object its id, type, path, tag and size, what its standard name means, flag, the last six thread entries and
+  the last change, then the footer from the naming standards.
+- The menu handler is added once per SketchUp session (there is no remove), and calls the current code each time, so Reload
+  Plugin Data takes effect.
+- Nothing selected that the Outliner lists: nothing is copied, the status bar says so. (The page's button, with nothing
+  selected, copies what waits for an agent; the menu and key do not yet.)
+
+### Checked
+
+- Core suite 333 / 333 (5 new): handler added once; nothing selected copies nothing; a selected object's text carries its id,
+  tag and the standards footer; the menu item appears only with a listed object selected.
+- Ruby syntax compiles under 3.2.2; registry JSON parses.
+
+### What Offline Cannot Prove
+
+- The item in SketchUp's real right-click menu; the clipboard through clip.exe; a bound key firing.
+
+### Files
+
+- `01__AppCore/`: CopyForAgent (new), Main (require, `Na__AgentOutliner__CopyForAgent`, version)
+- `Na__Noble3dModellingTools__Modules__/02__Plugin__CoreAppData/`: UiCommandRegistry (command and hotkey entry), PublicAPI CommandRouter (`copy_for_agent`)
+- `tests/`: Core (5 checks), Doubles (`UI.add_context_menu_handler`)
+
+### Checklist For Adam
+
+- [ ] Reload Plugin Data in Noble 3D Tools (or restart SketchUp: the right-click item is added at load).
+- [ ] Select a group, right-click: Copy for Agent is at the bottom. Paste into Claude: ids, paths, tags, flags.
+- [ ] Window > Preferences > Shortcuts, search Copy for Agent, bind a key, press it with a group selected and the Outliner closed.
+
+Status: IMPLEMENTED - NOT YET VERIFIED IN SKETCHUP 2027
+
 ## Version 0.1.18 - 12-Nov-2026 - Group by Category: Coloured Cards for the Naming Prefixes; for Agents (agent_outliner category_tree)
 
 ### Asked For

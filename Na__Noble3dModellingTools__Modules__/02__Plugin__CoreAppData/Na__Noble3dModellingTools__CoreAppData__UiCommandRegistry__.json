@@ -485,6 +485,17 @@
             "expose_to_hotkeys" : true
         },
         {
+            "command_id"        : "copy_for_agent",
+            "command_name"      : "Na Noble3d - Agent Outliner - Copy for Agent",
+            "tooltip"           : "Copy the selected objects as text for a Claude agent (ids, paths, tags, flags, threads), the same as the Outliner's Copy for Agent button. Also in the right-click menu. Bind a key in Window > Preferences > Shortcuts (Extensions/Na__Noble3dModellingTools/Copy for Agent)",
+            "status_bar_text"   : "Copy the selected objects for an agent",
+            "menu_text"         : "Copy for Agent",
+            "short_name"        : "Copy for Agent",
+            "quick_launch"      : false,
+            "handler_key"       : "copy_for_agent",
+            "expose_to_hotkeys" : true
+        },
+        {
             "command_id"        : "untag_specific_in_selection",
             "command_name"      : "Na Noble3d - Untag Specific In Selection",
             "tooltip"           : "Selectively remove specific tags from the current selection while preserving all other tag assignments",
@@ -1440,6 +1451,10 @@
         },
         {
             "command_id"        : "toggle_agent_outliner",
+            "expose_to_hotkeys" : true
+        },
+        {
+            "command_id"        : "copy_for_agent",
             "expose_to_hotkeys" : true
         },
         {

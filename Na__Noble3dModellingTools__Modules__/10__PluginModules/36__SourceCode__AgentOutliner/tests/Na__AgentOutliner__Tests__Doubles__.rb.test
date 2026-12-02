@@ -64,6 +64,7 @@ module Geom
 end
 
 module UI
+    def self.add_context_menu_handler(&block); ($NA_CONTEXT_HANDLERS ||= []) << block; true; end
     $NA_TIMERS = []
     $NA_TIMER_ID = 0
     def self.start_timer(_delay, _repeat = false, &block)

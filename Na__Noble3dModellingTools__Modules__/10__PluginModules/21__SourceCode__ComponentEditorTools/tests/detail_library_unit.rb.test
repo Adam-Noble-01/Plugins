@@ -329,7 +329,7 @@ imp = DL.Na__ComponentEditorTools__ImportDetailToSketchUp(
 )
 check('Import 21_1001 succeeds as assembly') { imp['ok'] == true && imp['kind'] == 'assembly' }
 check('Import 21_1001 commits exactly one undo operation') { $na_fake_model.ops_started == 1 && $na_fake_model.ops_committed == 1 && $na_fake_model.ops_aborted == 0 }
-check('Import 21_1001 rebuilds all 15 child window/hardware definitions') { imp['rebuilt_parts'].length == 15 }
+check('Import 21_1001 rebuilds all 17 modular child window/hardware definitions') { imp['rebuilt_parts'].length == 17 }
 check('Import 21_1001 populates MAT and MTE materials in SketchUp') { $na_fake_model.materials.count >= 4 }
 
 # 4. Pre-flight AuditForDetailLibrary check on reconstructed assembly + deliberate fault
@@ -352,10 +352,118 @@ Dir.mktmpdir('vvdl_su_roundtrip') do |tmp_lib|
         'slug'              => 'WindowCasement__SideHungArrangement',
         'name'              => 'Side-Hung Casement Window Arrangement'
     )
+    idx_path = File.join(tmp_lib, 'ObjectLibrary__MasterIndex__.json')
+    idx_doc  = JSON.parse(File.read(idx_path, encoding: 'UTF-8'))
+    asm_item = Array(idx_doc['ObjectLibrary__MasterIndex__Items']).find { |it| it['Item__ValeId'] == '21_1001' }
+    cmp_item = Array(idx_doc['ObjectLibrary__MasterIndex__Items']).find { |it| it['Item__ValeId'] == '20_1001' }
+
     check('Forward ExportDetailAssembly writes AssemblyData__.json') { exp['ok'] && File.file?(exp['json_path']) }
     check('Forward ExportDetailAssembly preserves ROT hinge joint') { exp['joint_count'] >= 1 }
     check('Forward ExportDetailAssembly writes co-located .skp in ServerData__SourceCadFiles') { exp['skp_saved'] == true }
-    check('Forward ExportDetailAssembly updates ObjectLibrary__MasterIndex__.json') { File.file?(File.join(tmp_lib, 'ObjectLibrary__MasterIndex__.json')) }
+    check('Forward ExportDetailAssembly updates ObjectLibrary__MasterIndex__.json') { File.file?(idx_path) }
+    check('MasterIndex assembly entry computes Item__UniqueRefs for all child parts') do
+        asm_item && Array(asm_item['Item__UniqueRefs']).length >= 10 && Array(asm_item['Item__UniqueRefs']).include?('20_1001')
+    end
+    check('MasterIndex assembly entry sets PartCount, JointCount, HasExplode, HasSkpSource') do
+        asm_item && asm_item['Item__PartCount'].to_i >= 10 && asm_item['Item__JointCount'].to_i >= 1 &&
+            asm_item['Item__HasExplode'] == true && asm_item['Item__HasSkpSource'] == true
+    end
+    check('MasterIndex component entry sets SizeMm, PartCount, HasSkpSource') do
+        cmp_item && cmp_item['Item__SizeMm'].is_a?(Array) && cmp_item['Item__SizeMm'].length == 3 &&
+            cmp_item['Item__PartCount'] == 1 && cmp_item['Item__HasSkpSource'] == true
+    end
+
+    # 6. Re-export upsert check: stale MasterIndex entry updates UniqueRefs/counts and preserves ThumbnailUrl
+    stale_thumb = '04__Assemblies/21_1000__WindowArrangements/21_1001__WindowCasement__SideHungArrangement/Content__Thumbnails/21_1001__Thumbnail__.webp'
+    asm_item['Item__UniqueRefs']   = ['20_1001']
+    asm_item['Item__PartCount']    = 1
+    asm_item['Item__JointCount']   = 0
+    asm_item['Item__HasSkpSource'] = false
+    asm_item['Item__ThumbnailUrl'] = stale_thumb
+    File.write(idx_path, DL.Na__ComponentEditorTools__FormatHouseJson(idx_doc) + "\n", mode: 'w:UTF-8')
+
+    asm_json = JSON.parse(File.read(exp['json_path'], encoding: 'UTF-8'))
+    asm_json['DetailAssembly__Record__Configurator'] = {
+        'Configurator__Enabled'          => true,
+        'Configurator__VerticalBarRefId' => '20_1017'
+    }
+    File.write(exp['json_path'], DL.Na__ComponentEditorTools__FormatHouseJson(asm_json) + "\n", mode: 'w:UTF-8')
+
+    DL.Na__ComponentEditorTools__ExportDetailAssembly(
+        'library_root'      => tmp_lib,
+        'definition_object' => asm_def,
+        'vale_id'           => '21_1001',
+        'slug'              => 'WindowCasement__SideHungArrangement',
+        'name'              => 'Side-Hung Casement Window Arrangement'
+    )
+    re_doc  = JSON.parse(File.read(idx_path, encoding: 'UTF-8'))
+    re_item = Array(re_doc['ObjectLibrary__MasterIndex__Items']).find { |it| it['Item__ValeId'] == '21_1001' }
+    check('Re-export recomputes Item__UniqueRefs including configurator ref') do
+        re_item && Array(re_item['Item__UniqueRefs']).length >= 10 && Array(re_item['Item__UniqueRefs']).include?('20_1017')
+    end
+    check('Re-export recomputes PartCount, JointCount, HasSkpSource, HasConfigurator') do
+        re_item && re_item['Item__PartCount'].to_i >= 10 && re_item['Item__JointCount'].to_i >= 1 &&
+            re_item['Item__HasSkpSource'] == true && re_item['Item__HasConfigurator'] == true
+    end
+    check('Re-export preserves existing Item__ThumbnailUrl when thumbnail_url omitted') do
+        re_item && re_item['Item__ThumbnailUrl'] == stale_thumb
+    end
+end
+
+# 7. Deep Windows MAX_PATH (>275 chars) export + import roundtrip
+Dir.mktmpdir('vvdl_lp_') do |base_tmp|
+    deep_lib = File.join(
+        base_tmp,
+        'DetailLibrary__TestServer__LongSandboxRoot',
+        'Agents__port_8047__Sandbox__NestedCopy',
+        'Vale__ValeVision__DetailLibrary',
+        '10__ObjectLibrary__ValeStandards'
+    )
+    DL.Na__ComponentEditorTools__EnsureDir(deep_lib)
+    long_slug = 'Context__LowWallPackersAndFloorMassWithVeryLongSlugName'
+    lp_def = $na_fake_model.definitions.add("20_1099__#{long_slug}")
+    lp_def.entities.add_face([
+        Geom::Point3d.new(0, 0, 0),
+        Geom::Point3d.new(10, 0, 0),
+        Geom::Point3d.new(10, 10, 0),
+        Geom::Point3d.new(0, 10, 0)
+    ])
+    lp_exp = DL.Na__ComponentEditorTools__ExportDetailAsset(
+        'library_root'      => deep_lib,
+        'definition_object' => lp_def,
+        'vale_id'           => '20_1099',
+        'slug'              => long_slug,
+        'name'              => 'Long Path Component Test'
+    )
+    check('Deep >275-char path triggers extended-length IO cleanly') { lp_exp['json_path'].length > 275 && lp_exp['ok'] == true }
+    check('Deep >275-char ExportDetailAsset writes JSON and .skp safely') do
+        File.file?(DL.Na__ComponentEditorTools__IoPath(lp_exp['json_path'])) && lp_exp['skp_saved'] == true
+    end
+    # Also test FindRecordPath fallback walk when MasterIndex is absent + ImportDetailToSketchUp at >275 chars
+    File.delete(DL.Na__ComponentEditorTools__IoPath(File.join(deep_lib, 'ObjectLibrary__MasterIndex__.json')))
+    found_lp = DL.Na__ComponentEditorTools__FindRecordPath(deep_lib, '20_1099')
+    check('Deep >275-char FindRecordPath fallback locates record without MasterIndex') do
+        found_lp && File.file?(DL.Na__ComponentEditorTools__IoPath(found_lp))
+    end
+    lp_imp = DL.Na__ComponentEditorTools__ImportDetailToSketchUp(
+        'library_root'   => deep_lib,
+        'vale_id'        => '20_1099',
+        'place_in_model' => false
+    )
+    check('Deep >275-char ImportDetailToSketchUp reconstructs component cleanly') { lp_imp['ok'] == true && lp_imp['kind'] == 'asset' && lp_imp['rebuilt_parts'] == ['20_1099'] }
+
+    # Clean up exact deep files and dirs bottom-up via IoPath (Ruby Dir.children enforces MAX_PATH on Windows)
+    [lp_exp['skp_path'], lp_exp['json_path']].compact.each do |f|
+        io_f = DL.Na__ComponentEditorTools__IoPath(f)
+        File.delete(io_f) if File.file?(io_f)
+    end
+    cur_d = File.dirname(lp_exp['skp_path'])
+    while cur_d.length >= deep_lib.length
+        io_d = DL.Na__ComponentEditorTools__IoPath(cur_d)
+        Dir.rmdir(io_d) if File.directory?(io_d)
+        break if cur_d == deep_lib
+        cur_d = File.dirname(cur_d)
+    end
 end
 
 if $na_failures.empty?

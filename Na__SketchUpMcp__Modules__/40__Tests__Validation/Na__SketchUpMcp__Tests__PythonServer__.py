@@ -169,6 +169,21 @@ class NaFakeBridge:
                     'model': [[5.0, 5.0, 3995.0, 5.0], [3995.0, 5.0, 3995.0, 2595.0], [3995.0, 2595.0, 5.0, 2595.0], [5.0, 2595.0, 5.0, 5.0]]
                 }
             }}
+        if command == 'view_capture_turnaround':
+            views = params.get('views') or ['iso', 'front', 'bottom_hidden']
+            panels = []
+            for idx, v in enumerate(views):
+                p = os.path.join(self.connections_dir, 'turn_%d.png' % idx)
+                with open(p, 'wb') as handle:
+                    handle.write(NA_PNG_1X1)
+                panels.append({'view': v, 'label': v.upper(), 'path': p, 'width': 1, 'height': 1, 'hidden_geometry': v.endswith('_hidden')})
+            return {'id': rid, 'ok': True, 'result': {
+                '_turnaround_panels': panels,
+                '_turnaround_columns': params.get('columns', 3),
+                '_turnaround_save_path': params.get('save_path'),
+                'views': views,
+                'summary': 'Captured %d-panel turnaround' % len(panels)
+            }}
         return {'id': rid, 'ok': True, 'result': {'echo_command': command, 'echo_params': params}, 'warnings': ['fake warning'], 'undo': 'MCP: Fake'}
 
     def stop(self):
@@ -264,7 +279,7 @@ class NaMcpServerTests(unittest.TestCase):
 
     def test_tools_list(self):
         tools = self.session.request('tools/list')['result']['tools']
-        self.assertEqual(len(tools), 97)
+        self.assertEqual(len(tools), 99)
         for tool in tools:
             self.assertEqual(tool['inputSchema']['type'], 'object')
             self.assertNotIn('$use', json.dumps(tool['inputSchema']))
@@ -1511,6 +1526,42 @@ class NaWindowChoiceTests(unittest.TestCase):
             m = data['storeys'][fk]['metrics']
             self.assertAlmostEqual(m['ret_tot_m'] + m['alt_ex_m'] + m['demo_main_m'], m['ex_main_m'], delta=0.2)
             self.assertAlmostEqual(m['ret_tot_m'] + m['alt_tot_m'] + m['new_tot_m'], m['pr_tot_m'], delta=0.2)
+
+    def test_1052_collision_audit_turnaround_and_expected_model(self):
+        import Na__SketchUpMcp__Server__ContactSheet__ as Na__ContactSheet
+        session = self.session()
+        tools = {tool['name']: tool for tool in session.request('tools/list')['result']['tools']}
+        self.assertIn('collision_audit', tools)
+        self.assertIn('view_capture_turnaround', tools)
+        self.assertIn('expected_model', tools['ruby_eval']['inputSchema']['properties'])
+        self.assertIn('expected_model', tools['batch_execute']['inputSchema']['properties'])
+        self.assertIn('check_self_intersection', tools['topology_audit']['inputSchema']['properties'])
+        self.assertIn('under_segmented_max_deg', tools['topology_audit']['inputSchema']['properties'])
+
+        # collision_audit forbidden inside batch_execute
+        bad_batch = session.call('batch_execute', {'steps': [{'tool': 'collision_audit', 'arguments': {}}]})['result']
+        self.assertTrue(bad_batch['isError'])
+
+        # collision_audit forwards cleanly on its own
+        ca = session.call('collision_audit', {'ids': [10], 'max_leaves': 50, 'budget_s': 20.0})['result']
+        self.assertFalse(ca['isError'], ca['content'][0]['text'])
+        self.assertEqual(self.first.requests[-1]['command'], 'collision_audit')
+
+        # view_capture_turnaround stitches PNG panels into one inline contact sheet PNG and cleans up temp files
+        out_sheet = os.path.join(self.temp_dir, 'turnaround_test.png')
+        tr = session.call('view_capture_turnaround', {
+            'views': ['iso', 'front', 'bottom_hidden'], 'columns': 3, 'save_path': out_sheet, 'overwrite': True
+        })['result']
+        self.assertFalse(tr['isError'], tr['content'][0]['text'])
+        self.assertEqual(len(tr['content']), 2)
+        self.assertEqual(tr['content'][1]['type'], 'image')
+        self.assertEqual(tr['content'][1]['mimeType'], 'image/png')
+        self.assertTrue(os.path.isfile(out_sheet))
+        w, h, rgb = Na__ContactSheet.Na__ContactSheet__ReadPngRgb(out_sheet)
+        self.assertGreater(w, 20)
+        self.assertGreater(h, 20)
+        self.assertEqual(len(rgb), w * h * 3)
+        self.assertFalse(os.path.exists(os.path.join(self.first.connections_dir, 'turn_0.png')))
 
 # endregion -------------------------------------------------------------------
 

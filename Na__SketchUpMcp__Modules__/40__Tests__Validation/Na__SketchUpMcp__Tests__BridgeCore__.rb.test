@@ -150,6 +150,7 @@ NA_ROOT = $NA_MODULES_ROOT
     10__BridgeHandlers/Na__SketchUpMcp__Handlers__EdgeAudit__.rb
     10__BridgeHandlers/Na__SketchUpMcp__Handlers__CadFidelity__.rb
     10__BridgeHandlers/Na__SketchUpMcp__Handlers__PatternBake__.rb
+    10__BridgeHandlers/Na__SketchUpMcp__Handlers__CollisionAudit__.rb
 ].each { |relative| load File.join(NA_ROOT, relative) }
 
 # Keep test connection files and settings out of the real 91__UserConfig__LocalOnly.
@@ -2160,6 +2161,56 @@ na_check('pattern_texture_bake: routed, validates action enum, and reports unsup
         tool['input_schema']['properties']['action']['enum'] == pb::NA_ACTIONS &&
         na_refuses('invalid_params') { pb.Na__Handlers__PatternBake__Run({ 'action' => 'nope' }, ctx) } &&
         na_refuses('unsupported')    { pb.Na__Handlers__PatternBake__Run({ 'action' => 'status' }, ctx) }
+end
+
+na_check('collision_audit: routed, forbidden in batches, AabbOverlap? and Summarize pure logic (1.0.52)') do
+    ca = Na__SketchUpMcp::Na__Handlers__CollisionAudit
+    routes = Na__SketchUpMcp::Na__CommandRouter::NA_HANDLER_ROUTES
+    forbid = Na__SketchUpMcp::Na__CommandRouter::NA_BATCH_FORBIDDEN
+    tool = Na__SketchUpMcp::Na__ConfigLoader.Na__ConfigLoader__ToolByName('collision_audit')
+    b1 = [0.0, 0.0, 0.0, 100.0, 100.0, 100.0]
+    b_overlap = [50.0, 50.0, 50.0, 150.0, 150.0, 150.0]
+    b_touch   = [100.0, 0.0, 0.0, 200.0, 100.0, 100.0]
+    s_clean = ca.Na__Handlers__CollisionAudit__Summarize(
+        leaves_count: 6, candidate_count: 3, tested_count: 3, collisions: [], untested: [],
+        control_ok: true, incomplete: false, stop_reason: nil, elapsed_s: 0.42
+    )
+    s_hit = ca.Na__Handlers__CollisionAudit__Summarize(
+        leaves_count: 6, candidate_count: 3, tested_count: 3,
+        collisions: [{ 'a_name' => 'A', 'b_name' => 'B', 'volume_mm3' => 12.5 }], untested: [],
+        control_ok: true, incomplete: false, stop_reason: nil, elapsed_s: 0.50
+    )
+    routes['collision_audit'] == [:Na__Handlers__CollisionAudit, :Na__Handlers__CollisionAudit__Audit] &&
+        forbid.key?('collision_audit') &&
+        tool && tool['mutates'] == false &&
+        ca.Na__Handlers__CollisionAudit__AabbOverlap?(b1, b_overlap) == true &&
+        ca.Na__Handlers__CollisionAudit__AabbOverlap?(b1, b_touch) == false &&
+        s_clean['clean'] == true && s_clean['collisions_found'] == 0 &&
+        s_hit['clean'] == false && s_hit['collisions_found'] == 1
+end
+
+na_check('view_capture_turnaround & expected_model guard & topology self-intersection summary (1.0.52)') do
+    vh = Na__SketchUpMcp::Na__Handlers__View
+    tc = Na__SketchUpMcp::Na__Handlers__TopologyCleanup
+    cr = Na__SketchUpMcp::Na__CommandRouter
+    routes = cr::NA_HANDLER_ROUTES
+    fake_model = Struct.new(:title, :path).new('Vale__DetailLibrary__AssetsZoo__1.2.0__', 'D:/AssetsZoo.skp')
+    ctx_ok = { model: fake_model, warnings: [] }
+    cr.Na__CommandRouter__CheckExpectedModel({ 'expected_model' => 'AssetsZoo' }, ctx_ok)
+    wrong_refused = na_refuses('context_error') do
+        cr.Na__CommandRouter__CheckExpectedModel({ 'expected_model' => 'TrustedWhitecard' }, ctx_ok)
+    end
+    parsed_a = vh.Na__Handlers__View__ParseTurnaroundView('bottom_hidden')
+    parsed_b = vh.Na__Handlers__View__ParseTurnaroundView('iso')
+    sum_si = tc.Na__Handlers__TopologyCleanup__SummarizeRows([
+        { 'name' => 'Hopper', 'faces' => 100, 'edges' => 150, 'coplanar_hard_edges' => 0,
+          'unsmoothed_curved_edges' => 0, 'under_segmented_edges' => 12, 'self_intersection_edges' => 6,
+          'open_edges' => 0, 'non_manifold_edges' => 0, 'stray_edges' => 0, 'manifold' => true, 'det' => 1.0 }
+    ])
+    routes['view_capture_turnaround'] == [:Na__Handlers__View, :Na__Handlers__View__CaptureTurnaround] &&
+        parsed_a == ['bottom', true] && parsed_b == ['iso', false] &&
+        wrong_refused &&
+        sum_si['clean'] == false && sum_si['self_intersecting_solids'] == 1 && sum_si['under_segmented_edges'] == 12
 end
 
 # endregion -------------------------------------------------------------------

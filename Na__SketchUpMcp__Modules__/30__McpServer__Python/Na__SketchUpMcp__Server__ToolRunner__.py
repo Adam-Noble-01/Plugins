@@ -44,6 +44,7 @@ import time
 
 import Na__SketchUpMcp__Server__BridgeClient__ as Na__BridgeClientModule
 import Na__SketchUpMcp__Server__CadOverlay__ as Na__CadOverlay
+import Na__SketchUpMcp__Server__ContactSheet__ as Na__ContactSheet
 import Na__SketchUpMcp__Server__HeadlessSkp__ as Na__HeadlessSkp
 import Na__SketchUpMcp__Server__MatchPhoto__ as Na__MatchPhotoModule
 import Na__SketchUpMcp__Server__PlanOverlay__ as Na__PlanOverlay
@@ -75,7 +76,8 @@ NA_BATCH_FORBIDDEN = {'batch_execute': 'batches cannot nest', 'model_file': 'cal
                       'proposal_preview': 'it asks Adam in the Agent Outliner; call it on its own',
                       'assembly_run_edit': 'a run is built in one undo operation of its own, which would end the batch; call it on its own',
                       'point_cloud_ortho_plane': 'it captures in an undo operation it always aborts, then places the plane in its own; call it on its own',
-                      'bridge_claim': 'claims coordinate concurrent agents outside model undo steps; call it on its own'}
+                      'bridge_claim': 'claims coordinate concurrent agents outside model undo steps; call it on its own',
+                      'collision_audit': 'it runs zero-trace booleans inside an always-aborted operation; call it on its own'}
 
 # Tools whose action "wait" is answered by polling: (poll action, default wait_s, seconds between polls).
 NA_WAIT_TOOLS = {'input_pick': ('result', 180, 0.5), 'proposal_preview': ('status', 300, 2.0)}
@@ -163,6 +165,8 @@ class Na__ToolRunner:
                 return self.na_claim(tool, arguments)
             if name == 'cad_fidelity_audit':                         # 1.0.49: optional Red-over-Blue A/B PNG overlay
                 return self.na_cad_fidelity_audit(tool, arguments)
+            if name == 'view_capture_turnaround':                    # 1.0.52: pure-Python multi-angle contact sheet
+                return self.na_view_capture_turnaround(tool, arguments)
             return self.na_bridge_call(tool, arguments)
         except Na__BridgeClientModule.Na__BridgeError as error:
             return na_error_result(error.na_code, error.na_message, error.na_hint)
@@ -284,6 +288,23 @@ class Na__ToolRunner:
                             'cad_segments': rendered['cad_segments'],
                             'model_segments': rendered['model_segments']
                         }
+            patched = dict(response)
+            patched['result'] = result
+            return na_result_from_response(patched)
+        return na_result_from_response(response)
+
+    # --- view_capture_turnaround (1.0.52: pure-Python multi-angle contact sheet) --------
+
+    def na_view_capture_turnaround(self, tool, arguments):
+        response = self.na_bridge.Na__BridgeClient__Request(tool['name'], arguments, tool.get('timeout_s', 90))
+        if response.get('ok') and isinstance(response.get('result'), dict) and '_turnaround_panels' in response['result']:
+            result = dict(response['result'])
+            panels = result.pop('_turnaround_panels', None) or []
+            columns = result.pop('_turnaround_columns', arguments.get('columns', 3))
+            save_path = result.pop('_turnaround_save_path', arguments.get('save_path'))
+            sheet = Na__ContactSheet.Na__ContactSheet__Stitch(panels, columns=columns, output_path=save_path)
+            if sheet:
+                result.update(sheet)
             patched = dict(response)
             patched['result'] = result
             return na_result_from_response(patched)

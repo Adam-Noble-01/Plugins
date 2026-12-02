@@ -22,7 +22,9 @@ module Na__SketchUpMcp
 # -----------------------------------------------------------------------------
 
         NA_DEFAULT_SMOOTH_DEG    = 22.5
+        NA_DEFAULT_UNDER_SEG_DEG = 35.0
         NA_DEFAULT_COPLANAR_DEG  = 0.5
+        NA_SELF_INT_MAX_FACES    = 10_000
         NA_COPLANAR_DIST_INCHES  = 0.001   # ~0.0254 mm SketchUp coplanar tolerance
         NA_DEFAULT_MAX_DEPTH     = 16
         NA_DEFAULT_LIMIT         = 200
@@ -39,7 +41,9 @@ module Na__SketchUpMcp
         def self.Na__Handlers__TopologyCleanup__Audit(params, ctx)
             model            = ctx[:model]
             smooth_angle_deg = Na__Params.Na__Params__Number(params, 'smooth_angle_deg', NA_DEFAULT_SMOOTH_DEG, min: 0.0, max: 90.0)
+            under_seg_deg    = Na__Params.Na__Params__Number(params, 'under_segmented_max_deg', NA_DEFAULT_UNDER_SEG_DEG, min: 0.0, max: 90.0)
             coplanar_tol_deg = Na__Params.Na__Params__Number(params, 'coplanar_tol_deg', NA_DEFAULT_COPLANAR_DEG, min: 0.0, max: 5.0)
+            check_self_int   = Na__Params.Na__Params__Boolean(params, 'check_self_intersection', false)
             recursive        = Na__Params.Na__Params__Boolean(params, 'recursive', true)
             skip_helpers     = Na__Params.Na__Params__Boolean(params, 'skip_helpers', true)
             include_hidden   = Na__Params.Na__Params__Boolean(params, 'include_hidden', false)
@@ -57,16 +61,24 @@ module Na__SketchUpMcp
 
             rows = []
             seen_defs = {}
+            defns_by_row = {}
             targets.each do |inst|
                 na_audit_walk(
                     inst, [], '', 0, max_depth, recursive, skip_helpers, include_hidden,
-                    smooth_angle_deg, coplanar_tol_deg, preserve_mats, seen_defs, rows, ctx
+                    smooth_angle_deg, coplanar_tol_deg, preserve_mats, seen_defs, rows, ctx,
+                    under_seg_deg: under_seg_deg, defns_by_row: defns_by_row
                 )
+            end
+
+            if check_self_int && !rows.empty?
+                na_probe_self_intersections(model, rows, defns_by_row, ctx)
             end
 
             result = self.Na__Handlers__TopologyCleanup__SummarizeRows(rows, only_issues: only_issues, limit: limit)
             result['smooth_angle_deg'] = smooth_angle_deg.round(2)
+            result['under_segmented_max_deg'] = under_seg_deg.round(2)
             result['coplanar_tol_deg'] = coplanar_tol_deg.round(2)
+            result['check_self_intersection'] = check_self_int
             result['scope'] = Na__Params.Na__Params__Has(params, 'ids') ? "#{targets.length} target(s)" : 'entire model'
             result
         end
@@ -242,6 +254,9 @@ module Na__SketchUpMcp
             total_edges        = 0
             coplanar_hard      = 0
             unsmoothed_curved  = 0
+            under_seg_edges    = 0
+            self_int_edges     = 0
+            self_int_solids    = 0
             open_edges         = 0
             non_manifold_edges = 0
             stray_edges        = 0
@@ -254,29 +269,35 @@ module Na__SketchUpMcp
                 total_edges        += row['edges'].to_i
                 coplanar_hard      += row['coplanar_hard_edges'].to_i
                 unsmoothed_curved  += row['unsmoothed_curved_edges'].to_i
+                under_seg_edges    += row['under_segmented_edges'].to_i
+                si                  = row['self_intersection_edges'].to_i
+                self_int_edges     += si
+                self_int_solids    += 1 if si > 0
                 open_edges         += row['open_edges'].to_i
                 non_manifold_edges += row['non_manifold_edges'].to_i
                 stray_edges        += row['stray_edges'].to_i
                 non_manifold_cnt   += 1 if row['faces'].to_i > 0 && row['manifold'] == false
                 mirrored_cnt       += 1 if row['det'].is_a?(Numeric) && row['det'] < 0.0
 
-                has_issue = row['coplanar_hard_edges'].to_i > 0 || row['unsmoothed_curved_edges'].to_i > 0
+                has_issue = row['coplanar_hard_edges'].to_i > 0 || row['unsmoothed_curved_edges'].to_i > 0 || si > 0
                 issue_rows << row if has_issue
             end
 
             shown = only_issues ? issue_rows : rows
             truncated = shown.length > limit
-            clean = coplanar_hard.zero? && unsmoothed_curved.zero?
+            clean = coplanar_hard.zero? && unsmoothed_curved.zero? && self_int_solids.zero?
 
             summary = if clean
-                          format('Clean: %d faces, %d edges across %d group(s), 0 coplanar hard edges, 0 unsmoothed curved edges.',
-                                 total_faces, total_edges, rows.length)
+                          note = under_seg_edges > 0 ? " (#{under_seg_edges} advisory edge(s) in 22.5-35 deg band)" : ''
+                          format('Clean: %d faces, %d edges across %d group(s), 0 coplanar hard edges, 0 unsmoothed curved edges%s.',
+                                 total_faces, total_edges, rows.length, note)
                       else
                           offenders = issue_rows.first(5).map do |r|
-                              "#{r['name']}: #{r['coplanar_hard_edges']} coplanar, #{r['unsmoothed_curved_edges']} unsmoothed"
+                              si_txt = r['self_intersection_edges'].to_i > 0 ? ", #{r['self_intersection_edges']} self-int" : ''
+                              "#{r['name']}: #{r['coplanar_hard_edges']} coplanar, #{r['unsmoothed_curved_edges']} unsmoothed#{si_txt}"
                           end.join('; ')
-                          format('ISSUES: %d coplanar hard edge(s), %d unsmoothed curved edge(s) across %d of %d group(s) (%s).',
-                                 coplanar_hard, unsmoothed_curved, issue_rows.length, rows.length, offenders)
+                          format('ISSUES: %d coplanar hard edge(s), %d unsmoothed curved edge(s), %d self-intersecting solid(s) across %d of %d group(s) (%s).',
+                                 coplanar_hard, unsmoothed_curved, self_int_solids, issue_rows.length, rows.length, offenders)
                       end
 
             {
@@ -285,6 +306,9 @@ module Na__SketchUpMcp
                 'total_edges'             => total_edges,
                 'coplanar_hard_edges'     => coplanar_hard,
                 'unsmoothed_curved_edges' => unsmoothed_curved,
+                'under_segmented_edges'   => under_seg_edges,
+                'self_intersecting_solids' => self_int_solids,
+                'self_intersection_edges' => self_int_edges,
                 'open_edges'              => open_edges,
                 'non_manifold_edges'      => non_manifold_edges,
                 'stray_edges'             => stray_edges,
@@ -305,7 +329,8 @@ module Na__SketchUpMcp
 # -----------------------------------------------------------------------------
 
         def self.na_audit_walk(inst, parent_path, prefix, depth, max_depth, recursive, skip_helpers, include_hidden,
-                               smooth_angle_deg, coplanar_tol_deg, preserve_mats, seen_defs, rows, ctx)
+                               smooth_angle_deg, coplanar_tol_deg, preserve_mats, seen_defs, rows, ctx,
+                               under_seg_deg: NA_DEFAULT_UNDER_SEG_DEG, defns_by_row: nil)
             return unless inst && inst.valid?
             return if !include_hidden && !na_entity_shown?(inst)
 
@@ -325,6 +350,7 @@ module Na__SketchUpMcp
                 edges = defn.entities.grep(Sketchup::Edge)
                 coplanar_cnt   = 0
                 unsmoothed_cnt = 0
+                under_seg_cnt  = 0
                 open_cnt       = 0
                 non_man_cnt    = 0
                 stray_cnt      = 0
@@ -344,6 +370,8 @@ module Na__SketchUpMcp
                             coplanar_cnt += 1
                         elsif na_unsmoothed_curved_edge?(edge, coplanar_tol_deg, smooth_angle_deg)
                             unsmoothed_cnt += 1
+                        elsif under_seg_deg > smooth_angle_deg && na_unsmoothed_curved_edge?(edge, smooth_angle_deg, under_seg_deg)
+                            under_seg_cnt += 1
                         end
                     end
                 end
@@ -358,7 +386,7 @@ module Na__SketchUpMcp
                         vol_mm3 = (raw_vol * NA_CUBIC_MM_PER_CU_IN).round(1) if raw_vol > 0.0
                     end
 
-                    rows << {
+                    row = {
                         'id'                      => inst.persistent_id,
                         'name'                    => display,
                         'definition'              => defn.name.to_s,
@@ -369,6 +397,7 @@ module Na__SketchUpMcp
                         'edges'                   => edges.length,
                         'coplanar_hard_edges'     => coplanar_cnt,
                         'unsmoothed_curved_edges' => unsmoothed_cnt,
+                        'under_segmented_edges'   => under_seg_cnt,
                         'open_edges'              => open_cnt,
                         'non_manifold_edges'      => non_man_cnt,
                         'stray_edges'             => stray_cnt,
@@ -376,6 +405,8 @@ module Na__SketchUpMcp
                         'det'                     => det,
                         'volume_mm3'              => vol_mm3
                     }
+                    rows << row
+                    defns_by_row[row.object_id] = defn if defns_by_row
                 end
             end
 
@@ -387,11 +418,45 @@ module Na__SketchUpMcp
 
                 na_audit_walk(
                     child, inst_path, path_text, depth + 1, max_depth, recursive, skip_helpers, include_hidden,
-                    smooth_angle_deg, coplanar_tol_deg, preserve_mats, seen_defs, rows, ctx
+                    smooth_angle_deg, coplanar_tol_deg, preserve_mats, seen_defs, rows, ctx,
+                    under_seg_deg: under_seg_deg, defns_by_row: defns_by_row
                 )
             end
         end
         private_class_method :na_audit_walk
+
+        # Zero-trace self-intersection probe for hollow cast shells (1.0.52): clones
+        # each manifold definition inside an always-aborted op and checks whether
+        # intersect_with creates new crease edges (e.g. inner cavity poking out).
+        def self.na_probe_self_intersections(model, rows, defns_by_row, ctx)
+            candidates = rows.select do |r|
+                defn = defns_by_row[r.object_id]
+                defn && r['faces'].to_i > 0 && r['faces'].to_i <= NA_SELF_INT_MAX_FACES
+            end
+            return if candidates.empty?
+
+            Na__CommandRouter.Na__CommandRouter__WithAbortedOperation(ctx, 'MCP: Topology Self-Intersection Probe') do
+                work = model.entities.add_group
+                candidates.each do |row|
+                    defn = defns_by_row[row.object_id]
+                    grp = work.entities.add_group
+                    inst = grp.entities.add_instance(defn, Na__Coordinates.Na__Coordinates__Identity)
+                    inst.explode
+                    nested = grp.entities.select { |e| Na__EntityResolver.Na__EntityResolver__IsInstance(e) }
+                    grp.entities.erase_entities(nested) unless nested.empty?
+                    before_e = grp.entities.grep(Sketchup::Edge).length
+                    id_tr = Na__Coordinates.Na__Coordinates__Identity
+                    grp.entities.intersect_with(false, id_tr, grp.entities, id_tr, true, grp.entities.to_a)
+                    after_e = grp.entities.grep(Sketchup::Edge).length
+                    added = [after_e - before_e, 0].max
+                    row['self_intersection_edges'] = added
+                    grp.erase! if grp.valid?
+                rescue StandardError
+                    row['self_intersection_edges'] = nil
+                end
+            end
+        end
+        private_class_method :na_probe_self_intersections
 
         def self.na_world_transform(inst, inst_path, ctx)
             parent_chain = Na__Serializer.Na__Serializer__ContainerPath(ctx, inst_path.first)

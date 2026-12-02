@@ -59,6 +59,7 @@ require_relative '../06__McpOperations/Na__AgentOutliner__McpOperations__Payload
 require_relative '../06__McpOperations/Na__AgentOutliner__McpOperations__Main__'
 require_relative 'Na__AgentOutliner__AppCore__DialogManager__'
 require_relative 'Na__AgentOutliner__AppCore__ActionRouter__'
+require_relative 'Na__AgentOutliner__AppCore__CopyForAgent__'
 require_relative 'Na__AgentOutliner__AppCore__PluginReloader__'
 
 module Na__AgentOutliner
@@ -83,7 +84,7 @@ module Na__AgentOutliner
     # FUNCTION | The Version (a method, not a constant, so a reload updates it)
     # ------------------------------------------------------------
     def self.Na__AgentOutliner__Version
-        '0.1.18'
+        '0.1.19'
     end
     # ---------------------------------------------------------------
 
@@ -109,6 +110,13 @@ module Na__AgentOutliner
     rescue StandardError => error
         Na__AgentOutliner::Na__DebugTools.Na__Debug__Error('The Agent Outliner could not be shown or hidden.', error)
         { success: false, message: "Agent Outliner failed to show or hide: #{error.class}: #{error.message}" }
+    end
+    # ---------------------------------------------------------------
+
+    # FUNCTION | Copy the Selected Objects for an Agent (Noble 3D Tools: the key Adam binds, 0.1.19)
+    # ------------------------------------------------------------
+    def self.Na__AgentOutliner__CopyForAgent
+        Na__AgentOutliner::Na__CopyForAgent.Na__CopyForAgent__Run
     end
     # ---------------------------------------------------------------
 

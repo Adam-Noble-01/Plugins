@@ -45,6 +45,7 @@ module Na__SketchUpMcp
 # -----------------------------------------------------------------------------
 
         def self.Na__Handlers__Ruby__Eval(params, ctx)
+            Na__CommandRouter.Na__CommandRouter__CheckExpectedModel(params, ctx)
             code = Na__Params.Na__Params__String(params, 'code', nil, required: true)
             if code.length > NA_MAX_CODE_CHARS
                 raise Na__McpError.new('invalid_params', "code is #{code.length} characters; the limit is #{NA_MAX_CODE_CHARS}.", 'Split the work into several calls.')
