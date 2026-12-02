@@ -20,6 +20,13 @@
 #     Na__Cabinet__Handles            handle asset instances
 #     Na__Cabinet__Appliances         V2.7.6 housings: library appliance instances (17_1001 oven ...)
 #
+# OPENABLE FRONTS (V2.7.20, Na__CabinetConfig__InteractiveFronts true)
+#   Every door and drawer is built inside Na__Cabinet__Fronts in its own
+#   ADR__CabinetFixture__<id>__<front> > MOD001__... assembly, with its handle
+#   and drawer box inside the MOD, so TrueVision 3D and ValeVision 3D can open
+#   it on a press (Na__InteractionBuilder). Off, the hierarchy above is
+#   exactly as it was.
+#
 # COORDINATES
 # - Everything inside the definition is built in its own frame (the unit
 #   frame of Na__LayoutResolver: back-left corner at floor level, X along
@@ -47,6 +54,7 @@ require_relative 'Na__AssemblyStudio__Cabinetry__DrawerBoxBuilder__'
 require_relative 'Na__AssemblyStudio__Cabinetry__PlinthLegsBuilder__'
 require_relative 'Na__AssemblyStudio__Cabinetry__HandleBuilder__'
 require_relative 'Na__AssemblyStudio__Cabinetry__ApplianceBuilder__'
+require_relative 'Na__AssemblyStudio__Cabinetry__InteractionBuilder__'
 require_relative 'Na__AssemblyStudio__Cabinetry__DataSerializer__'
 
 module Na__AssemblyStudio
@@ -67,6 +75,7 @@ module Na__InteriorCabinetrySystem
         PlinthLegsBuilder = Na__AssemblyStudio::Na__InteriorCabinetrySystem::Na__PlinthLegsBuilder
         HandleBuilder     = Na__AssemblyStudio::Na__InteriorCabinetrySystem::Na__HandleBuilder
         ApplianceBuilder  = Na__AssemblyStudio::Na__InteriorCabinetrySystem::Na__ApplianceBuilder
+        InteractionBuilder = Na__AssemblyStudio::Na__InteriorCabinetrySystem::Na__InteractionBuilder
         DataSerializer    = Na__AssemblyStudio::Na__InteriorCabinetrySystem::Na__DataSerializer
 
         # V2.7.6: every board's edges are painted (the edge gate: no unpainted
@@ -96,7 +105,7 @@ module Na__InteriorCabinetrySystem
 
             unit_type  = LayoutResolver.na_effective(config)[:type]
             definition = model.definitions.add(Defaults.na_name_head(cabinet_id, unit_type))
-            na_build_into(definition.entities, config)
+            na_build_into(definition.entities, config, cabinet_id)
 
             instance = model.active_entities.add_instance(definition, transform)
             TagManager.na_apply_tag_to_entity(instance, :proposed_fixtures)
@@ -115,8 +124,9 @@ module Na__InteriorCabinetrySystem
         def self.na_update_cabinet(instance, config)
             return false unless instance && instance.valid?
             definition = instance.definition
+            cabinet_id = DataSerializer.na_get_id_from_instance(instance) || definition.name.to_s[/\AACB\d{3}/]
             definition.entities.clear!
-            na_build_into(definition.entities, config)
+            na_build_into(definition.entities, config, cabinet_id)
             DebugTools.na_debug_geometry("Rebuilt cabinet definition #{definition.name}")
             true
         rescue StandardError => e
@@ -147,21 +157,29 @@ module Na__InteriorCabinetrySystem
 
         # HELPER FUNCTION | Build Every Part of One Cabinet Into Entities
         # ------------------------------------------------------------
+        # V2.7.20: with Openable Fronts on, the fronts group is built by
+        # Na__InteractionBuilder (each door and drawer in its own ADR / MOD
+        # assembly) and the drawer boxes and handles go into those MODs; the
+        # cabinet id names the assemblies. Off, nothing here changes.
         # @return [Hash] the resolved layout
-        def self.na_build_into(entities, config)
+        def self.na_build_into(entities, config, cabinet_id = nil)
             layout    = LayoutResolver.na_resolve(config)
             materials = na_resolve_materials(config)
+            plan      = InteractionBuilder.na_plan(layout, config, cabinet_id)
 
             CarcassBuilder.na_build(layout, entities, materials)
-            FrontBuilder.na_build(layout, entities, materials)
-            DrawerBoxBuilder.na_build(layout, entities, materials)
+            built = plan ? InteractionBuilder.na_build_fronts(layout, entities, materials, plan) : nil
+            FrontBuilder.na_build(layout, entities, materials) unless built
+            DrawerBoxBuilder.na_build(layout, entities, materials, built && built[:box_targets])
             PlinthLegsBuilder.na_build_plinth(layout, entities, materials)
             PlinthLegsBuilder.na_build_legs(layout, entities, layout[:values][:leg_key], materials)
-            HandleBuilder.na_build(layout, entities, layout[:values][:handle_key], materials)
+            HandleBuilder.na_build(layout, entities, layout[:values][:handle_key], materials, built && built[:handle_targets])
             ApplianceBuilder.na_build(layout, entities)                          # <-- V2.7.6: a housing's library appliances
             na_paint_board_edges(entities)                                       # <-- V2.7.6: the edge gate
+            InteractionBuilder.na_paint_helpers(built)                           # <-- V2.7.20: the hinge and track markers back to red
 
             layout[:warnings].each { |warning| DebugTools.na_debug_warn("Cabinet layout: #{warning}") }
+            Array(plan && plan[:warnings]).each { |warning| DebugTools.na_debug_warn("Openable fronts: #{warning}") }
             layout
         end
         private_class_method :na_build_into

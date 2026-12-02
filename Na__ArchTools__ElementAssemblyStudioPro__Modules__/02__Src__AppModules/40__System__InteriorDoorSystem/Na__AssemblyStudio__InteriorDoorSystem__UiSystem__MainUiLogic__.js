@@ -803,7 +803,7 @@
     }
     // ---------------------------------------------------------------
 
-    // HELPER FUNCTION | Resolve the Active Leaf Count (Single = 1, Double = 2)
+    // HELPER FUNCTION | Resolve the Active Leaf Count (Single/Pocket = 1, Double = 2)
     // ------------------------------------------------------------
     function na_active_leaf_count() {
         return String(na_active_config['Na__DoorConfig__DoorType'] || 'Single').toLowerCase() === 'double' ? 2 : 1;

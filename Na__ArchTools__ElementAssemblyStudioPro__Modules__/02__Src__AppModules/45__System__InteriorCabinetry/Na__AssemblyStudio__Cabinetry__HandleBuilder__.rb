@@ -53,12 +53,18 @@ module Na__InteriorCabinetrySystem
 # REGION | Public API
 # -----------------------------------------------------------------------------
 
-        # FUNCTION | Place Every Handle (Nil When There Are None)
+        # FUNCTION | Place Every Handle (Nil When None Lands in the Group)
         # ------------------------------------------------------------
+        # V2.7.20: targets ({ front name => Entities }, from
+        # Na__InteractionBuilder) puts a handle inside its front's MOD group, so
+        # it moves with the door or drawer in TrueVision; the rest go in
+        # Na__Cabinet__Handles as before, and that group is only made when one
+        # does. A moved handle's edges take the board edge pass of
+        # Na__Cabinet__Fronts, the same dark grey (MTE103 L40).
         # @return [Sketchup::Group, nil]
-        def self.na_build(layout, entities, handle_key, materials)
+        def self.na_build(layout, entities, handle_key, materials, targets = nil)
             return nil if layout[:handles].empty?
-            definition = AssetMeshBuilder.na_handle_definition(handle_key)
+            definition = AssetMeshBuilder.na_handle_definition(handle_key, materials[:handle])
             unless definition
                 DebugTools.na_debug_warn("Handle asset '#{handle_key}' could not be built - handles skipped")
                 return nil
@@ -66,13 +72,18 @@ module Na__InteriorCabinetrySystem
             asset  = AssetLibrary.na_load(:handles, handle_key)
             length = AssetLibrary.na_metadata_value(asset, "Na__CabinetPlacement__Length_mm", 0).to_f
 
-            group = GeometryHelpers.na_add_group(entities, NA_GROUP_NAME)
+            group = nil
             layout[:handles].each do |handle|
-                instance = group.entities.add_instance(definition, na_handle_transform(handle, length))
+                target = targets && targets[handle[:front]]
+                unless target
+                    group ||= GeometryHelpers.na_add_group(entities, NA_GROUP_NAME)
+                    target  = group.entities
+                end
+                instance = target.add_instance(definition, na_handle_transform(handle, length))
                 instance.name     = "Na__Handle__#{handle[:front]}"
                 instance.material = materials[:handle] if materials[:handle]
             end
-            na_paint_edges(group)
+            na_paint_edges(group) if group
             group
         end
         # ---------------------------------------------------------------

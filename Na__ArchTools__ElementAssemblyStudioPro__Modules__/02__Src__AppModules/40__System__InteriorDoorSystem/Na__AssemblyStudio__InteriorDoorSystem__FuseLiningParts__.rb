@@ -25,6 +25,7 @@
 
 require 'sketchup.rb'
 require_relative '../03__AppUtils/Na__AssemblyStudio__AppUtils__DebugTools__'
+require_relative '../03__AppUtils/Na__AssemblyStudio__AppUtils__TagManager__'
 
 module Na__AssemblyStudio
 module Na__InteriorDoorSystem
@@ -35,6 +36,27 @@ module Na__InteriorDoorSystem
 # -----------------------------------------------------------------------------
 
         DebugTools = Na__AssemblyStudio::Na__AppUtils::Na__DebugTools
+        TagManager = Na__AssemblyStudio::Na__AppUtils::Na__TagManager
+
+# endregion -------------------------------------------------------------------
+
+# -----------------------------------------------------------------------------
+# REGION | Module Constants
+# -----------------------------------------------------------------------------
+
+        # Ordered adjacency chain so every sequential outer_shell step shares a
+        # full positive-area face with the accumulator (both 3-piece hinged
+        # linings and 6-piece split-jamb pocket door linings).
+        NA_LINING_FUSION_ORDER = [
+            "Na__Lining__Jamb_L",
+            "Na__Lining__Jamb_R",
+            "Na__Lining__Head",
+            "Na__Lining__Head_Front",
+            "Na__Lining__Head_TrackBridge",
+            "Na__Lining__Head_Back",
+            "Na__Lining__PocketJamb_Front",
+            "Na__Lining__PocketJamb_Back"
+        ].freeze
 
 # endregion -------------------------------------------------------------------
 
@@ -83,19 +105,23 @@ module Na__InteriorDoorSystem
 # REGION | Internal Helpers
 # -----------------------------------------------------------------------------
 
-        # HELPER FUNCTION | Collect Lining Section Groups by Name Prefix
+        # HELPER FUNCTION | Collect Lining Section Groups in Adjacency Order
         # ------------------------------------------------------------
         # @param entities [Sketchup::Entities] Lining container entities
-        # @return [Array<Sketchup::Group>] Groups matching the lining naming pattern
+        # @return [Array<Sketchup::Group>] Groups ordered so sequential outer_shell touches face-to-face
         def self.na_collect_lining_section_groups(entities)
-            target_names = ["Na__Lining__Jamb_L", "Na__Lining__Head", "Na__Lining__Jamb_R"]
-            groups = []
-
+            by_name = {}
             entities.grep(Sketchup::Group).each do |group|
-                groups << group if target_names.include?(group.name)
+                by_name[group.name] = group if NA_LINING_FUSION_ORDER.include?(group.name)
             end
 
-            groups
+            # Classic 3-piece hinged lining: keep Jamb_L -> Head -> Jamb_R so
+            # Head always bridges both jambs in order.
+            if by_name.key?("Na__Lining__Head")
+                return ["Na__Lining__Jamb_L", "Na__Lining__Head", "Na__Lining__Jamb_R"].filter_map { |n| by_name[n] }
+            end
+
+            NA_LINING_FUSION_ORDER.filter_map { |n| by_name[n] }
         end
         private_class_method :na_collect_lining_section_groups
         # ---------------------------------------------------------------
@@ -139,6 +165,7 @@ module Na__InteriorDoorSystem
 
             return nil unless accumulator && accumulator.valid?
             accumulator.name = result_name
+            TagManager.na_apply_tag_to_entity(accumulator, :door_lining) if defined?(TagManager)
             accumulator
         end
         private_class_method :na_sequential_outer_shell

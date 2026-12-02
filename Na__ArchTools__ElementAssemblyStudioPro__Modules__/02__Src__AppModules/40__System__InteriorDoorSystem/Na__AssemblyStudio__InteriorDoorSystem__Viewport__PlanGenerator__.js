@@ -59,13 +59,18 @@
     // the materials JSON has not yet loaded.
     var NA_WALL_FILL               = '#d8d8d8';                               // <-- Cool grey wall fill
     var NA_WALL_STROKE             = '#666666';                               // <-- Wall outline
+    var NA_POCKET_CAVITY_FILL      = '#f5f4f0';                               // <-- Concealed wall pocket cavity fill
     var NA_PANEL_STROKE            = '#5a4324';                               // <-- Door panel outline
     var NA_HANDLE_STROKE           = '#5a4324';                               // <-- Handle path outline
-    var NA_SWING_STROKE            = '#5a4324';                               // <-- Swing arc outline
+    var NA_SWING_STROKE            = '#5a4324';                               // <-- Swing arc / pocket slide arrow outline
     var NA_DIM_TEXT_COLOR          = '#333333';                               // <-- Dimension label colour
     var NA_FALLBACK_TIMBER_HEX     = '#D2B48C';                               // <-- Used only before swatches arrive
     var NA_FALLBACK_HANDLE_HEX     = '#C0AE8A';                               // <-- Unlacquered brass fallback for handle preview
     var NA_FALLBACK_HANDLE_RADIUS  = 12;                                      // <-- Visible fallback if Plan2D data is missing
+    var NA_POCKET_SLOT_CLEAR_MM    = 5;                                       // <-- Clearance per leaf face inside split pocket jamb
+    var NA_POCKET_MIN_STRIP_MM     = 6;                                       // <-- Minimum split pocket jamb strip thickness
+    var NA_POCKET_CLOSED_TUCK_MM   = 2;                                       // <-- Closed pocket leaf tuck into split pocket jamb
+    var NA_POCKET_CAVITY_EXTRA_MM  = 30;                                      // <-- Pocket cavity depth allowance beyond leaf width
     // ---------------------------------------------------------------
 
 // endregion -------------------------------------------------------------------
@@ -322,39 +327,119 @@
     }
     // ---------------------------------------------------------------
 
+    // SUB FUNCTION | Build Concealed Wall Pocket Cavity Layer
+    // ------------------------------------------------------------
+    // Draws the recessed wall pocket cavity on the slide side so the
+    // preview clearly reads as a pocket sliding door framed within the wall.
+    function na_build_pocket_cavity_layer(svg, layout) {
+        if (!layout.isPocket) return;
+
+        var stripDepth   = layout.pocketStripDepth;
+        var cavityHeight = Math.max(layout.panelThickness + 4, layout.wallDepth - (stripDepth * 2));
+        var cavityY      = layout.wallTopY + stripDepth;
+        var cavityWidth  = layout.pocketCavityDepth + layout.liningThickness;
+        var cavityX      = (layout.pocketSlideDirection === 'Left')
+            ? (layout.openingX - layout.pocketCavityDepth)
+            : (layout.openingX + layout.openingWidth - layout.liningThickness);
+
+        var cavityRect = na_make_svg('rect', {
+            x                  : cavityX,
+            y                  : cavityY,
+            width              : cavityWidth,
+            height             : cavityHeight,
+            fill               : NA_POCKET_CAVITY_FILL,
+            stroke             : NA_WALL_STROKE,
+            'stroke-width'     : 0.75,
+            'stroke-dasharray' : '14 8',
+            'data-na-role'     : 'pocket-cavity'
+        });
+        svg.appendChild(cavityRect);
+    }
+    // ---------------------------------------------------------------
+
     // SUB FUNCTION | Build Both Door Lining Plan Rectangles (Left + Right Jamb)
     // ------------------------------------------------------------
+    // Hinged doors draw two full-depth jamb blocks. Pocket doors draw a
+    // full-depth strike jamb on the closing side and twin split guide strips
+    // framing the central leaf slot on the pocket side.
     function na_build_lining_layers(svg, layout, palette) {
-        var leftLining = na_make_svg('rect', {
-            x      : layout.openingX,
-            y      : layout.wallTopY,
-            width  : layout.liningThickness,
-            height : layout.wallDepth,
-            fill   : palette.liningFill,
-            stroke : NA_PANEL_STROKE,
-            'stroke-width' : 0.75
-        });
-        var rightLining = na_make_svg('rect', {
-            x      : layout.openingX + layout.openingWidth - layout.liningThickness,
-            y      : layout.wallTopY,
-            width  : layout.liningThickness,
-            height : layout.wallDepth,
-            fill   : palette.liningFill,
-            stroke : NA_PANEL_STROKE,
-            'stroke-width' : 0.75
-        });
-        svg.appendChild(leftLining);
-        svg.appendChild(rightLining);
+        var leftX  = layout.openingX;
+        var rightX = layout.openingX + layout.openingWidth - layout.liningThickness;
+
+        if (!layout.isPocket) {
+            var leftLining = na_make_svg('rect', {
+                x      : leftX,
+                y      : layout.wallTopY,
+                width  : layout.liningThickness,
+                height : layout.wallDepth,
+                fill   : palette.liningFill,
+                stroke : NA_PANEL_STROKE,
+                'stroke-width' : 0.75
+            });
+            var rightLining = na_make_svg('rect', {
+                x      : rightX,
+                y      : layout.wallTopY,
+                width  : layout.liningThickness,
+                height : layout.wallDepth,
+                fill   : palette.liningFill,
+                stroke : NA_PANEL_STROKE,
+                'stroke-width' : 0.75
+            });
+            svg.appendChild(leftLining);
+            svg.appendChild(rightLining);
+            return;
+        }
+
+        var pocketOnLeft = (layout.pocketSlideDirection === 'Left');
+        var strikeX      = pocketOnLeft ? rightX : leftX;
+        var pocketJambX  = pocketOnLeft ? leftX  : rightX;
+        var stripDepth   = layout.pocketStripDepth;
+
+        svg.appendChild(na_make_svg('rect', {
+            x              : strikeX,
+            y              : layout.wallTopY,
+            width          : layout.liningThickness,
+            height         : layout.wallDepth,
+            fill           : palette.liningFill,
+            stroke         : NA_PANEL_STROKE,
+            'stroke-width' : 0.75,
+            'data-na-role' : 'pocket-strike-jamb'
+        }));
+
+        svg.appendChild(na_make_svg('rect', {
+            x              : pocketJambX,
+            y              : layout.wallTopY,
+            width          : layout.liningThickness,
+            height         : stripDepth,
+            fill           : palette.liningFill,
+            stroke         : NA_PANEL_STROKE,
+            'stroke-width' : 0.75,
+            'data-na-role' : 'pocket-split-jamb-top'
+        }));
+
+        svg.appendChild(na_make_svg('rect', {
+            x              : pocketJambX,
+            y              : layout.wallTopY + layout.wallDepth - stripDepth,
+            width          : layout.liningThickness,
+            height         : stripDepth,
+            fill           : palette.liningFill,
+            stroke         : NA_PANEL_STROKE,
+            'stroke-width' : 0.75,
+            'data-na-role' : 'pocket-split-jamb-bottom'
+        }));
     }
     // ---------------------------------------------------------------
 
     // SUB FUNCTION | Build the Closed-Position Door Panel Rectangle
     // ------------------------------------------------------------
-    // Drawn on the hinge side flush with the lining face.
+    // Drawn at layout.panelX (flush with hinge jamb for hinged doors, or
+    // tucked 2 mm into the split pocket jamb for pocket doors).
     function na_build_closed_panel(svg, layout, palette) {
-        var x = (layout.swingSide === 'Left')
-            ? layout.openingX + layout.liningThickness
-            : layout.openingX + layout.openingWidth - layout.liningThickness - layout.panelClearWidth;
+        var x = (typeof layout.panelX === 'number')
+            ? layout.panelX
+            : ((layout.swingSide === 'Left')
+                ? layout.openingX + layout.liningThickness
+                : layout.openingX + layout.openingWidth - layout.liningThickness - layout.panelClearWidth);
 
         var rect = na_make_svg('rect', {
             x      : x,
@@ -366,6 +451,116 @@
             'stroke-width' : 0.75
         });
         svg.appendChild(rect);
+    }
+    // ---------------------------------------------------------------
+
+    // SUB FUNCTION | Build Flush Pocket Pull Preview in Plan View
+    // ------------------------------------------------------------
+    // Renders twin low-profile face pull plates plus the leading-edge finger
+    // pull tab matching the 3D recessed pocket hardware.
+    function na_build_pocket_handle_preview(svg, leaf, palette, config) {
+        var pullStyle = String((config && config['Na__DoorConfig__PocketPullStyle']) || 'FlushRecessed').toLowerCase();
+        if (pullStyle === 'none') return;
+
+        if (pullStyle === 'assethandle') {
+            na_build_handle_preview(svg, leaf, palette, config);
+            return;
+        }
+
+        var pullWidth  = 42;
+        var pullDepth  = 2.5;
+        var pullLeftX  = leaf.handleX - (pullWidth / 2);
+
+        svg.appendChild(na_make_svg('rect', {
+            x              : pullLeftX,
+            y              : leaf.panelY - pullDepth,
+            width          : pullWidth,
+            height         : pullDepth,
+            fill           : palette.handleFill,
+            stroke         : NA_HANDLE_STROKE,
+            'stroke-width' : 0.6,
+            'data-na-role' : 'pocket-flush-pull'
+        }));
+
+        svg.appendChild(na_make_svg('rect', {
+            x              : pullLeftX,
+            y              : leaf.panelY + leaf.panelThickness,
+            width          : pullWidth,
+            height         : pullDepth,
+            fill           : palette.handleFill,
+            stroke         : NA_HANDLE_STROKE,
+            'stroke-width' : 0.6,
+            'data-na-role' : 'pocket-flush-pull'
+        }));
+
+        var edgeHeight = Math.min(18, Math.max(8, leaf.panelThickness * 0.4));
+        var edgeY      = leaf.panelY + ((leaf.panelThickness - edgeHeight) / 2);
+        var edgeX      = (leaf.pocketSlideDirection === 'Left')
+            ? (leaf.panelX + leaf.panelClearWidth)
+            : (leaf.panelX - 2);
+
+        svg.appendChild(na_make_svg('rect', {
+            x              : edgeX,
+            y              : edgeY,
+            width          : 2,
+            height         : edgeHeight,
+            fill           : palette.handleFill,
+            stroke         : NA_HANDLE_STROKE,
+            'stroke-width' : 0.6,
+            'data-na-role' : 'pocket-edge-pull'
+        }));
+    }
+    // ---------------------------------------------------------------
+
+    // SUB FUNCTION | Build Pocket Door Open Leaf Outline & Slide Arrow
+    // ------------------------------------------------------------
+    // Shows the retracted leaf outline inside the concealed wall pocket plus
+    // a room-side directional arrow matching UK architectural plan convention.
+    function na_build_pocket_open_and_arrow(svg, leaf) {
+        var dirSign = (leaf.pocketSlideDirection === 'Left') ? -1 : 1;
+        var openX   = leaf.panelX + (dirSign * leaf.pocketTravel);
+
+        svg.appendChild(na_make_svg('rect', {
+            x                  : openX,
+            y                  : leaf.panelY,
+            width              : leaf.panelClearWidth,
+            height             : leaf.panelThickness,
+            fill               : 'none',
+            stroke             : NA_PANEL_STROKE,
+            'stroke-width'     : 0.6,
+            'stroke-dasharray' : '8 5',
+            'data-na-role'     : 'pocket-open-panel'
+        }));
+
+        var arrowY      = leaf.wallTopY + leaf.wallDepth + 65;
+        var centreX     = leaf.openingX + (leaf.openingWidth / 2);
+        var arrowHalf   = Math.min(220, Math.max(100, leaf.panelClearWidth * 0.3));
+        var startX      = centreX - (dirSign * arrowHalf * 0.45);
+        var tipX        = centreX + (dirSign * arrowHalf);
+        var headLen     = 28;
+        var headHalfW   = 16;
+
+        svg.appendChild(na_make_svg('line', {
+            x1             : startX,
+            y1             : arrowY,
+            x2             : tipX,
+            y2             : arrowY,
+            stroke         : NA_SWING_STROKE,
+            'stroke-width' : 1.5,
+            'data-na-role' : 'pocket-slide-arrow'
+        }));
+
+        var headPath = 'M ' + (tipX - (dirSign * headLen)) + ' ' + (arrowY - headHalfW) +
+                       ' L ' + tipX + ' ' + arrowY +
+                       ' L ' + (tipX - (dirSign * headLen)) + ' ' + (arrowY + headHalfW);
+
+        svg.appendChild(na_make_svg('path', {
+            d              : headPath,
+            fill           : 'none',
+            stroke         : NA_SWING_STROKE,
+            'stroke-width' : 1.5,
+            'data-na-role' : 'pocket-slide-arrow-head'
+        }));
     }
     // ---------------------------------------------------------------
 
@@ -524,31 +719,44 @@
     // SUB FUNCTION | Compute the Plan View's Geometry Layout in mm
     // ------------------------------------------------------------
     function na_compute_layout(config) {
+        var doorType         = String((config && config['Na__DoorConfig__DoorType']) || 'Single').toLowerCase();
+        var isPocket         = (doorType === 'pocket');
         var openingWidth     = na_num(config, 'Na__DoorConfig__OpeningWidth_mm',    850);
         var wallDepth        = na_num(config, 'Na__DoorConfig__WallDepth_mm',       105);
         var liningThickness  = na_num(config, 'Na__DoorConfig__LiningThickness_mm',  35);
         var panelThickness   = na_num(config, 'Na__DoorConfig__PanelThickness_mm',   40);
         var swingSide        = (config && config['Na__DoorConfig__SwingSide']) || 'Right';
         var swingDirection   = String((config && config['Na__DoorConfig__SwingDirection']) || 'Inward').toLowerCase();
+        var pocketSlideDir   = (String((config && config['Na__DoorConfig__PocketSlideDirection']) || 'Left').toLowerCase() === 'right') ? 'Right' : 'Left';
+        var pocketOpenProj   = Math.max(0, na_num(config, 'Na__DoorConfig__PocketOpenProjection_mm', 60));
 
-        var openingX         = NA_WALL_PADDING_MM;
-        var totalWidth       = openingWidth + (NA_WALL_PADDING_MM * 2);
+        var panelClearWidth  = openingWidth - (liningThickness * 2);
+        var pocketCavityPad  = Math.max(NA_WALL_PADDING_MM, panelClearWidth + 160);
+        var leftWallPad      = (isPocket && pocketSlideDir === 'Left')  ? pocketCavityPad : NA_WALL_PADDING_MM;
+        var rightWallPad     = (isPocket && pocketSlideDir === 'Right') ? pocketCavityPad : NA_WALL_PADDING_MM;
+
+        var openingX         = leftWallPad;
+        var totalWidth       = leftWallPad + openingWidth + rightWallPad;
         var wallTopY         = NA_VIEW_VERTICAL_PAD_MM;
         var totalHeight      = wallDepth + (NA_VIEW_VERTICAL_PAD_MM * 2);
 
-        var panelClearWidth  = openingWidth - (liningThickness * 2);
+        var pocketSlotWidth  = panelThickness + (NA_POCKET_SLOT_CLEAR_MM * 2);
+        var pocketStripDepth = Math.max(NA_POCKET_MIN_STRIP_MM, (wallDepth - pocketSlotWidth) / 2);
+        var pocketTravel     = Math.max(0, panelClearWidth - pocketOpenProj);
+        var pocketCavityDep  = panelClearWidth + NA_POCKET_CAVITY_EXTRA_MM;
 
         // SVG Y AXIS NOTE:
         // Ruby 3D Y+ maps to the TOP of the SVG plan (small SVG Y), so the
         // mapping is: exterior (far / large Ruby Y) = small SVG Y (top) and
         // room (near / small Ruby Y) = large SVG Y (bottom).
         // Outward opens toward exterior (top / small Y); inward opens toward
-        // room (bottom / large Y).  Panel and hinge positions are set
-        // accordingly so the closed panel lies on the correct wall face and
-        // the swing arc bulges on the correct side.
+        // room (bottom / large Y). Pocket leaves ALWAYS centre in wall depth.
         var panelY;
         var hingeY;                                                            // <-- Hinge pivot Y: panel's hinge-side face (= wall face the hinge sits on)
-        if (swingDirection === 'outward') {
+        if (isPocket) {
+            panelY = wallTopY + ((wallDepth - panelThickness) / 2);            // <-- Pocket leaf centred inside wall thickness
+            hingeY = wallTopY + (wallDepth / 2);
+        } else if (swingDirection === 'outward') {
             panelY = wallTopY;                                                 // <-- Flush with TOP wall face (exterior side = small SVG Y); panel swings UP into exterior
             hingeY = wallTopY;                                                 // <-- Hinge on exterior face (top of wall strip)
         } else if (swingDirection === 'inward') {
@@ -559,10 +767,18 @@
             hingeY = wallTopY + (wallDepth / 2);                               // <-- Centred fallback
         }
 
-        var panelX           = (swingSide === 'Left')
-            ? openingX + liningThickness
-            : openingX + openingWidth - liningThickness - panelClearWidth;
-        var handleX          = (swingSide === 'Left')
+        var effectiveSide    = isPocket ? pocketSlideDir : swingSide;
+        var panelX;
+        if (isPocket) {
+            panelX = (pocketSlideDir === 'Left')
+                ? openingX + liningThickness - NA_POCKET_CLOSED_TUCK_MM
+                : openingX + liningThickness + NA_POCKET_CLOSED_TUCK_MM;
+        } else {
+            panelX = (swingSide === 'Left')
+                ? openingX + liningThickness
+                : openingX + openingWidth - liningThickness - panelClearWidth;
+        }
+        var handleX          = (effectiveSide === 'Left')
             ? panelX + panelClearWidth - 60
             : panelX + 60;
 
@@ -574,44 +790,50 @@
         //   * Outward -> rose on TOP face of panel (exterior side, small SVG Y).
         //     handleY sits on panelY (top of panel rect in SVG). Asset's
         //     local -Y body extends to smaller SVG Y = into exterior above wall.
-        //   * Inward  -> rose on BOTTOM face of panel (room side, large SVG Y).
-        //     handleY sits on panelY + panelThickness (bottom of panel rect).
-        //     Asset's local -Y body must be mirrored to +Y so the body
-        //     extends to larger SVG Y = into room below wall.
+        //   * Inward / Pocket (AssetHandle) -> rose on BOTTOM face of panel
+        //     (room side, large SVG Y). Asset's local -Y body is mirrored to +Y.
         var handleY;
         var handleMirrorY;
-        if (swingDirection === 'inward') {
+        if (isPocket || swingDirection === 'inward') {
             handleY       = panelY + panelThickness;                           // <-- Room face (bottom of panel in SVG)
             handleMirrorY = true;                                              // <-- Flip asset local Y so body extends into room (downward)
         } else {
             handleY       = panelY;                                            // <-- Exterior face (top of panel in SVG)
             handleMirrorY = false;                                             // <-- Asset's local -Y already extends into exterior (upward)
         }
-        var handleMirrorX    = (swingSide === 'Left');                         // <-- Mirror local X so the lever points out of the handed side
+        var handleMirrorX    = (effectiveSide === 'Left');                     // <-- Mirror local X so the lever points out of the handed side
 
         var layout = {
-            openingWidth     : openingWidth,
-            wallDepth        : wallDepth,
-            liningThickness  : liningThickness,
-            panelThickness   : panelThickness,
-            panelClearWidth  : panelClearWidth,
-            swingSide        : swingSide,
-            swingDirection   : swingDirection,
-            handleMirrorX    : handleMirrorX,
-            handleMirrorY    : handleMirrorY,
-            viewMinX         : 0,
-            viewMaxX         : totalWidth,
-            viewMinY         : 0,
-            viewMaxY         : totalHeight,
-            wallTopY         : wallTopY,
-            openingX         : openingX,
-            panelY           : panelY,
-            hingeY           : hingeY,
-            handleX          : handleX,
-            handleY          : handleY
+            doorType             : doorType,
+            isPocket             : isPocket,
+            pocketSlideDirection : pocketSlideDir,
+            pocketOpenProjection : pocketOpenProj,
+            pocketTravel         : pocketTravel,
+            pocketStripDepth     : pocketStripDepth,
+            pocketCavityDepth    : pocketCavityDep,
+            openingWidth         : openingWidth,
+            wallDepth            : wallDepth,
+            liningThickness      : liningThickness,
+            panelThickness       : panelThickness,
+            panelClearWidth      : panelClearWidth,
+            swingSide            : effectiveSide,
+            swingDirection       : swingDirection,
+            handleMirrorX        : handleMirrorX,
+            handleMirrorY        : handleMirrorY,
+            viewMinX             : 0,
+            viewMaxX             : totalWidth,
+            viewMinY             : 0,
+            viewMaxY             : totalHeight,
+            wallTopY             : wallTopY,
+            openingX             : openingX,
+            panelX               : panelX,
+            panelY               : panelY,
+            hingeY               : hingeY,
+            handleX              : handleX,
+            handleY              : handleY
         };
 
-        layout.leaves = na_compute_plan_leaves(layout, config);               // <-- One leaf (single) or two mirrored leaves (double)
+        layout.leaves = na_compute_plan_leaves(layout, config);               // <-- One leaf (single/pocket) or two mirrored leaves (double)
         return layout;
     }
     // ---------------------------------------------------------------
@@ -636,17 +858,25 @@
         var showSwingArc = na_bool(config, 'Na__DoorConfig__ShowSwingArc', true);
 
         na_build_wall_layers(svgElement, layout);
+        na_build_pocket_cavity_layer(svgElement, layout);
         na_build_lining_layers(svgElement, layout, palette);
 
-        // One pass per leaf: single door = one full-width leaf; double door
-        // = two mirrored half-width leaves drawn from layout.leaves.
+        // One pass per leaf: single/pocket door = one full-width leaf;
+        // double door = two mirrored half-width leaves drawn from layout.leaves.
         layout.leaves.forEach(function (leaf) {
             na_build_closed_panel(svgElement, leaf, palette);
-            na_build_handle_preview(svgElement, leaf, palette, config);
 
-            if (showSwingArc) {
-                na_build_open_panel_outline(svgElement, leaf);
-                na_build_swing_arc(svgElement, leaf);
+            if (layout.isPocket) {
+                na_build_pocket_handle_preview(svgElement, leaf, palette, config);
+                if (showSwingArc) {
+                    na_build_pocket_open_and_arrow(svgElement, leaf);
+                }
+            } else {
+                na_build_handle_preview(svgElement, leaf, palette, config);
+                if (showSwingArc) {
+                    na_build_open_panel_outline(svgElement, leaf);
+                    na_build_swing_arc(svgElement, leaf);
+                }
             }
         });
 

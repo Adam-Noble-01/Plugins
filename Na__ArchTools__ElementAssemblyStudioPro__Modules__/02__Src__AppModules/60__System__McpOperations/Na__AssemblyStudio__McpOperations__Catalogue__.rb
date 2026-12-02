@@ -149,7 +149,17 @@ module Na__McpOperations
         'Na__CabinetConfig__Section3Front'   => NA_SECTION_NOTE,
         'Na__CabinetConfig__Section4Front'   => NA_SECTION_NOTE,
         'Na__CabinetConfig__ShelfMaterialType' => 'Carcass (board shelves) or Glass (SSOT clear glass adjustable shelves using GlassShelfThickness_mm, default 10 mm; structural fixed/hat shelves stay carcass board).',
-        'Na__CabinetConfig__MirrorBack'      => 'None, OpenZones (SSOT mirror back inside open units and Open sections of Sections towers, stopping shelves flush in front of the mirror), or Full (all non-drawer interior zones, e.g. behind glass doors).'
+        'Na__CabinetConfig__MirrorBack'      => 'None, OpenZones (SSOT mirror back inside open units and Open sections of Sections towers, stopping shelves flush in front of the mirror), or Full (all non-drawer interior zones, e.g. behind glass doors).',
+        'Na__DoorConfig__DoorType'           => 'Single (hinged single leaf, default), Double (hinged pair), or Pocket (sliding pocket door into wall cavity with split pocket jamb, concealed overhead track slot, flush pulls and TrueVision MVE_ONLY animation).',
+        'Na__DoorConfig__PocketSlideDirection' => 'Pocket doors only: Left (-X along door local axis) or Right (+X along door local axis), specifying which side of the structural opening the leaf slides into inside the wall cavity.',
+        'Na__DoorConfig__PocketOpenProjection_mm' => 'Pocket doors only: millimetres of leading leaf edge left proud of the split pocket jamb when open (default 60 mm so flush and edge pulls stay accessible; 0 mm retracts flush).',
+        'Na__DoorConfig__PocketPullStyle'    => 'Pocket doors only: FlushRecessed (manifold flush recessed pulls on both faces plus leading-edge finger pull, default), AssetHandle (uses HandleAssetKey), or None.',
+        'Na__CabinetConfig__InteractiveFronts' => 'V2.7.20 Openable Fronts. false (the start; a cabinet built before 2.7.20 has no value and stays shut): every front is static. ' \
+                                                 'true: each door and drawer is built in its own ADR__CabinetFixture__<id>__<front> assembly (MOD + ROT hinge, or MOD + MVE track) with its handle and drawer box inside, ' \
+                                                 'so TrueVision 3D and ValeVision 3D open it on a press (click in Orbit, double-click in Walk and Fly, double-tap on touch). ' \
+                                                 'Fixtures never open as the viewer walks up to them, and plans draw them shut. inspect reports it under interaction; a run member is set on its element (its span instance_id), which every copy follows.',
+        'Na__CabinetConfig__InteractiveDoorAngle_deg' => 'V2.7.20, Openable Fronts on: how far each door swings open, 30 to 180 degrees (95, the start, clears a wall beside a run\'s end infill; 90 in a tight alcove). Left-hinged doors turn clockwise seen from above, right-hinged anticlockwise.',
+        'Na__CabinetConfig__InteractiveDrawerTravel_mm' => 'V2.7.20, Openable Fronts on: how far each drawer pulls out, 0 to 1000 mm. 0 (the start) is 80% of its drawer box (400 on a 500 box), or 60% of the carcass depth with no box built; more than the box warns.'
     }.freeze
 
 # endregion -------------------------------------------------------------------
@@ -409,6 +419,8 @@ module Na__McpOperations
         problems = []
         warnings = []
         checked  = {}
+        resolved_overrides = overrides.each_with_object({}) { |(raw_k, val), acc| acc[na_full_key(system, raw_k)] = val }
+        effective_layout_product = na_layout_product(system, product_key, base.merge(resolved_overrides))
         overrides.each do |raw_key, value|
             key = na_full_key(system, raw_key)
             if system == 'window_family' && NA_PRODUCT_FIELDS.include?(key)
@@ -428,8 +440,8 @@ module Na__McpOperations
             end
 
             products = control && control['products']
-            if products.is_a?(Array) && !products.empty? && !products.include?(na_layout_product(system, product_key, base.merge(checked)))
-                warnings << "#{key} is a #{products.join('/')} setting: it changes nothing on a #{product_key.tr('_', ' ')}."
+            if products.is_a?(Array) && !products.empty? && !products.include?(effective_layout_product)
+                warnings << "#{key} is a #{products.join('/')} setting: it changes nothing on a #{effective_layout_product.empty? ? product_key.tr('_', ' ') : effective_layout_product} #{product_key.tr('_', ' ')}."
             end
             checked[key] = value
         end
@@ -644,6 +656,7 @@ module Na__McpOperations
         layout   = na_layout_product(system, product_key, start)
 
         applies = lambda do |row|
+            return true if system == 'interior_door'                           # <-- Single, Double and Pocket all share type 'interior_door' via DoorType
             list = row['products']
             !list.is_a?(Array) || list.empty? || list.include?(layout)
         end

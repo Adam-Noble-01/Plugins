@@ -145,12 +145,15 @@
 // -----------------------------------------------------------------------------
 
     function na_compute_layout(config) {
+        var doorType         = String((config && config['Na__DoorConfig__DoorType']) || 'Single').toLowerCase();
+        var isPocket         = (doorType === 'pocket');
         var openingWidth     = na_num(config, 'Na__DoorConfig__OpeningWidth_mm',    850);
         var openingHeight    = na_num(config, 'Na__DoorConfig__OpeningHeight_mm',  2100);
         var liningThickness  = na_num(config, 'Na__DoorConfig__LiningThickness_mm',  35);
         var archOffset       = na_num(config, 'Na__DoorConfig__ArchitraveOffset_mm', 5);
         var archEnabled      = na_bool(config, 'Na__DoorConfig__ArchitraveEnabled', true);
         var swingSide        = (config && config['Na__DoorConfig__SwingSide'])  || 'Right';
+        var pocketSlideDir   = (String((config && config['Na__DoorConfig__PocketSlideDirection']) || 'Left').toLowerCase() === 'right') ? 'Right' : 'Left';
         var handleHeight     = na_num(config, 'Na__DoorConfig__HandleHeight_mm', 900);
 
         var totalWidth       = openingWidth + (NA_HORIZONTAL_PADDING_MM * 2);
@@ -166,33 +169,37 @@
         var panelTopY        = openingTopY + liningThickness;
         var panelBottomY     = openingBottomY;
 
-        var handleX = (swingSide === 'Left')
+        var effectiveSide = isPocket ? pocketSlideDir : swingSide;              // <-- Pocket leading edge sits opposite the slide direction
+        var handleX = (effectiveSide === 'Left')
             ? panelX + panelClearWidth - 60
             : panelX + 60;
         var handleY = panelBottomY - handleHeight;
-        var handleMirrorX = (swingSide === 'Left');                             // <-- Mirror local X so the asset lever + rose swap to the handed side
+        var handleMirrorX = (effectiveSide === 'Left');                         // <-- Mirror local X so the asset lever + rose swap to the handed side
 
         var layout = {
-            totalWidth       : totalWidth,
-            totalHeight      : totalHeight,
-            openingX         : openingX,
-            openingTopY      : openingTopY,
-            openingWidth     : openingWidth,
-            openingHeight    : openingHeight,
-            liningThickness  : liningThickness,
-            archOffset       : archOffset,
-            archEnabled      : archEnabled,
-            panelX           : panelX,
-            panelTopY        : panelTopY,
-            panelClearWidth  : panelClearWidth,
-            panelClearHeight : panelClearHeight,
-            swingSide        : swingSide,
-            handleX          : handleX,
-            handleY          : handleY,
-            handleMirrorX    : handleMirrorX
+            doorType             : doorType,
+            isPocket             : isPocket,
+            pocketSlideDirection : pocketSlideDir,
+            totalWidth           : totalWidth,
+            totalHeight          : totalHeight,
+            openingX             : openingX,
+            openingTopY          : openingTopY,
+            openingWidth         : openingWidth,
+            openingHeight        : openingHeight,
+            liningThickness      : liningThickness,
+            archOffset           : archOffset,
+            archEnabled          : archEnabled,
+            panelX               : panelX,
+            panelTopY            : panelTopY,
+            panelClearWidth      : panelClearWidth,
+            panelClearHeight     : panelClearHeight,
+            swingSide            : effectiveSide,
+            handleX              : handleX,
+            handleY              : handleY,
+            handleMirrorX        : handleMirrorX
         };
 
-        layout.leaves = na_compute_elevation_leaves(layout, config);            // <-- One leaf (single) or two half-width leaves (double)
+        layout.leaves = na_compute_elevation_leaves(layout, config);            // <-- One leaf (single/pocket) or two half-width leaves (double)
         return layout;
     }
 
@@ -433,6 +440,92 @@
     }
     // ---------------------------------------------------------------
 
+    // SUB FUNCTION | Build Pocket Door Recessed Flush Pull in Elevation
+    // ------------------------------------------------------------
+    // Mirrors the 3D flush pocket pull (42 mm x 150 mm outer escutcheon
+    // with 22 mm x 116 mm inner recessed finger well) placed 60 mm from the
+    // leading edge at HandleHeight_mm.
+    function na_build_pocket_handle_preview(svg, leaf, palette, config) {
+        var pullStyle = String((config && config['Na__DoorConfig__PocketPullStyle']) || 'FlushRecessed').toLowerCase();
+        if (pullStyle === 'none') return;
+
+        if (pullStyle === 'assethandle') {
+            na_build_handle_preview(svg, leaf, palette, config);
+            return;
+        }
+
+        var outerW = 42;
+        var outerH = 150;
+        var innerW = 22;
+        var innerH = 116;
+
+        svg.appendChild(na_make_svg('rect', {
+            x              : leaf.handleX - (outerW / 2),
+            y              : leaf.handleY - (outerH / 2),
+            width          : outerW,
+            height         : outerH,
+            rx             : 3,
+            ry             : 3,
+            fill           : palette.handleFill,
+            stroke         : NA_HANDLE_STROKE,
+            'stroke-width' : 0.9,
+            'data-na-role' : 'pocket-flush-pull'
+        }));
+
+        svg.appendChild(na_make_svg('rect', {
+            x              : leaf.handleX - (innerW / 2),
+            y              : leaf.handleY - (innerH / 2),
+            width          : innerW,
+            height         : innerH,
+            rx             : 2,
+            ry             : 2,
+            fill           : 'none',
+            stroke         : NA_HANDLE_STROKE,
+            'stroke-width' : 0.75,
+            'data-na-role' : 'pocket-flush-pull-recess'
+        }));
+    }
+    // ---------------------------------------------------------------
+
+    // SUB FUNCTION | Build Pocket Door Slide Direction Arrow on Elevation
+    // ------------------------------------------------------------
+    // Renders a crisp architectural sliding arrow across the upper-mid leaf
+    // face pointing into the wall pocket cavity (Left or Right).
+    function na_build_pocket_slide_arrow(svg, leaf) {
+        var dirSign  = (leaf.pocketSlideDirection === 'Left') ? -1 : 1;
+        var midX     = leaf.panelX + (leaf.panelClearWidth / 2);
+        var midY     = leaf.panelTopY + Math.round(leaf.panelClearHeight * 0.45);
+        var halfLen  = Math.min(130, Math.max(70, leaf.panelClearWidth * 0.2));
+        var startX   = midX - (dirSign * halfLen);
+        var tipX     = midX + (dirSign * halfLen);
+        var headLen  = 26;
+        var headHalf = 16;
+
+        svg.appendChild(na_make_svg('line', {
+            x1                 : startX,
+            y1                 : midY,
+            x2                 : tipX,
+            y2                 : midY,
+            stroke             : NA_PANEL_STROKE,
+            'stroke-width'     : 1.5,
+            'stroke-dasharray' : '12 6',
+            'data-na-role'     : 'pocket-slide-arrow'
+        }));
+
+        var headPath = 'M ' + (tipX - (dirSign * headLen)) + ' ' + (midY - headHalf) +
+                       ' L ' + tipX + ' ' + midY +
+                       ' L ' + (tipX - (dirSign * headLen)) + ' ' + (midY + headHalf);
+
+        svg.appendChild(na_make_svg('path', {
+            d              : headPath,
+            fill           : 'none',
+            stroke         : NA_PANEL_STROKE,
+            'stroke-width' : 1.5,
+            'data-na-role' : 'pocket-slide-arrow-head'
+        }));
+    }
+    // ---------------------------------------------------------------
+
     // SUB FUNCTION | Build Handle Preview (Asset Paths with Fallback Marker)
     // ------------------------------------------------------------
     function na_build_handle_preview(svg, layout, palette, config) {
@@ -488,13 +581,19 @@
         if (layout.archEnabled) na_build_architrave_outline(svgElement, layout);
         na_build_lining_u_shape(svgElement, layout, palette);
 
-        // One pass per leaf: single door = one full-width leaf; double door
-        // = two half-width leaves meeting at the opening centre. Each leaf
-        // gets its own panel rect, panel design and handle.
+        // One pass per leaf: single/pocket door = one full-width leaf;
+        // double door = two half-width leaves meeting at the opening centre.
+        // Each leaf gets its own panel rect, panel design and handle/pull.
         layout.leaves.forEach(function (leaf) {
             na_build_panel(svgElement, leaf, palette);
             na_build_panel_design(svgElement, leaf, config);
-            na_build_handle_preview(svgElement, leaf, palette, config);
+
+            if (layout.isPocket) {
+                na_build_pocket_handle_preview(svgElement, leaf, palette, config);
+                na_build_pocket_slide_arrow(svgElement, leaf);
+            } else {
+                na_build_handle_preview(svgElement, leaf, palette, config);
+            }
         });
 
         na_build_dimension_labels(svgElement, layout);

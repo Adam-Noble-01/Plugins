@@ -85,7 +85,7 @@ module Na__InteriorCabinetrySystem
         NA_DEFAULT_GLASS_MATERIAL_ID   = "MAT101__GenericGlass".freeze                   # <-- V2.7.15: SSOT clear glass for glazed doors & glass shelves
         NA_DEFAULT_MIRROR_MATERIAL_ID  = "MAT140__GenericMirror".freeze                  # <-- V2.7.15: SSOT mirror for mirrored Shaker doors & mirror backs
         NA_DEFAULT_HANDLE_MATERIAL_ID  = "MAT615__Metal__Ironmongery__Chrome".freeze
-        NA_DEFAULT_RAIL_MATERIAL_ID    = "MAT615__Metal__Ironmongery__Chrome".freeze     # <-- V2.7.18: wardrobe hanging rails default to Chrome independent of handle finish
+        NA_DEFAULT_RAIL_MATERIAL_ID    = "MAT617__Metal__Ironmongery__SatinChrome".freeze # <-- V2.7.18: wardrobe hanging rails default to non-reflective Satin Chrome (matches shower fixtures in TrueVision)
         NA_DEFAULT_LEG_MATERIAL_ID     = "MAT304__Paint__FarrowAndBall__DownPipe".freeze  # <-- Dark charcoal, standing in for black plastic legs
 
         NA_DEFAULT_LEG_ASSET_KEY       = "Na__Cabinetry__Leg__Type-01__AdjustablePlinthLeg__h150mm".freeze
@@ -199,8 +199,11 @@ module Na__InteriorCabinetrySystem
             "Na__CabinetConfig__CarcassMaterialId"      => NA_DEFAULT_CARCASS_MATERIAL_ID,
             "Na__CabinetConfig__GlassMaterialId"        => NA_DEFAULT_GLASS_MATERIAL_ID,     # <-- V2.7.15: SSOT glass material (MAT101__GenericGlass)
             "Na__CabinetConfig__MirrorMaterialId"       => NA_DEFAULT_MIRROR_MATERIAL_ID,    # <-- V2.7.15: SSOT mirror material (MAT140__GenericMirror)
-            "Na__CabinetConfig__RailMaterialId"         => NA_DEFAULT_RAIL_MATERIAL_ID,      # <-- V2.7.18: SSOT chrome hanging rail material (MAT615__Metal__Ironmongery__Chrome)
+            "Na__CabinetConfig__RailMaterialId"         => NA_DEFAULT_RAIL_MATERIAL_ID,      # <-- V2.7.18: SSOT Satin Chrome hanging rail material (MAT617__Metal__Ironmongery__SatinChrome)
             "Na__CabinetConfig__DrawerBoxesEnabled"     => true,
+            "Na__CabinetConfig__InteractiveFronts"      => false,                # <-- V2.7.20: doors and drawers openable in TrueVision / ValeVision (on a press, never by proximity)
+            "Na__CabinetConfig__InteractiveDoorAngle_deg"  => 95,                # <-- V2.7.20: how far a door swings open (30 to 180 degrees)
+            "Na__CabinetConfig__InteractiveDrawerTravel_mm" => 0,                # <-- V2.7.20: how far a drawer pulls out; 0 = 80% of its box (60% of the depth with no box)
             "Na__CabinetConfig__HousingApertureBase_mm"  => 870,                 # <-- V2.7.6 Housing fronts: floor to the lowest aperture (150 plinth + a 720 door)
             "Na__CabinetConfig__HousingLowerAppliance"   => NA_DEFAULT_HOUSING_LOWER_APPLIANCE,
             "Na__CabinetConfig__HousingLowerAperture_mm" => 145,

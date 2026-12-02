@@ -8,6 +8,17 @@
 ## Version History
 
 # ---------------------------------------------------------
+### GLB Builder Utility - Version 2.16.5 - 01-Dec-2026
+#### A Definition Holding a Door Assembly Is Never Instanced (Openable Cabinet Fronts Animate in Every Copy)
+Adam: "There should be a toggle that allows you to make a cabinet interactive or not. If you make it interactive, you should be able to open doors, slide doors, open drawers, etc." (01-Dec-2026, SK02 Ascott Gardens: the plant store's boiler cupboard and Bedroom 3's wardrobes).
+
+- Element Assembly Studio Pro 2.7.20 builds a cabinet with Openable Fronts with an `ADR__CabinetFixture__<id>__<front>` assembly for every door and drawer, inside the cabinet's `Na__Cabinet__Fronts` group. The door handler already finds an ADR at any depth, so a cabinet placed once exported its doors as animatable assemblies with no change.
+- An Assembly Run places every span of one panel type as an instance of ONE element definition (SK02's ARN035 holds ACB061 twice). A definition with 2+ placements went down the instancing path, whose shared mesh is extracted with no door detection, so every copy's doors and drawers were flattened into a static mesh.
+- `ComponentInstancing`: `Na__Instancing__RecursiveScan` no longer registers a definition that holds an ADR at any depth (`Na__Instancing__HoldsDoorAssembly?`, memoised per definition for each export call, skipping excluded children). Each placement is then flat-traversed and its ADRs reach the door handler with their own world matrices. The recursion still goes inside, so the cabinet's repeated legs and fittings are instanced exactly as before, and a cabinet with Openable Fronts off (no ADR) is instanced as before.
+- The copies' ADR nodes carry the same names: TrueVision 3D v2.190.11 and ValeVision 3D v2.99.23 tell them apart by object, and pair each mesh assembly with its linework by position.
+- Verified offline (SketchUp's Ruby 3.2.2, the plugin skill's doubles): a cabinet definition holding an ADR placed twice in a run is not instanced and neither placement is skipped; a cabinet with no ADR, its legs and an ordinary repeated chair are still instanced; 7 passed. With the guard removed the suite fails 2.
+
+# ---------------------------------------------------------
 ### GLB Builder Utility - Version 2.16.4 - 01-Dec-2026
 #### Neutral `[1.0, 1.0, 1.0]` Base Colour Factor on Unenriched Embedded Textures (`MAT000E__` Pattern Bake Parity)
 Adam: "We need to create an optional final step ... that can bake that texture and map to the roof planes at a decent enough quality, and gets exported to ValeVision / TrueVision 3D as a special bespoke texture/material asset as required." (01-Dec-2026, Telfer-Smith 64481 Rosemary roof bake).

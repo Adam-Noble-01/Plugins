@@ -177,6 +177,8 @@
     function na_is_handleless(cfg)  { return na_style(cfg) === 'Handleless'; }                                    // <-- V2.7.8
     function na_handleless_wall(cfg){ return na_is_handleless(cfg) && String(cfg[K + 'UnitType']) === 'Wall'; }
     function na_handleless_band(cfg){ return na_is_handleless(cfg) && na_is_housing(cfg); }
+    function na_has_moving_fronts(cfg) { return na_has_doors(cfg) || na_has_drawers(cfg); }                     // <-- V2.7.20: anything Openable Fronts can move
+    function na_is_openable(cfg)    { return cfg[K + 'InteractiveFronts'] === true && na_has_moving_fronts(cfg); }   // <-- V2.7.20
 
     // HELPER FUNCTION | Does the Layout Resolve to a Single Door Somewhere
     // ------------------------------------------------------------
@@ -300,6 +302,8 @@
     var NA_NEED_PLINTH   = { text: 'Include Plinth on',           fix: [[K + 'PlinthEnabled', true]] };
     var NA_NEED_LEGS     = { text: 'Include Legs on',             fix: [[K + 'LegsEnabled', true]] };
     var NA_NEED_HANGING  = { text: 'Inside: Hanging Rail',        fix: [[K + 'UnitType', 'Tower'], [K + 'TowerInterior', 'Hanging']] };
+    var NA_NEED_MOVING_FRONTS = { text: 'Fronts: doors or drawers',   fix: [] };                                    // <-- V2.7.20: an open unit or a bench has nothing to open
+    var NA_NEED_OPENABLE = { text: 'Openable in TrueVision on',   fix: [[K + 'InteractiveFronts', true]] };          // <-- V2.7.20
 
     var NA_SECTIONS = [
         {
@@ -596,15 +600,24 @@
         {
             key: 'output', title: 'Output',
             summary: function (cfg) {
-                if (!na_has_drawers(cfg)) return 'Carcass, fronts and fittings';
-                return cfg[K + 'DrawerBoxesEnabled'] === false ? 'Drawer fronts only' : 'Drawer boxes built';
+                var parts = [];
+                if (na_has_drawers(cfg)) parts.push(cfg[K + 'DrawerBoxesEnabled'] === false ? 'Drawer fronts only' : 'Drawer boxes built');
+                if (na_has_moving_fronts(cfg)) parts.push(na_is_openable(cfg) ? 'Openable in TrueVision' : 'Fronts stay shut in TrueVision');
+                return parts.length ? parts.join(' · ') : 'Carcass, fronts and fittings';
             },
             emptyNote: function () {
-                return 'Drawer boxes are the only optional part, and this unit has no drawers.';
+                return 'This unit has no doors or drawers, so nothing here applies.';
             },
             items: [
                 { id: K + 'DrawerBoxesEnabled', products: NA_FLOOR_PRODUCTS, kw: 'build drawer boxes lighter model',
-                  showIf: na_has_drawers, need: NA_NEED_DRAWERS }
+                  showIf: na_has_drawers, need: NA_NEED_DRAWERS },
+                // V2.7.20 Openable Fronts: off by default; on, TrueVision and ValeVision open each door and drawer on a press
+                { id: K + 'InteractiveFronts', products: NA_UNIT_PRODUCTS, kw: 'openable interactive open doors drawers click animate truevision valevision tour walkthrough boiler cupboard',
+                  showIf: na_has_moving_fronts, need: NA_NEED_MOVING_FRONTS },
+                { id: K + 'InteractiveDoorAngle_deg', tier: 2, products: NA_UNIT_PRODUCTS, kw: 'door opening angle swing degrees open interactive truevision',
+                  showIf: function (cfg) { return na_is_openable(cfg) && na_has_doors(cfg); }, need: NA_NEED_OPENABLE },
+                { id: K + 'InteractiveDrawerTravel_mm', tier: 2, products: NA_UNIT_PRODUCTS, kw: 'drawer pull out travel extension runner open interactive truevision',
+                  showIf: function (cfg) { return na_is_openable(cfg) && na_has_drawers(cfg); }, need: NA_NEED_OPENABLE }
             ]
         }
     ];

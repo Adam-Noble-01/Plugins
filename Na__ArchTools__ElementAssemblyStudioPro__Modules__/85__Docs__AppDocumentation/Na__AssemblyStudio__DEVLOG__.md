@@ -3,20 +3,104 @@
 
 
 # =============================================================================
-## Element Assembly Studio Pro | V2.7.18 - 30-Nov-2026 - Independent Chrome Hanging Rail Finish (`RailMaterialId`)
+## Element Assembly Studio Pro | V2.7.20 - 01-Dec-2026 - Openable Fronts: Cabinet Doors and Drawers That Open in TrueVision 3D and ValeVision 3D
 
 ### Context
-Adam, 30-Nov-2026, reviewing the SK02 Ascott Gardens Master Walk-In Wardrobe (`ARN034`):
-- "The rails need to be metal. They look like they're wood. Use the chrome."
+Adam, 01-Dec-2026, after the new door interactions in TrueVision 3D (v2.190.6 to v2.190.8):
+- "I want you to update Entity Studio Pro so fixtures can now have their doors opened... there should be a toggle that allows you to make a cabinet interactive or not. If you make it interactive, you should be able to open doors, slide doors, open drawers, etc."
+- "Have it off by default because you don't always want all of them openable. For example, I'm making a cupboard now that's got to have some plant inside of it, like a boiler surround cabinet. For the tour, I definitely need to be able to open it."
+- "Interior doors will always open by default when you walk up to them, unless toggled. Fixtures, however, have to be opened. Otherwise, if you went into a room, all the doors would be flapping all over the place."
+
+### New: Openable Fronts (`InteractiveFronts`, `InteractiveDoorAngle_deg`, `InteractiveDrawerTravel_mm`)
+- **`Na__CabinetConfig__InteractiveFronts`** (Output section, `Openable in TrueVision`, default `false`). Only a STORED true turns it on: a cabinet built before 2.7.20 has no value and builds exactly as before (`Na__Cabinet__Fronts`, `Na__Cabinet__Handles`, `Na__Cabinet__DrawerBoxes` as they were). Shown on every unit with doors or drawers (not an open unit or a bench).
+- **On**, every door and drawer is built inside `Na__Cabinet__Fronts` in its own assembly, the door naming contract the web apps' click-to-open engine reads (new `Cabinetry__InteractionBuilder__.rb`):
+  - `ADR__CabinetFixture__<ACB id>__<front name>` (the `CabinetFixture` token is how TrueVision and ValeVision know it is a fixture: it opens on a press only, never as the viewer walks up, and plans draw it shut).
+  - A hinged door: `MOD001__ROT__<signed deg>-Deg__CabinetDoor` holding the front and its handle, beside `ROT001__RotationPoint__CabinetDoorHingeCentre`, whose ORIGIN is the hinge (the front face's corner on the hinge side). A left-hinged door turns clockwise seen from above (negative), a right-hinged one anticlockwise, so both swing out into the room.
+  - A drawer: `MOD001__MVE__Z+<mm>-mm__CabinetDrawer` holding the front, its handle and its drawer box, beside `MVE001__MovementPoint__CabinetDrawerTrack` (informational). The drawer slides out of the front (unit -Y, the assembly's local +Z after the GLB Builder's Z-up to Y-up conjugation).
+  - Fixed fronts (a housing's filler) stay directly in `Na__Cabinet__Fronts`. The hinge and track markers hold red dashed helper lines (`MTE201`) on `02__DoorHelpers__RotationPivots`, which never export; their named groups survive as the pivots.
+- **`InteractiveDoorAngle_deg`** (30 to 180, default 95: reads open and clears a wall beside a run's end infill; 90 for a tight alcove). Whole degrees and whole millimetres only: the web apps' parsers read integers.
+- **`InteractiveDrawerTravel_mm`** (0 to 1000, default 0 = 80% of the drawer box, 400 on a 500 box; 60% of the carcass depth with no box built). A pull-out longer than the box warns.
+- Builders: `FrontBuilder.na_build_one` (one front into any entities), `HandleBuilder.na_build` and `DrawerBoxBuilder.na_build` take optional targets (the MOD entities), make their own groups only when a part lands in them, and build exactly as before without targets. `GeometryEngine.na_build_into` passes the cabinet id (from creation, or the instance) and repaints the markers red after the board edge pass.
+- A run member is switched on through its element (`entity_studio_edit update` with the span's `instance_id`): every copy of the type follows, and a run rebuild keeps it (the element is the truth; the run's panel type values only seed new elements).
+
+### MCP
+- `entity_studio_edit update {instance_id, values: {InteractiveFronts: true}}` (and the two settings) through the generated catalogue, refused outside the dialog's ranges; notes for all three in `entity_studio parameters`.
+- `entity_studio inspect` on a cabinet adds `interaction`: on or off, each door's world hinge, signed angle and world opening direction, each drawer's pull-out, world front centre and pull direction and its box, what moves with each front, problems (built against the stored values: missing assemblies, a wrong MOD name, a front, handle or box outside its MOD, a hinge marker off the hinge), `needs_rebuild`, `left_over`, `copies`, and a summary.
+- `entity_studio elements` rows of cabinets carry `openable`.
+
+### Downstream (the same release)
+- GLB Builder 2.16.5: a definition holding an ADR is never instanced, so every copy of an openable cabinet exports its own assemblies.
+- TrueVision 3D v2.190.11 and ValeVision 3D v2.99.23: fixtures (`CabinetFixture` ADRs, or any ADR in a Fixtures category) open on a press only, with the cupboard and drawer words in the tip and the right-click menu; copies told apart by object; the Fixtures tier registered when it arrives.
+
+### Verified (offline)
+- `su_ruby.py syntax` and `su_lint.py` (0 errors, 0 warnings) on every changed Ruby file; `node --check` on the two dialog files; `ParameterCatalogue__.js --check` PASS (cabinet 116 to 119 controls); `CabinetLayout__Spec__.js` 195 passed (defaults parity included), `LayoutCoverage__Spec__.js` 26, `PocketDoor__Spec__.js` 66, `DoorTypeSwitch__Spec__.js` 71, `ComponentName__Spec__.js` 32, `PreviewDimensions__Spec__.js` 130, all 0 failed.
+- A new offline suite against the SketchUp doubles (the plugin skill's harness), 53 passed: the switch (no key, false, "true", 1), SK02's plant store P1 (two Shaker doors: names, signs, pivots on the front face corners, TrueVision's own regexes reading -95 and 95), angle limits and rounding, drawers (400 on a 500 box, 335 with no box, a set 450, a warning past the box), a drawer over doors, a housing's filler kept fixed, an open unit and a bench with nothing to open, a sections tower, unique names; the build (one fronts group, no drawer boxes group, three assemblies, each MOD holding its front and box, the ROT origin on the hinge, MOD before ROT, the markers red), and a cabinet switched on but not rebuilt reported. Four deliberate faults (swing sign, drawer axis, pivot on the back face, boxes ignoring their MOD) each caught.
+
+### Files Changed
+- `45__System__InteriorCabinetry/`: `...InteractionBuilder__.rb` (new), `...GeometryEngine__.rb`, `...FrontBuilder__.rb`, `...HandleBuilder__.rb`, `...DrawerBoxBuilder__.rb`, `...Defaults__.rb`, `...Init__.rb`, `...UiSystem__Config__.js`, `...UiSystem__LayoutMap__.js`
+- `60__System__McpOperations/`: `...Catalogue__.rb` (notes), `...Elements__.rb` (interaction report, `openable`)
+- `02__AppData/`: `Na__AssemblyStudio__AppConfig__Main.json` (`2.7.20`), `Na__AssemblyStudio__ParameterCatalogue__.json`
+- `85__Docs__AppDocumentation/`: `Na__AssemblyStudio__DEVLOG__.md`
+
+
+# =============================================================================
+## Element Assembly Studio Pro | V2.7.19 - 01-Dec-2026 - Interior Pocket Door System (Split Pocket Jamb, Recessed Flush Pulls, TrueVision MVE Animation & MCP Support)
+
+### Context
+Adam, 01-Dec-2026, requesting native pocket doors for Element Assembly Studio Pro (`SK02` Ascott Gardens interior doors):
+- "You will need to update Entity Studio Pro to make it so pocket doors are creatable as an interior door option, so update that plugin."
+
+### Changes
+- **Pocket Door Configuration (`InteriorDoorSystem__Init__.rb`, `UiSystem__Config__.js`, `UiSystem__LayoutMap__.js`, `ParameterCatalogue__.json`):**
+  - Extended `Na__DoorConfig__DoorType` from `Single` / `Double` to `Single` / `Double` / `Pocket` (keeping `Single` as the default for full backwards compatibility) and added a `Pocket Door` chip to the Interior Doors product strip.
+  - Added three pocket-scoped parameters: `Na__DoorConfig__PocketSlideDirection` (`Left` | `Right`, default `Left`), `Na__DoorConfig__PocketOpenProjection_mm` (`0` to `150 mm`, default `60 mm`), and `Na__DoorConfig__PocketPullStyle` (`FlushRecessed` | `AssetHandle` | `None`, default `FlushRecessed`).
+  - Scoped `SwingSide` and `SwingDirection` to `['single', 'double']`, hiding them cleanly on pocket doors while revealing pocket direction, proud projection and pull style controls.
+- **3D Pocket Joinery & Recessed Flush Hardware (`GeometryHelpers__.rb`, `GeometryBuilders__.rb`, `FuseLiningParts__.rb`, `HandleBuilder3D__.rb`, `GeometryEngine__.rb`):**
+  - **Split Pocket Lining & Concealed Overhead Track Slot:** builds a full-depth strike jamb on the closing side, twin split pocket jamb strips framing the central `panel_t + 10 mm` leaf slot on the pocket side, and a recessed head track channel (`Head_Front`, `Head_TrackBridge`, `Head_Back`). Extended `FuseLiningParts` with an adjacency fusion chain so all six parts fuse into one manifold `Na__Lining__Fused` solid when `FuseLining` is enabled (and remain six manifold solids when disabled).
+  - **Centred Sliding Leaf & Full Panel Design Support:** centres the closed leaf inside wall depth (ignoring stale `SwingDirection`), tucked `2 mm` into the split pocket jamb with a `2 mm` strike shadow gap, supporting all existing interior door panel designs (`ClassicalSixPanel`, `FourPanel`, `HorizontalThree`, `VerticalNarrow`, or flush) and front/back architraves.
+  - **Manifold Recessed Flush Pulls (`FlushRecessed`):** builds three watertight 14-face manifold solids (`Na__DoorHandle__Front`, `Na__DoorHandle__Back`, `Na__DoorHandle__EdgePull`) strictly flush with the leaf faces and leading edge (zero overlap with panel or jambs, face-level metal finishes for TrueVision 3D, `MTE103` edges). Also supports `AssetHandle` and `None`.
+  - **2D UK Pocket Plan Symbol (`Na__DoorSwing__2D`):** replaces the hinged 90-degree arc with a dashed wall-cavity pocket rectangle on the slide side, sliding leaf centreline, and directional room-side slide arrow in `MTE103` edges.
+- **TrueVision 3D Sliding Animation Contract (`DoorNamingContract__.rb`, `MovementHelper__.rb`, `DoorAssemblyComposer__.rb`):**
+  - Added `NA_MVE_SUFFIX_POCKET` (`PocketPanelTrack`) and `NA_PANEL_TAG_POCKET` (`PocketPanel`) to `DoorNamingContract`.
+  - Emits `MOD001__MVE__X-<d>-mm__PocketPanel` / `MOD001__MVE__X+<d>-mm__PocketPanel` on tag `Na__Door__Closed`, a linearly translated open-state copy on tag `Na__Door__Open`, and sibling helper `MVE001__MovementPoint__PocketPanelTrack` (red `MTE201` track marker on `02__DoorHelpers__RotationPivots`, no `ROT001` rotation pivot), matching TrueVision 3D's `MVE_ONLY` click-to-open and walk-mode proximity animation parsers.
+- **2D Dialog Previews (`Viewport__PlanGenerator__.js`, `Viewport__ElevationGenerator__.js`):**
+  - Updated Plan SVG preview to widen wall padding on the pocket side and render the concealed wall pocket cavity, split pocket jambs, centred panel, flush pull plates, dashed open-state leaf outline and directional slide arrow.
+  - Updated Elevation SVG preview to render the recessed flush pull on the leading edge and a horizontal slide direction arrow across the leaf.
+- **MCP Operations (`McpOperations__Catalogue__.rb`, `McpOperations__Elements__.rb`):**
+  - Exposed all pocket parameters through `entity_studio parameters` (for `type: "interior_door"`), documented notes, resolved `effective_layout_product` across all merged override keys in `na_check_values` (preventing false warnings regardless of JSON key order), and added `door_type` / `slide_direction` to `size_mm`.
+
+### Verification
+- Offline Ruby syntax: `162/162` `.rb` files compile cleanly under Ruby 3.2.2 (`su_ruby.py syntax`).
+- Offline Ruby lint: `0` errors, `0` warnings across `40__System__InteriorDoorSystem`, `60__System__McpOperations`, and `04__GeometryHelpers` (`su_lint.py --no-info`).
+- Offline JS & catalogue checks: `node --check` passed on all modified JS files; `ParameterCatalogue__.js --check` passed (`interior_door: 28` controls); `LayoutCoverage__Spec__.js` (`26/26`), `DoorTypeSwitch__Spec__.js` (`71/71`), all other 13 existing DevTools specs, and new `PocketDoor__Spec__.js` (`66/66`) all passed with `0` failures.
+- Live SketchUp 2026 scratch testbed proof: verified hot-reload, MCP `parameters`, native `build` of Pocket Left (fused lining, 4-panel), Pocket Right (unfused 6-part lining, 6-panel), and Hinged Single guard (zero regression); audited `100%` manifold solids, `0` unpainted edges across all 3 doors, exact TrueVision `MOD001__MVE__X-720-mm__PocketPanel` / `MOD001__MVE__X+780-mm__PocketPanel` + `MVE001` naming, exact open travel deltas, `DataSerializer` inspect/update round-trip (`Left` 60 mm -> `Right` 40 mm -> `MOD001__MVE__X+740-mm__PocketPanel`), and 4 visual captures inspected cleanly.
+
+### Files Changed
+- `02__AppData/`: `Na__AssemblyStudio__AppConfig__Main.json` (`2.7.19`), `Na__AssemblyStudio__ParameterCatalogue__.json`
+- `04__GeometryHelpers/`: `Na__AssemblyStudio__DoorNamingContract__.rb`
+- `40__System__InteriorDoorSystem/`: `...Init__.rb`, `...MovementHelper__.rb` (new), `...GeometryHelpers__.rb`, `...GeometryBuilders__.rb`, `...FuseLiningParts__.rb`, `...HandleBuilder3D__.rb`, `...DoorAssemblyComposer__.rb`, `...GeometryEngine__.rb`, `...UiSystem__Config__.js`, `...UiSystem__LayoutMap__.js`, `...UiSystem__MainUiLogic__.js`, `...Viewport__PlanGenerator__.js`, `...Viewport__ElevationGenerator__.js`
+- `60__System__McpOperations/`: `...Catalogue__.rb`, `...Elements__.rb`
+- `65__Dev__DevTools/`: `Na__AssemblyStudio__DevTools__PocketDoor__Spec__.js` (new)
+- `85__Docs__AppDocumentation/`: `Na__AssemblyStudio__DEVLOG__.md`
+
+
+# =============================================================================
+## Element Assembly Studio Pro | V2.7.18 - 01-Dec-2026 - Independent Satin Chrome Hanging Rail Finish (`RailMaterialId`)
+
+### Context
+Adam, 30-Nov-2026 & 01-Dec-2026, reviewing the SK02 Ascott Gardens Master Walk-In Wardrobe (`ARN034`):
+- "The rails need to be metal. They look like they're wood. Use the chrome." (30-Nov-2026)
+- "The rail that's inside of there, the hanger, and the hanger hoops, which you got the metal on: change that to that same sort of non-reflective chrome that they say all of the shower tray and shower, etc., assets have got the correct metal on." (01-Dec-2026)
 - `Na__CarcassBuilder.na_build` previously painted hanging rails with `materials[:handle]`. Whenever a wardrobe used Brass handles (`MAT612__Metal__Ironmongery__Brass`), the warm brass tone blended with the oak carcass in SketchUp viewport lighting and read like timber.
 
 ### Changes
-- **Independent `RailMaterialId` (`Cabinetry__Defaults__.rb`, `Cabinetry__GeometryEngine__.rb`, `Cabinetry__CarcassBuilder__.rb`):** added `NA_DEFAULT_RAIL_MATERIAL_ID = "MAT615__Metal__Ironmongery__Chrome"` and `Na__CabinetConfig__RailMaterialId` (defaulting to Chrome). `Na__CarcassBuilder` now paints hanging rails using `materials[:rail] || materials[:handle]` so wardrobe rails default to bright Chrome even when handles are Brass or Bronze.
+- **Independent `RailMaterialId` (`Cabinetry__Defaults__.rb`, `Cabinetry__GeometryEngine__.rb`, `Cabinetry__CarcassBuilder__.rb`):** added `NA_DEFAULT_RAIL_MATERIAL_ID = "MAT617__Metal__Ironmongery__SatinChrome"` and `Na__CabinetConfig__RailMaterialId` (defaulting to non-reflective Satin Chrome, matching the shower fixtures in TrueVision 3D). `Na__CarcassBuilder` now paints hanging rails using `materials[:rail] || materials[:handle]` so wardrobe rails stay clean metal even when handles are Brass or Bronze.
+- **TrueVision Face-Level Handle Finishes (`Cabinetry__AssetMeshBuilder__.rb`, `Cabinetry__HandleBuilder__.rb`):** `na_handle_definition` now creates one shared definition per `(handle_key, finish)` and paints front/back faces directly with the chosen metal material, because TrueVision GLB Builder resolves face materials only (never container materials).
 - **Dialog & 2D Viewport Sync (`Cabinetry__UiSystem__Config__.js`, `Cabinetry__UiSystem__LayoutMap__.js`, `Cabinetry__Viewport__ElevationGenerator__.js`, `ParameterCatalogue__.json`):** exposed `Hanging Rail Finish` (`material_cards` using `NA_HANDLE_FINISH_SWATCHES`) in the Finish section whenever a tower has hanging rails, and wired the 2D SVG elevation rail fill to `palette.rail`.
 
 ### Files Changed
 - `02__AppData/`: `Na__AssemblyStudio__AppConfig__Main.json` (`2.7.18`), `Na__AssemblyStudio__ParameterCatalogue__.json`
-- `45__System__InteriorCabinetry/`: `...Defaults__.rb`, `...GeometryEngine__.rb`, `...CarcassBuilder__.rb`, `...UiSystem__Config__.js`, `...UiSystem__LayoutMap__.js`, `...Viewport__ElevationGenerator__.js`
+- `45__System__InteriorCabinetry/`: `...Defaults__.rb`, `...GeometryEngine__.rb`, `...CarcassBuilder__.rb`, `...AssetMeshBuilder__.rb`, `...HandleBuilder__.rb`, `...UiSystem__Config__.js`, `...UiSystem__LayoutMap__.js`, `...Viewport__ElevationGenerator__.js`
 - `85__Docs__AppDocumentation/`: `Na__AssemblyStudio__DEVLOG__.md`
 
 

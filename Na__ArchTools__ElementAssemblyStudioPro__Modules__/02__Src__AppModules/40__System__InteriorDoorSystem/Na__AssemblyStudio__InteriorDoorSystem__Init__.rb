@@ -192,6 +192,9 @@ module Na__InteriorDoorSystem
             "Na__DoorConfig__DoorType"               => "Single",
             "Na__DoorConfig__SwingSide"              => "Left",
             "Na__DoorConfig__SwingDirection"         => "Inward",
+            "Na__DoorConfig__PocketSlideDirection"   => "Left",
+            "Na__DoorConfig__PocketOpenProjection_mm" => 60,
+            "Na__DoorConfig__PocketPullStyle"        => "FlushRecessed",
             "Na__DoorConfig__HandleAssetKey"         => "Na__InteriorDoor__Handle__Default",
             "Na__DoorConfig__HandleHeight_mm"        => 900,
             "Na__DoorConfig__CreateOpenStateCopy"    => true,
@@ -240,6 +243,7 @@ module Na__InteriorDoorSystem
         require_relative 'Na__AssemblyStudio__InteriorDoorSystem__PanelStyle__HorizontalThree__'
         require_relative 'Na__AssemblyStudio__InteriorDoorSystem__PanelDesignBuilder__'
         require_relative 'Na__AssemblyStudio__InteriorDoorSystem__RotationPivotBuilder__'
+        require_relative 'Na__AssemblyStudio__InteriorDoorSystem__MovementHelper__'
         require_relative 'Na__AssemblyStudio__InteriorDoorSystem__DoorAssemblyComposer__'
         require_relative 'Na__AssemblyStudio__InteriorDoorSystem__GeometryEngine__'
         require_relative '../06__Tools__MeasurementTools/Na__AssemblyStudio__MeasurementTools__ThreePointOpeningTool__'

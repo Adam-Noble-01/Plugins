@@ -19,7 +19,7 @@
   "server": {
     "name": "sketchup",
     "title": "Na SketchUp MCP",
-    "version": "1.0.50",
+    "version": "1.0.51",
     "description": "Inspect, model, paint, tag, view and capture a live SketchUp 2026 model. Built by Noble Architecture.",
     "instructions_file": "85__Docs__AgentReference/Na__SketchUpMcp__ServerInstructions__.md",
     "guide_file": "85__Docs__AgentReference/Na__SketchUpMcp__AgentGuide__.md"
@@ -10409,6 +10409,155 @@
         "required": [
           "path_a",
           "path_b"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "skp_plan_slice",
+      "title": "Slice 2D Floor Plan Headlessly",
+      "runs_on": "server",
+      "handler_key": "skp_plan_slice",
+      "mutates": false,
+      "timeout_s": 120,
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "api": [],
+      "description": "Read-only standalone SketchUp C API (SketchUpAPI.dll) 2D plan slicer that reads any .skp file on disk without opening or mutating SketchUp. Slices structural walls, thickness-filtered projecting clad mass/cheeks (>= min_wall_thickness_mm, default 80 mm so 300 mm projecting bay cheeks are kept while 20-45 mm surface skins are excluded), plinth footings, bay footings/spandrels, low service boxing, floor slabs, doors (with 2D swing arcs), multi-storey glazed screens and windows per storey. Runs an automatic Uncovered Footprint Audit comparing slab/plinth outer edges against cut walls + openings so projecting bays or built-out clad elements are never missed. Pass output_json to write the full GeoJSON + opening geometry to disk while returning a compact audit summary.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Absolute path to the .skp file to slice."
+          },
+          "storeys": {
+            "type": "array",
+            "description": "Optional list of storey objects [{name, key?, z_cut_mm?, z_low_mm?, z_slab_mm?}]. Defaults to Ground Floor (gf) and First Floor (ff) with automatic slab-relative z_cut calibration.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "key": { "type": "string" },
+                "z_cut_mm": { "type": "number" },
+                "z_low_mm": { "type": "number" },
+                "z_slab_mm": { "type": "number" }
+              },
+              "required": ["name"],
+              "additionalProperties": false
+            }
+          },
+          "min_wall_thickness_mm": {
+            "type": "number",
+            "minimum": 20.0,
+            "maximum": 500.0,
+            "default": 80.0,
+            "description": "Minimum XY thickness in mm for a cladding child solid to be included as a structural clad projection / footprint cheek (default 80 mm)."
+          },
+          "include_bay_walls": {
+            "type": "boolean",
+            "default": true,
+            "description": "Slice BayWindow footing/spandrel walls across storeys (default true)."
+          },
+          "include_doors": {
+            "type": "boolean",
+            "default": true,
+            "description": "Extract doors with world bboxes and 2D swing arc linework (default true)."
+          },
+          "include_windows": {
+            "type": "boolean",
+            "default": true,
+            "description": "Extract windows and multi-storey glazed screens with world bboxes (default true)."
+          },
+          "include_geojson": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include full GeoJSON polygons inline in the MCP response (ignored if output_json is set; prefer output_json for large models)."
+          },
+          "output_json": {
+            "type": "string",
+            "description": "Optional absolute path to write the complete sliced GeoJSON and audit payload to disk."
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "skp_wall_overlay_diff",
+      "title": "Existing vs Proposed Wall Overlay Diff",
+      "runs_on": "server",
+      "handler_key": "skp_wall_overlay_diff",
+      "mutates": false,
+      "timeout_s": 180,
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "api": [],
+      "description": "Read-only headless 4-state Existing vs Proposed wall overlay & demolition comparison between a Survey .skp and a Proposed .skp via SketchUpAPI.dll + Shapely. Classifies every wall into four mutually exclusive categories with 100% additive linear (m) and area (m2) closure: Retained Existing (tagged __Existing and matching Survey within plaster_tolerance_mm), Altered / Rebuilt on Line (collinear overlaps >= collinear_min_run_mm, rejecting 90-deg T-crossings, plus raised gable geometry), Demolished Existing, and New Proposed Walls (separately tracking thick >= 80 mm projecting clad pop-out cheeks and plinth footings). Also reports tagging discrepancies, uncovered slab/plinth footprint warnings, door/window retention (distinguishing unchanged vs widened-in-place openings), and writes complete vector GeoJSON + metrics to output_json ready for ISO A3 overlay sheet rendering.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "existing_path": {
+            "type": "string",
+            "description": "Absolute path to the baseline Survey / Existing .skp file."
+          },
+          "proposed_path": {
+            "type": "string",
+            "description": "Absolute path to the Proposed / Concept .skp file."
+          },
+          "storeys": {
+            "type": "array",
+            "description": "Optional storey definitions [{name, key?, z_cut_mm?, z_low_mm?, z_slab_mm?}]. Defaults to Ground Floor (gf) and First Floor (ff).",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "key": { "type": "string" },
+                "z_cut_mm": { "type": "number" },
+                "z_low_mm": { "type": "number" },
+                "z_slab_mm": { "type": "number" }
+              },
+              "required": ["name"],
+              "additionalProperties": false
+            }
+          },
+          "min_wall_thickness_mm": {
+            "type": "number",
+            "minimum": 20.0,
+            "maximum": 500.0,
+            "default": 80.0,
+            "description": "Minimum XY thickness in mm for thick projecting clad elements to be included as clad_projections (default 80 mm)."
+          },
+          "plaster_tolerance_mm": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 100.0,
+            "default": 25.0,
+            "description": "Tolerance in mm absorbing plaster/finish thickness differences when matching retained walls (default 25 mm)."
+          },
+          "collinear_min_run_mm": {
+            "type": "number",
+            "minimum": 100.0,
+            "maximum": 3000.0,
+            "default": 500.0,
+            "description": "Minimum collinear overlap length in mm to classify an overlap as Altered/Rebuilt rather than a 90-deg T-crossing (default 500 mm)."
+          },
+          "output_json": {
+            "type": "string",
+            "description": "Recommended absolute path to save the full GeoJSON + metrics audit file for 2D A3 sheet rendering."
+          }
+        },
+        "required": [
+          "existing_path",
+          "proposed_path"
         ],
         "additionalProperties": false
       }

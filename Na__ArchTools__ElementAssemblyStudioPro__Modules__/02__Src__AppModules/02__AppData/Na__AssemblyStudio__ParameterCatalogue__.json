@@ -5768,6 +5768,12 @@
      "group": "Interior Door",
      "label": "Double Doors",
      "title": "Double Interior Doors"
+    },
+    {
+     "key": "pocket",
+     "group": "Interior Door",
+     "label": "Pocket Door",
+     "title": "Pocket Interior Door"
     }
    ],
    "dialog_defaults": {
@@ -5779,6 +5785,8 @@
     "Na__DoorConfig__PanelThickness_mm": 40,
     "Na__DoorConfig__SwingSide": "Right",
     "Na__DoorConfig__SwingDirection": "Inward",
+    "Na__DoorConfig__PocketSlideDirection": "Left",
+    "Na__DoorConfig__PocketOpenProjection_mm": 60,
     "Na__DoorConfig__CreateOpenStateCopy": true,
     "Na__DoorConfig__PanelDesignEnabled": true,
     "Na__DoorConfig__PanelDesignStyle": "None",
@@ -5790,6 +5798,7 @@
     "Na__DoorConfig__ArchitraveEnabled": true,
     "Na__DoorConfig__ArchitraveOffset_mm": 5,
     "Na__DoorConfig__ArchitraveProfileKey": "Na__Asset__Plan2D__Architrave__Default__w70mm_x_d20mm",
+    "Na__DoorConfig__PocketPullStyle": "FlushRecessed",
     "Na__DoorConfig__HandleAssetKey": "Na__InteriorDoor__Handle__Default",
     "Na__DoorConfig__HandleHeight_mm": 900,
     "Na__DoorConfig__FuseLining": true,
@@ -5822,6 +5831,8 @@
      "items": [
       "Na__DoorConfig__SwingSide",
       "Na__DoorConfig__SwingDirection",
+      "Na__DoorConfig__PocketSlideDirection",
+      "Na__DoorConfig__PocketOpenProjection_mm",
       "Na__DoorConfig__PanelThickness_mm"
      ]
     },
@@ -5851,6 +5862,7 @@
      "key": "hardware",
      "title": "Hardware",
      "items": [
+      "Na__DoorConfig__PocketPullStyle",
       "Na__DoorConfig__HandleAssetKey",
       "Na__DoorConfig__HandleHeight_mm",
       "na-door-handle-finish-section"
@@ -5874,7 +5886,7 @@
     }
    ],
    "patterns": [],
-   "control_count": 25,
+   "control_count": 28,
    "controls": {
     "Na__DoorConfig__ArchitraveEnabled": {
      "group": "NA_DOOR_ARCHITRAVE_CONFIG",
@@ -5923,7 +5935,7 @@
     "Na__DoorConfig__DoorType": {
      "group": "NA_DOOR_PANEL_TAB_CONFIG",
      "label": "Door Type",
-     "type": "binary_toggle",
+     "type": "select",
      "default": "Single",
      "options": [
       {
@@ -5933,6 +5945,10 @@
       {
        "value": "Double",
        "label": "Double"
+      },
+      {
+       "value": "Pocket",
+       "label": "Pocket"
       }
      ]
     },
@@ -6164,6 +6180,71 @@
      "tier": 2,
      "keywords": "door leaf panel thickness"
     },
+    "Na__DoorConfig__PocketOpenProjection_mm": {
+     "group": "NA_DOOR_PANEL_TAB_CONFIG",
+     "label": "Open Projection",
+     "unit": "mm",
+     "type": "slider",
+     "min": 0,
+     "max": 150,
+     "step": 5,
+     "default": 60,
+     "section": "leaf",
+     "section_title": "Leaf & Swing",
+     "tier": 2,
+     "products": [
+      "pocket"
+     ],
+     "keywords": "pocket open projection proud overhang edge pull"
+    },
+    "Na__DoorConfig__PocketPullStyle": {
+     "group": "NA_DOOR_HANDLE_CONFIG",
+     "label": "Pocket Pull Style",
+     "type": "select",
+     "default": "FlushRecessed",
+     "options": [
+      {
+       "value": "FlushRecessed",
+       "label": "Flush Recessed + Edge Pull"
+      },
+      {
+       "value": "AssetHandle",
+       "label": "Standard Handle Asset"
+      },
+      {
+       "value": "None",
+       "label": "None (No Handle)"
+      }
+     ],
+     "section": "hardware",
+     "section_title": "Hardware",
+     "products": [
+      "pocket"
+     ],
+     "keywords": "pocket pull flush recessed edge handle ironmongery"
+    },
+    "Na__DoorConfig__PocketSlideDirection": {
+     "group": "NA_DOOR_PANEL_TAB_CONFIG",
+     "label": "Pocket Slide Direction",
+     "type": "binary_toggle",
+     "default": "Left",
+     "options": [
+      {
+       "value": "Left",
+       "label": "Slide Left"
+      },
+      {
+       "value": "Right",
+       "label": "Slide Right"
+      }
+     ],
+     "section": "leaf",
+     "section_title": "Leaf & Swing",
+     "products": [
+      "pocket"
+     ],
+     "keywords": "pocket slide direction left right cavity track"
+    },
     "Na__DoorConfig__ShowSwingArc": {
      "group": "NA_DOOR_OPTIONS_CONFIG",
      "label": "Show 2D Swing Arc",
@@ -6190,6 +6271,10 @@
      ],
      "section": "leaf",
      "section_title": "Leaf & Swing",
+     "products": [
+      "single",
+      "double"
+     ],
      "keywords": "swing direction opens inward outward"
     },
     "Na__DoorConfig__SwingSide": {
@@ -6209,6 +6294,10 @@
      ],
      "section": "leaf",
      "section_title": "Leaf & Swing",
+     "products": [
+      "single",
+      "double"
+     ],
      "keywords": "swing side hand handing hinge left right"
     },
     "Na__DoorConfig__WallDepth_mm": {
@@ -6415,8 +6504,11 @@
     "Na__CabinetConfig__CarcassMaterialId": "MAT001__Default",
     "Na__CabinetConfig__GlassMaterialId": "MAT101__GenericGlass",
     "Na__CabinetConfig__MirrorMaterialId": "MAT140__GenericMirror",
-    "Na__CabinetConfig__RailMaterialId": "MAT615__Metal__Ironmongery__Chrome",
-    "Na__CabinetConfig__DrawerBoxesEnabled": true
+    "Na__CabinetConfig__RailMaterialId": "MAT617__Metal__Ironmongery__SatinChrome",
+    "Na__CabinetConfig__DrawerBoxesEnabled": true,
+    "Na__CabinetConfig__InteractiveFronts": false,
+    "Na__CabinetConfig__InteractiveDoorAngle_deg": 95,
+    "Na__CabinetConfig__InteractiveDrawerTravel_mm": 0
    },
    "dialog_defaults_note": "Every control default. The dialog starts from the Ruby defaults (Cabinetry Defaults NA_DEFAULT_CABINET_CONFIG) and these fill any key they lack.",
    "hidden_in_dialog": [
@@ -6620,12 +6712,15 @@
      "key": "output",
      "title": "Output",
      "items": [
-      "Na__CabinetConfig__DrawerBoxesEnabled"
+      "Na__CabinetConfig__DrawerBoxesEnabled",
+      "Na__CabinetConfig__InteractiveFronts",
+      "Na__CabinetConfig__InteractiveDoorAngle_deg",
+      "Na__CabinetConfig__InteractiveDrawerTravel_mm"
      ]
     }
    ],
    "patterns": [],
-   "control_count": 116,
+   "control_count": 119,
    "controls": {
     "Na__CabinetConfig__BackPanelInset_mm": {
      "group": "NA_CABINET_CARCASS_CONFIG",
@@ -7995,6 +8090,67 @@
      ],
      "keywords": "appliance 2 oven housing built in upper library"
     },
+    "Na__CabinetConfig__InteractiveDoorAngle_deg": {
+     "group": "NA_CABINET_OUTPUT_CONFIG",
+     "label": "Door Opens To",
+     "unit": "°",
+     "type": "slider",
+     "min": 30,
+     "max": 180,
+     "step": 5,
+     "default": 95,
+     "section": "output",
+     "section_title": "Output",
+     "tier": 2,
+     "products": [
+      "base",
+      "drawers",
+      "wall",
+      "tall",
+      "wardrobe"
+     ],
+     "keywords": "door opening angle swing degrees open interactive truevision",
+     "needs": "Openable in TrueVision on"
+    },
+    "Na__CabinetConfig__InteractiveDrawerTravel_mm": {
+     "group": "NA_CABINET_OUTPUT_CONFIG",
+     "label": "Drawer Pulls Out",
+     "unit": "mm",
+     "type": "slider",
+     "min": 0,
+     "max": 1000,
+     "step": 5,
+     "default": 0,
+     "section": "output",
+     "section_title": "Output",
+     "tier": 2,
+     "products": [
+      "base",
+      "drawers",
+      "wall",
+      "tall",
+      "wardrobe"
+     ],
+     "keywords": "drawer pull out travel extension runner open interactive truevision",
+     "needs": "Openable in TrueVision on"
+    },
+    "Na__CabinetConfig__InteractiveFronts": {
+     "group": "NA_CABINET_OUTPUT_CONFIG",
+     "label": "Openable in TrueVision",
+     "type": "toggle",
+     "default": false,
+     "section": "output",
+     "section_title": "Output",
+     "products": [
+      "base",
+      "drawers",
+      "wall",
+      "tall",
+      "wardrobe"
+     ],
+     "keywords": "openable interactive open doors drawers click animate truevision valevision tour walkthrough boiler cupboard",
+     "needs": "Fronts: doors or drawers"
+    },
     "Na__CabinetConfig__LegAssetKey": {
      "group": "NA_CABINET_PLINTH_CONFIG",
      "label": "Leg",
@@ -8266,7 +8422,7 @@
      "group": "NA_CABINET_FINISH_CONFIG",
      "label": "Hanging Rail Finish",
      "type": "material_cards",
-     "default": "MAT615__Metal__Ironmongery__Chrome",
+     "default": "MAT617__Metal__Ironmongery__SatinChrome",
      "materialsSource": "NA_HANDLE_FINISH_SWATCHES",
      "section": "finish",
      "section_title": "Finish",

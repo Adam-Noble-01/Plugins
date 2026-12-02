@@ -46,6 +46,7 @@ import Na__SketchUpMcp__Server__BridgeClient__ as Na__BridgeClientModule
 import Na__SketchUpMcp__Server__CadOverlay__ as Na__CadOverlay
 import Na__SketchUpMcp__Server__HeadlessSkp__ as Na__HeadlessSkp
 import Na__SketchUpMcp__Server__MatchPhoto__ as Na__MatchPhotoModule
+import Na__SketchUpMcp__Server__PlanOverlay__ as Na__PlanOverlay
 import Na__SketchUpMcp__Server__ScratchWindow__ as Na__ScratchWindow
 import Na__SketchUpMcp__Server__SchemaValidator__ as Na__SchemaValidator
 import Na__SketchUpMcp__Server__WindowLauncher__ as Na__WindowLauncher
@@ -133,6 +134,16 @@ class Na__ToolRunner:
             if name == 'skp_diff':                                   # 1.0.49: standalone SketchUpAPI.dll C API diff
                 try:
                     return na_success_result(Na__HeadlessSkp.Na__HeadlessSkp__Diff(arguments, tool.get('timeout_s', 120)))
+                except Na__HeadlessSkp.Na__HeadlessSkpError as error:
+                    return na_error_result(error.na_code, error.na_message, error.na_hint)
+            if name == 'skp_plan_slice':                             # 1.0.51: headless 2D plan slicer with clad pop-out + footprint audit
+                try:
+                    return na_success_result(Na__PlanOverlay.Na__PlanOverlay__Slice(arguments, tool.get('timeout_s', 120)))
+                except Na__HeadlessSkp.Na__HeadlessSkpError as error:
+                    return na_error_result(error.na_code, error.na_message, error.na_hint)
+            if name == 'skp_wall_overlay_diff':                      # 1.0.51: headless 4-state Existing vs Proposed wall overlay audit
+                try:
+                    return na_success_result(Na__PlanOverlay.Na__PlanOverlay__Diff(arguments, tool.get('timeout_s', 120)))
                 except Na__HeadlessSkp.Na__HeadlessSkpError as error:
                     return na_error_result(error.na_code, error.na_message, error.na_hint)
             if name == 'batch_execute':

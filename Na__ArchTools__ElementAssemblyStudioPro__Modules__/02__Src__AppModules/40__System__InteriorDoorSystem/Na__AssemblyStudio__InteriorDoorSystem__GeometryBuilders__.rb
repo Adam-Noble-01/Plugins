@@ -75,6 +75,14 @@ module Na__InteriorDoorSystem
             container.name  = "Na__Lining__Container"
             container_ents  = container.entities
 
+            if GeometryHelpers.na_pocket_door?(config)
+                parts = na_build_pocket_lining(config, container_ents, material)
+                DebugTools.na_debug_geometry(
+                    "Built pocket lining (W=#{opening_w_mm}mm, H=#{opening_h_mm}mm, D=#{wall_depth_mm}mm, t=#{lining_t_mm}mm, slide=#{GeometryHelpers.na_pocket_slide_direction(config)})"
+                )
+                return parts.merge(:container => container)
+            end
+
             jamb_l = na_build_lining_jamb_left(  container_ents, opening_h_mm, wall_depth_mm, lining_t_mm, face_offset_mm, material)
             jamb_r = na_build_lining_jamb_right( container_ents, opening_w_mm, opening_h_mm, wall_depth_mm, lining_t_mm, face_offset_mm, material)
             head   = na_build_lining_head(       container_ents, opening_w_mm, opening_h_mm, wall_depth_mm, lining_t_mm, face_offset_mm, material)
@@ -82,6 +90,90 @@ module Na__InteriorDoorSystem
             DebugTools.na_debug_geometry("Built lining (W=#{opening_w_mm}mm, H=#{opening_h_mm}mm, D=#{wall_depth_mm}mm, t=#{lining_t_mm}mm)")
             { :container => container, :jamb_l => jamb_l, :head => head, :jamb_r => jamb_r }
         end
+        # ---------------------------------------------------------------
+
+        # SUB FUNCTION | Build Pocket Door Lining (Strike Jamb + Split Pocket Jamb + Slotted Track Head)
+        # ------------------------------------------------------------
+        # Constructs six face-adjacent manifold solids inside the lining
+        # container so the door leaf glides cleanly through a centred slot
+        # on the pocket side under a concealed overhead track channel, while
+        # the opposite side forms a solid full-depth strike jamb:
+        #   1. Strike jamb (Jamb_R when sliding Left, Jamb_L when sliding Right)
+        #   2. Head_Front pelmet (front wall face to slot front edge)
+        #   3. Head_TrackBridge (upper backing across the slot depth, leaving a
+        #      concealed overhead track channel above the leaf top edge)
+        #   4. Head_Back pelmet (slot back edge to back wall face)
+        #   5. PocketJamb_Front (front split guide jamb strip on pocket side)
+        #   6. PocketJamb_Back  (back split guide jamb strip on pocket side)
+        def self.na_build_pocket_lining(config, entities, material)
+            opening_w_mm   = config["Na__DoorConfig__OpeningWidth_mm"].to_f
+            opening_h_mm   = config["Na__DoorConfig__OpeningHeight_mm"].to_f
+            wall_depth_mm  = config["Na__DoorConfig__WallDepth_mm"].to_f
+            lining_t_mm    = config["Na__DoorConfig__LiningThickness_mm"].to_f
+            face_offset_mm = config["Na__DoorConfig__LiningFaceOffset_mm"].to_f
+
+            slide_dir      = GeometryHelpers.na_pocket_slide_direction(config)
+            slot           = GeometryHelpers.na_pocket_slot_geometry_mm(config)
+            head_span_mm   = opening_w_mm - (2.0 * lining_t_mm)
+            head_z0_mm     = opening_h_mm - lining_t_mm
+            bridge_h_mm    = [[lining_t_mm * 0.45, 10.0].max, lining_t_mm - 6.0].min
+            bridge_h_mm    = lining_t_mm * 0.5 if bridge_h_mm <= 0.0
+            bridge_z0_mm   = opening_h_mm - bridge_h_mm
+
+            if slide_dir == "left"
+                strike_jamb = na_build_lining_jamb_right(entities, opening_w_mm, opening_h_mm, wall_depth_mm, lining_t_mm, face_offset_mm, material)
+                pocket_x_mm = 0.0
+            else
+                strike_jamb = na_build_lining_jamb_left(entities, opening_h_mm, wall_depth_mm, lining_t_mm, face_offset_mm, material)
+                pocket_x_mm = opening_w_mm - lining_t_mm
+            end
+
+            head_front = GeometryHelpers.na_create_lining_section(
+                entities,
+                [lining_t_mm, face_offset_mm, head_z0_mm],
+                [head_span_mm, slot[:strip_front_mm], lining_t_mm],
+                "Na__Lining__Head_Front",
+                material
+            )
+            head_bridge = GeometryHelpers.na_create_lining_section(
+                entities,
+                [lining_t_mm, slot[:slot_y0_mm], bridge_z0_mm],
+                [head_span_mm, slot[:slot_depth_mm], bridge_h_mm],
+                "Na__Lining__Head_TrackBridge",
+                material
+            )
+            head_back = GeometryHelpers.na_create_lining_section(
+                entities,
+                [lining_t_mm, slot[:slot_y1_mm], head_z0_mm],
+                [head_span_mm, slot[:strip_back_mm], lining_t_mm],
+                "Na__Lining__Head_Back",
+                material
+            )
+            pocket_front = GeometryHelpers.na_create_lining_section(
+                entities,
+                [pocket_x_mm, face_offset_mm, 0.0],
+                [lining_t_mm, slot[:strip_front_mm], opening_h_mm],
+                "Na__Lining__PocketJamb_Front",
+                material
+            )
+            pocket_back = GeometryHelpers.na_create_lining_section(
+                entities,
+                [pocket_x_mm, slot[:slot_y1_mm], 0.0],
+                [lining_t_mm, slot[:strip_back_mm], opening_h_mm],
+                "Na__Lining__PocketJamb_Back",
+                material
+            )
+
+            {
+                :strike_jamb  => strike_jamb,
+                :head_front   => head_front,
+                :head_bridge  => head_bridge,
+                :head_back    => head_back,
+                :pocket_front => pocket_front,
+                :pocket_back  => pocket_back
+            }
+        end
+        private_class_method :na_build_pocket_lining
         # ---------------------------------------------------------------
 
         # SUB FUNCTION | Build Left Jamb Section
@@ -177,9 +269,14 @@ module Na__InteriorDoorSystem
         # @param entities [Sketchup::Entities] Target entities (e.g. MOD group)
         # @return [Sketchup::Group, nil] The first arc group (compat return)
         def self.na_build_swing(config, entities)
+            leaves = GeometryHelpers.na_compute_leaves(config)
+
+            if GeometryHelpers.na_pocket_door?(config)
+                return GeometryHelpers.na_build_2d_pocket_symbol(entities, config, leaves.first)
+            end
+
             swing_direction = (config["Na__DoorConfig__SwingDirection"] || "Inward").downcase.to_sym
             hinge_y_mm      = GeometryHelpers.na_hinge_y_origin_mm(config)        # <-- Hinge-face wall (near for inward, far for outward)
-            leaves          = GeometryHelpers.na_compute_leaves(config)
 
             built = leaves.map do |leaf|
                 radius_mm = leaf[:leaf_w_mm].to_f                                 # <-- Swing radius = leaf width

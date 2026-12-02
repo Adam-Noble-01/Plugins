@@ -42,14 +42,23 @@ module Na__InteriorCabinetrySystem
 # REGION | Public API
 # -----------------------------------------------------------------------------
 
-        # FUNCTION | Build Every Drawer Box (Nil When There Are None)
+        # FUNCTION | Build Every Drawer Box (Nil When None Lands in the Group)
         # ------------------------------------------------------------
+        # V2.7.20: targets ({ box name => Entities }, from Na__InteractionBuilder)
+        # puts a box inside its drawer's MOD group, so it slides out with its
+        # front in TrueVision; the rest go in Na__Cabinet__DrawerBoxes as
+        # before, and that group is only made when one does.
         # @return [Sketchup::Group, nil]
-        def self.na_build(layout, entities, materials)
+        def self.na_build(layout, entities, materials, targets = nil)
             return nil if layout[:drawer_boxes].empty?
-            group = GeometryHelpers.na_add_group(entities, NA_GROUP_NAME)
+            group = nil
             layout[:drawer_boxes].each do |box|
-                box_group = GeometryHelpers.na_add_group(group.entities, "#{NA_PART_PREFIX}#{box[:name]}")
+                target = targets && targets[box[:name]]
+                unless target
+                    group ||= GeometryHelpers.na_add_group(entities, NA_GROUP_NAME)
+                    target  = group.entities
+                end
+                box_group = GeometryHelpers.na_add_group(target, "#{NA_PART_PREFIX}#{box[:name]}")
                 box[:parts].each do |part|
                     GeometryHelpers.na_add_box_part(box_group.entities, part, NA_PART_PREFIX, materials[:carcass])
                 end

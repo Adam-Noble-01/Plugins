@@ -114,11 +114,12 @@ window.NA_DOOR_PANEL_TAB_CONFIG = [
     {
         id          : 'Na__DoorConfig__DoorType',
         label       : 'Door Type',
-        type        : 'binary_toggle',
+        type        : 'select',
         default     : 'Single',
         options     : [
             { value: 'Single', label: 'Single' },
-            { value: 'Double', label: 'Double' }
+            { value: 'Double', label: 'Double' },
+            { value: 'Pocket', label: 'Pocket' }
         ]
     },
     {
@@ -150,6 +151,26 @@ window.NA_DOOR_PANEL_TAB_CONFIG = [
             { value: 'Inward',  label: 'Inward'  },
             { value: 'Outward', label: 'Outward' }
         ]
+    },
+    {
+        id          : 'Na__DoorConfig__PocketSlideDirection',
+        label       : 'Pocket Slide Direction',
+        type        : 'binary_toggle',
+        default     : 'Left',
+        options     : [
+            { value: 'Left',  label: 'Slide Left'  },
+            { value: 'Right', label: 'Slide Right' }
+        ]
+    },
+    {
+        id          : 'Na__DoorConfig__PocketOpenProjection_mm',
+        label       : 'Open Projection',
+        type        : 'slider',
+        min         : 0,
+        max         : 150,
+        step        : 5,
+        default     : 60,
+        unit        : 'mm'
     },
     {
         id          : 'Na__DoorConfig__CreateOpenStateCopy',
@@ -280,6 +301,17 @@ window.NA_DOOR_ARCHITRAVE_CONFIG = [
 // -----------------------------------------------------------------------------
 
 window.NA_DOOR_HANDLE_CONFIG = [
+    {
+        id          : 'Na__DoorConfig__PocketPullStyle',
+        label       : 'Pocket Pull Style',
+        type        : 'select',
+        default     : 'FlushRecessed',
+        options     : [
+            { value: 'FlushRecessed', label: 'Flush Recessed + Edge Pull' },
+            { value: 'AssetHandle',   label: 'Standard Handle Asset'      },
+            { value: 'None',          label: 'None (No Handle)'           }
+        ]
+    },
     {
         id          : 'Na__DoorConfig__HandleAssetKey',
         label       : 'Handle Asset',

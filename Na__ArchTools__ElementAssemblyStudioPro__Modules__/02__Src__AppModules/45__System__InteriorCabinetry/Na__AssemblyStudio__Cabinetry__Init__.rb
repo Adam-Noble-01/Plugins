@@ -23,6 +23,8 @@
 # - DrawerBoxBuilder   drawer boxes
 # - PlinthLegsBuilder  plinth board and legs
 # - HandleBuilder      handles
+# - InteractionBuilder V2.7.20 Openable Fronts: each door and drawer in its own
+#                      ADR / MOD / ROT assembly for TrueVision 3D and ValeVision 3D
 # - DataSerializer     ACB ids, saved configuration, component name
 # - GeometryEngine     create / rebuild a cabinet component
 # - DialogRouter       callbacks, Create at Cursor, Measure Run, Live Mode
@@ -67,6 +69,7 @@ module Na__InteriorCabinetrySystem
         require_relative 'Na__AssemblyStudio__Cabinetry__DrawerBoxBuilder__'
         require_relative 'Na__AssemblyStudio__Cabinetry__PlinthLegsBuilder__'
         require_relative 'Na__AssemblyStudio__Cabinetry__HandleBuilder__'
+        require_relative 'Na__AssemblyStudio__Cabinetry__InteractionBuilder__'
         require_relative 'Na__AssemblyStudio__Cabinetry__DataSerializer__'
         require_relative 'Na__AssemblyStudio__Cabinetry__GeometryEngine__'
         require_relative 'Na__AssemblyStudio__Cabinetry__DialogRouter__'

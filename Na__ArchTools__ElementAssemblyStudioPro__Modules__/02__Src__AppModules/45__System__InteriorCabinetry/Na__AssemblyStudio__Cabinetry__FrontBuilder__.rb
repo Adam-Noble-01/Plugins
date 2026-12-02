@@ -76,6 +76,17 @@ module Na__InteriorCabinetrySystem
         end
         # ---------------------------------------------------------------
 
+        # FUNCTION | Build One Front Into Any Entities (V2.7.20)
+        # ------------------------------------------------------------
+        # Na__InteractionBuilder builds an openable door or drawer front inside
+        # its own MOD group (Openable Fronts); the front itself is exactly what
+        # na_build makes, Na__Front__<part> in its style and infill.
+        # @return [Sketchup::Group, nil]
+        def self.na_build_one(front, entities, materials)
+            na_build_front(front, entities, materials)
+        end
+        # ---------------------------------------------------------------
+
 # endregion -------------------------------------------------------------------
 
 # -----------------------------------------------------------------------------

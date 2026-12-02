@@ -68,13 +68,17 @@ module Na__InteriorCabinetrySystem
 # REGION | Public API
 # -----------------------------------------------------------------------------
 
-        # FUNCTION | The Definition for a Handle Asset
+        # FUNCTION | The Definition for a Handle Asset (V2.7.18: per-finish face material for TrueVision GLB Builder)
         # ------------------------------------------------------------
+        # @param asset_key [String]
+        # @param material  [Sketchup::Material, nil] optional face finish applied inside the definition
         # @return [Sketchup::ComponentDefinition, nil]
-        def self.na_handle_definition(asset_key)
+        def self.na_handle_definition(asset_key, material = nil)
             asset = AssetLibrary.na_load(:handles, asset_key)
             return nil unless asset
-            na_definition_for("Na__Cabinetry__Handle__#{asset_key}", asset, nil)
+            mat_name = (material && material.respond_to?(:name)) ? material.name.to_s : ""
+            def_name = mat_name.empty? ? "Na__Cabinetry__Handle__#{asset_key}" : "Na__Cabinetry__Handle__#{asset_key}__#{mat_name}"
+            na_definition_for(def_name, asset, nil, material)
         end
         # ---------------------------------------------------------------
 
@@ -131,7 +135,7 @@ module Na__InteriorCabinetrySystem
 
         # HELPER FUNCTION | Get or Build a Definition From an Asset Mesh
         # ------------------------------------------------------------
-        def self.na_definition_for(name, asset, height)
+        def self.na_definition_for(name, asset, height, material = nil)
             mesh = asset["Na__Asset__Mesh3D"]
             unless na_valid_mesh?(mesh)
                 DebugTools.na_debug_warn("Cabinetry asset '#{name}' has no usable Na__Asset__Mesh3D")
@@ -140,8 +144,9 @@ module Na__InteriorCabinetrySystem
 
             model = Sketchup.active_model
             return nil unless model
-            memo_key  = "#{name}|#{asset.object_id}"
-            signature = (@na_signature_cache[memo_key] ||= Digest::SHA256.hexdigest("v1|#{height}|#{JSON.generate(mesh)}"))
+            mat_tag   = (material && material.respond_to?(:name)) ? material.name.to_s : ""
+            memo_key  = "#{name}|#{asset.object_id}|#{mat_tag}"
+            signature = (@na_signature_cache[memo_key] ||= Digest::SHA256.hexdigest("v2|#{height}|#{mat_tag}|#{JSON.generate(mesh)}"))
 
             cached = @na_definition_cache[name]
             return cached if cached && cached.valid? && na_signature(cached) == signature
@@ -154,7 +159,7 @@ module Na__InteriorCabinetrySystem
 
             definition ||= model.definitions.add(name)
             definition.entities.clear!
-            built = na_build_mesh(definition.entities, mesh, asset, height)
+            built = na_build_mesh(definition.entities, mesh, asset, height, material)
             if built.zero?
                 DebugTools.na_debug_warn("Cabinetry asset '#{name}' built no faces")
                 return nil
@@ -169,7 +174,7 @@ module Na__InteriorCabinetrySystem
 
         # HELPER FUNCTION | Add the Mesh Faces, Then Apply the Edge Flags
         # ------------------------------------------------------------
-        def self.na_build_mesh(entities, mesh, asset, height)
+        def self.na_build_mesh(entities, mesh, asset, height, material = nil)
             points = {}
             mesh["Na__Geometry__Vertices"].each do |record|
                 z = record["PosZ_mm"].to_f
@@ -183,7 +188,13 @@ module Na__InteriorCabinetrySystem
                 next if loop_points.length < 3
                 begin
                     face = entities.add_face(loop_points)
-                    built += 1 if face && face.valid?
+                    if face && face.valid?
+                        if material
+                            face.material      = material
+                            face.back_material = material
+                        end
+                        built += 1
+                    end
                 rescue ArgumentError
                     next                                                       # <-- Degenerate after stretching (collapsed zone); skip it
                 end

@@ -192,7 +192,10 @@ module Na__McpOperations
                                'max' => na_mm(Geom::Point3d.new(corners.map(&:x).max, corners.map(&:y).max, corners.map(&:z).max)) },
             'path'        => path,
             'copies'      => instance.definition.instances.length
-        }
+        }.tap do |row|
+            # V2.7.20: which cabinets open in TrueVision and ValeVision (a stored true only)
+            row['openable'] = [true, 'true'].include?(values['Na__CabinetConfig__InteractiveFronts']) if element['system'] == 'cabinet'
+        end
     end
     private_class_method :na_element_row
     # ---------------------------------------------------------------
@@ -203,8 +206,15 @@ module Na__McpOperations
         case system
         when 'window_family' then { 'width' => values['width_mm'], 'height' => values['height_mm'] }
         when 'interior_door'
-            { 'width' => values['Na__DoorConfig__OpeningWidth_mm'], 'height' => values['Na__DoorConfig__OpeningHeight_mm'],
-              'wall_depth' => values['Na__DoorConfig__WallDepth_mm'] }
+            door_type = (values['Na__DoorConfig__DoorType'] || 'Single').to_s
+            row = {
+                'width'      => values['Na__DoorConfig__OpeningWidth_mm'],
+                'height'     => values['Na__DoorConfig__OpeningHeight_mm'],
+                'wall_depth' => values['Na__DoorConfig__WallDepth_mm'],
+                'door_type'  => door_type
+            }
+            row['slide_direction'] = (values['Na__DoorConfig__PocketSlideDirection'] || 'Left').to_s if door_type.downcase == 'pocket'
+            row
         else
             effective = Na__AssemblyStudio::Na__InteriorCabinetrySystem::Na__LayoutResolver.na_effective(values)
             { 'width' => effective[:width], 'height' => effective[:height], 'depth' => effective[:depth], 'unit_type' => effective[:type] }.compact
@@ -263,6 +273,7 @@ module Na__McpOperations
                               "#{fields.length} fielded panel#{fields.length == 1 ? '' : 's'} (#{not_solid.length} not solid)."
         }
         result['interior'] = na_cabinet_interior_report(instance, values) if system == 'cabinet'
+        result['interaction'] = na_cabinet_interaction_report(instance, values, element['id']) if system == 'cabinet'   # <-- V2.7.20 Openable Fronts
         result
     end
     private_class_method :na_inspect
@@ -367,6 +378,89 @@ module Na__McpOperations
         nil
     end
     private_class_method :na_cabinet_interior_report
+    # ---------------------------------------------------------------
+
+    # HELPER FUNCTION | Cabinet Interaction Report: Openable Fronts (V2.7.20)
+    # ------------------------------------------------------------
+    # What TrueVision 3D and ValeVision 3D will open, and how: each door's
+    # hinge (world mm), its signed swing and the way it opens; each drawer's
+    # pull-out and the way it slides; what moves with each front; and whether
+    # what is built matches the stored values. An update builds the assemblies
+    # at once, so a mismatch means the cabinet was built before the switch.
+    def self.na_cabinet_interaction_report(instance, values, cabinet_id)
+        cabinetry = Na__AssemblyStudio::Na__InteriorCabinetrySystem
+        builder   = cabinetry::Na__InteractionBuilder
+        layout    = cabinetry::Na__LayoutResolver.na_resolve(values)
+        enabled   = builder.na_enabled?(values)
+        plan      = builder.na_plan(layout, values, cabinet_id)
+        built     = builder.na_find_assemblies(instance.definition)
+        checks    = builder.na_check(plan, built)
+        world     = na_world_transform_of(instance)
+        to_world  = ->(mm) { na_mm(Geom::Point3d.new(mm[0].mm, mm[1].mm, mm[2].mm).transform(world)) }
+        way       = lambda do |vector|
+            v = Geom::Vector3d.new(*vector).transform(world)
+            v.normalize! if v.length > 1e-9
+            v.to_a.map { |value| value.round(4) }
+        end
+
+        parts = Array(plan && plan[:parts]).map do |part|
+            found = built.find { |row| row[:adr].name == part[:adr_name] }
+            row = {
+                'front'         => part[:front],
+                'kind'          => part[:kind],
+                'adr'           => part[:adr_name],
+                'mod'           => part[:mod_name],
+                'moves_with_it' => found ? found[:contents] : [],
+                'problems'      => checks[part[:front]] || []
+            }
+            if part[:kind] == 'door'
+                angle  = part[:angle_deg].to_f * Math::PI / 180.0
+                closed = part[:hinge] == 'Right' ? -1.0 : 1.0                    # <-- Hinge to latch, along the unit's X
+                row.merge!('hinge' => part[:hinge], 'angle_deg' => part[:angle_deg], 'world_hinge_mm' => to_world.call(part[:pivot_mm]),
+                           'world_open_direction' => way.call([closed * Math.cos(angle), closed * Math.sin(angle), 0.0]))
+            else
+                row.merge!('travel_mm' => part[:travel_mm], 'drawer_box' => part[:box], 'world_front_centre_mm' => to_world.call(part[:pivot_mm]),
+                           'world_pull_direction' => way.call([0.0, -1.0, 0.0]))
+            end
+            row
+        end
+
+        leftover = Array(checks[:extra])
+        stale    = enabled ? parts.any? { |row| !row['problems'].empty? } : !leftover.empty?
+        doors    = parts.count { |row| row['kind'] == 'door' }
+        drawers  = parts.count { |row| row['kind'] == 'drawer' }
+        what     = [doors > 0 ? "#{doors} door#{doors == 1 ? '' : 's'}" : nil, drawers > 0 ? "#{drawers} drawer#{drawers == 1 ? '' : 's'}" : nil].compact.join(' and ')
+        summary  = if enabled && parts.empty?
+                       "#{cabinet_id}: Openable Fronts is on, but this unit has no doors or drawers to open."
+                   elsif enabled && stale
+                       "#{cabinet_id}: Openable Fronts is on, but what is built does not match (see problems): update it (entity_studio_edit update) to build its #{what}."
+                   elsif enabled
+                       "#{cabinet_id}: #{what} open in TrueVision 3D and ValeVision 3D on a press, never by proximity#{doors > 0 ? " (doors to #{builder.na_door_angle_deg(values)} degrees)" : ''}."
+                   elsif stale
+                       "#{cabinet_id}: Openable Fronts is off, but #{leftover.length} openable assembl#{leftover.length == 1 ? 'y is' : 'ies are'} still built: update it to take them out."
+                   else
+                       "#{cabinet_id}: its fronts stay shut in TrueVision (set InteractiveFronts true to make them openable)."
+                   end
+        {
+            'openable'       => enabled,
+            'doors'          => doors,
+            'drawers'        => drawers,
+            'fixed_fronts'   => Array(layout[:fronts]).count { |front| front[:kind].to_s == 'filler' },
+            'door_angle_deg' => (enabled && doors > 0) ? builder.na_door_angle_deg(values) : nil,
+            'parts'          => parts,
+            'warnings'       => Array(plan && plan[:warnings]),
+            'needs_rebuild'  => stale,
+            'left_over'      => leftover,                                          # <-- Assemblies built that the stored values do not hold
+            'copies'         => instance.definition.instances.length,
+            'web_apps'       => 'TrueVision 3D (v2.190.11 on) and ValeVision 3D (v2.99.23 on) open a fixture on a press only: a click in Orbit, ' \
+                                'a double-click in Walk and Fly, a double-tap on touch. It never opens as the viewer walks up to it, stays as it is ' \
+                                'left, and plans draw it shut. Export the model again (GLB Builder 2.16.5 on) for the change to reach them.',
+            'summary'        => summary
+        }
+    rescue StandardError => e
+        { 'error' => "The interaction report failed: #{e.message}" }
+    end
+    private_class_method :na_cabinet_interaction_report
     # ---------------------------------------------------------------
 
     # FUNCTION | Every Opening in a Wall, and What Would Fit It

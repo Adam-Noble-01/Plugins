@@ -56,11 +56,13 @@
 
 require 'sketchup.rb'
 require_relative '../03__AppUtils/Na__AssemblyStudio__AppUtils__DebugTools__'
+require_relative '../04__GeometryHelpers/Na__AssemblyStudio__DoorNamingContract__'
 require_relative 'Na__AssemblyStudio__InteriorDoorSystem__GeometryHelpers__'
 require_relative 'Na__AssemblyStudio__InteriorDoorSystem__GeometryBuilders__'
 require_relative 'Na__AssemblyStudio__InteriorDoorSystem__HandleBuilder3D__'
 require_relative 'Na__AssemblyStudio__InteriorDoorSystem__PanelDesignBuilder__'
 require_relative 'Na__AssemblyStudio__InteriorDoorSystem__RotationPivotBuilder__'
+require_relative 'Na__AssemblyStudio__InteriorDoorSystem__MovementHelper__'
 require_relative '../03__AppUtils/Na__AssemblyStudio__AppUtils__TagManager__'
 
 module Na__AssemblyStudio
@@ -72,11 +74,13 @@ module Na__InteriorDoorSystem
 # -----------------------------------------------------------------------------
 
         DebugTools           = Na__AssemblyStudio::Na__AppUtils::Na__DebugTools
+        DoorNamingContract   = Na__AssemblyStudio::Na__GeometryHelpers::Na__DoorNamingContract
         GeometryHelpers      = Na__AssemblyStudio::Na__InteriorDoorSystem::Na__GeometryHelpers
         GeometryBuilders     = Na__AssemblyStudio::Na__InteriorDoorSystem::Na__GeometryBuilders
         HandleBuilder3D      = Na__AssemblyStudio::Na__InteriorDoorSystem::Na__HandleBuilder3D
         PanelDesignBuilder   = Na__AssemblyStudio::Na__InteriorDoorSystem::Na__PanelDesignBuilder
         RotationPivotBuilder = Na__AssemblyStudio::Na__InteriorDoorSystem::Na__RotationPivotBuilder
+        MovementHelper       = Na__AssemblyStudio::Na__InteriorDoorSystem::Na__MovementHelper
         TagManager           = Na__AssemblyStudio::Na__AppUtils::Na__TagManager
 
 # endregion -------------------------------------------------------------------
@@ -156,32 +160,47 @@ module Na__InteriorDoorSystem
                 :leaves => built,
                 :mod    => first[:mod],
                 :rot    => first[:rot],
+                :mve    => first[:mve],
                 :adr    => first[:mod]
             }
         end
         # ---------------------------------------------------------------
 
-        # HELPER FUNCTION | Compose a Single Closed Leaf (MOD + ROT Pair)
+        # HELPER FUNCTION | Compose a Single Closed Leaf (MOD + ROT/MVE Pair)
         # ------------------------------------------------------------
         # Builds one moving MOD group (panel + handles + panel design) and
-        # its sibling ROT pivot marker for the supplied leaf. Both are added
-        # as direct children of the definition entities, MOD first then ROT,
-        # so positional index pairing holds for the GLB animation scanner.
+        # its sibling helper marker for the supplied leaf:
+        #   * Hinged (Single/Double) -> MOD###__ROT__<deg>-Deg__DoorPanel + ROT###
+        #   * Pocket                 -> MOD###__MVE__X<signed>-mm__PocketPanel + MVE###
+        #     (no ROT001 pivot on pocket doors; TrueVision3D animates MVE_ONLY
+        #      leaves directly along local X and Walk Mode falls back to ADR)
         #
         # @param config [Hash] Door configuration block
         # @param entities [Sketchup::Entities] Definition-level entities
         # @param panel_material [Sketchup::Material, nil]
         # @param handle_material [Sketchup::Material, nil]
         # @param leaf [Hash] Leaf descriptor (GeometryHelpers.na_compute_leaves)
-        # @return [Hash] { :mod => Group, :rot => Group, :leaf => Hash }
+        # @return [Hash] { :mod => Group, :rot => Group|nil, :mve => Group|nil, :leaf => Hash }
         def self.na_compose_closed_leaf(config, entities, panel_material, handle_material, leaf)
+            is_pocket       = (leaf && leaf[:door_type] == "pocket") || GeometryHelpers.na_pocket_door?(config)
+
             mod_group       = entities.add_group
-            mod_group.name  = na_resolve_mod_panel_name(config, leaf)
+            mod_group.name  = is_pocket ? na_resolve_pocket_mod_name(config, leaf) : na_resolve_mod_panel_name(config, leaf)
             mod_ents        = mod_group.entities
 
             GeometryBuilders.na_build_panel(config, mod_ents, panel_material, leaf)
             HandleBuilder3D.na_build_handles(config, mod_ents, handle_material, leaf)
             PanelDesignBuilder.na_build_panel_design(config, mod_ents, leaf)
+
+            TagManager.na_apply_tag_to_entity(mod_group, :door_closed)
+
+            if is_pocket
+                mve_group = na_build_pocket_mve_marker(entities, config, leaf)
+                DebugTools.na_debug_geometry(
+                    "Composed pocket closed leaf #{leaf[:index]}: #{mod_group.name} + #{mve_group ? mve_group.name : 'no MVE'}"
+                )
+                return { :mod => mod_group, :rot => nil, :mve => mve_group, :leaf => leaf }
+            end
 
             # ROT lives at the ComponentDefinition root level (sibling of
             # the MOD group) so the SketchUp author can grab the pivot
@@ -192,10 +211,9 @@ module Na__InteriorDoorSystem
             na_translate_rot_marker_to_hinge(rot_group, config, leaf)
             RotationPivotBuilder.na_build_pivot_helper(rot_group, config, leaf)
 
-            TagManager.na_apply_tag_to_entity(mod_group, :door_closed)
             DebugTools.na_debug_geometry("Composed closed leaf #{leaf[:index]}: #{mod_group.name} + #{rot_group.name}")
 
-            { :mod => mod_group, :rot => rot_group, :leaf => leaf }
+            { :mod => mod_group, :rot => rot_group, :mve => nil, :leaf => leaf }
         end
         private_class_method :na_compose_closed_leaf
         # ---------------------------------------------------------------
@@ -203,17 +221,12 @@ module Na__InteriorDoorSystem
         # FUNCTION | Compose the Open-State Copy of the Closed MOD
         # ------------------------------------------------------------
         # Duplicates the closed MOD group at the ComponentDefinition root
-        # level and rotates the duplicate 90 degrees about the hinge axis
-        # so it reads as the door in its open position. The duplicate is
-        # tagged :door_open so the SketchUp author can toggle between the
-        # closed and open visual via tag visibility. The single ROT
-        # marker is shared - it never moves and never duplicates, so both
-        # MODs rotate around the same authored hinge centre.
-        #
-        # Each leaf MOD is duplicated and rotated about ITS OWN hinge so a
-        # double door reads as both leaves swung open. The matching ROT
-        # markers never move or duplicate, so every MOD copy pivots around
-        # the same authored hinge centre as its closed counterpart.
+        # level and moves the duplicate to its open position:
+        #   * Hinged -> rotated 90 degrees about its hinge axis
+        #   * Pocket -> translated along local X by signed_travel_mm into the
+        #     wall pocket cavity (leaving PocketOpenProjection_mm proud)
+        # The duplicate is tagged :door_open so SketchUp/Layout authors can
+        # toggle between closed and open views while GLB export excludes it.
         #
         # @param config [Hash] Door configuration
         # @param closed_assembly [Hash] Result of na_compose_closed_assembly
@@ -228,11 +241,20 @@ module Na__InteriorDoorSystem
                 mod_open = na_duplicate_group(mod_closed, entities)
                 next nil unless mod_open
 
-                rotation_transform = na_compute_open_rotation_transform(config, leaf_record[:leaf])
-                mod_open.transform!(rotation_transform)
-
-                TagManager.na_apply_tag_to_entity(mod_open, :door_open)
-                DebugTools.na_debug_geometry("Composed open-state MOD copy for leaf #{leaf_record[:leaf][:index]} (90deg rotation around its hinge)")
+                leaf = leaf_record[:leaf]
+                if (leaf && leaf[:door_type] == "pocket") || GeometryHelpers.na_pocket_door?(config)
+                    slide_transform = na_compute_pocket_open_translation_transform(config, leaf)
+                    mod_open.transform!(slide_transform)
+                    TagManager.na_apply_tag_to_entity(mod_open, :door_open)
+                    DebugTools.na_debug_geometry(
+                        "Composed pocket open-state MOD copy (slide=#{leaf ? leaf[:signed_travel_mm].round : 0}mm)"
+                    )
+                else
+                    rotation_transform = na_compute_open_rotation_transform(config, leaf)
+                    mod_open.transform!(rotation_transform)
+                    TagManager.na_apply_tag_to_entity(mod_open, :door_open)
+                    DebugTools.na_debug_geometry("Composed open-state MOD copy for leaf #{leaf[:index]} (90deg rotation around its hinge)")
+                end
                 mod_open
             end
             opened.compact
@@ -278,6 +300,68 @@ module Na__InteriorDoorSystem
             "MOD%03d__ROT__%d-Deg__DoorPanel" % [index, angle]
         end
         private_class_method :na_resolve_mod_panel_name
+        # ---------------------------------------------------------------
+
+        # HELPER FUNCTION | Resolve TrueVision MVE_ONLY MOD Group Name for a Pocket Leaf
+        # ------------------------------------------------------------
+        # Emits `MOD001__MVE__X-720-mm__PocketPanel` (slide Left) or
+        # `MOD001__MVE__X+720-mm__PocketPanel` (slide Right) matching
+        # Na__DoorNamingContract::NA_MOD_NAME_REGEX_MVE_ONLY.
+        def self.na_resolve_pocket_mod_name(config, leaf)
+            index            = leaf ? leaf[:index].to_i : 1
+            signed_travel_mm = leaf && leaf[:signed_travel_mm] ? leaf[:signed_travel_mm].to_f :
+                                   GeometryHelpers.na_pocket_signed_travel_mm(
+                                       config,
+                                       config["Na__DoorConfig__OpeningWidth_mm"].to_f - 2.0 * config["Na__DoorConfig__LiningThickness_mm"].to_f
+                                   )
+            DoorNamingContract.na_format_mod_mve_only(
+                index,
+                "X",
+                signed_travel_mm.round,
+                DoorNamingContract::NA_PANEL_TAG_POCKET
+            )
+        end
+        private_class_method :na_resolve_pocket_mod_name
+        # ---------------------------------------------------------------
+
+        # HELPER FUNCTION | Build the Red MVE Track Helper Marker for a Pocket Leaf
+        # ------------------------------------------------------------
+        def self.na_build_pocket_mve_marker(entities, config, leaf)
+            return nil unless leaf
+            signed_travel_mm = leaf[:signed_travel_mm].to_f.round
+            return nil if signed_travel_mm == 0
+
+            opening_h_mm = config["Na__DoorConfig__OpeningHeight_mm"].to_f
+            lining_t_mm  = config["Na__DoorConfig__LiningThickness_mm"].to_f
+            marker_x_mm  = leaf[:origin_x_mm].to_f + (leaf[:leaf_w_mm].to_f / 2.0)
+            marker_y_mm  = GeometryHelpers.na_panel_centre_y_mm(config)
+            marker_z_mm  = opening_h_mm - lining_t_mm
+
+            origin_in    = Geom::Point3d.new(
+                GeometryHelpers.na_mm_to_inch(marker_x_mm),
+                GeometryHelpers.na_mm_to_inch(marker_y_mm),
+                GeometryHelpers.na_mm_to_inch(marker_z_mm)
+            )
+            MovementHelper.na_build_movement_marker(entities, origin_in, leaf[:index].to_i, "X", signed_travel_mm)
+        end
+        private_class_method :na_build_pocket_mve_marker
+        # ---------------------------------------------------------------
+
+        # HELPER FUNCTION | Compute Linear X Translation Transform for Pocket Open State
+        # ------------------------------------------------------------
+        def self.na_compute_pocket_open_translation_transform(config, leaf)
+            signed_travel_mm = if leaf && leaf[:signed_travel_mm]
+                                   leaf[:signed_travel_mm].to_f
+                               else
+                                   inner_w = config["Na__DoorConfig__OpeningWidth_mm"].to_f -
+                                             2.0 * config["Na__DoorConfig__LiningThickness_mm"].to_f
+                                   GeometryHelpers.na_pocket_signed_travel_mm(config, inner_w)
+                               end
+            Geom::Transformation.translation(
+                Geom::Vector3d.new(GeometryHelpers.na_mm_to_inch(signed_travel_mm), 0.0, 0.0)
+            )
+        end
+        private_class_method :na_compute_pocket_open_translation_transform
         # ---------------------------------------------------------------
 
         # HELPER FUNCTION | Resolve the ROT Marker Group Name for a Leaf

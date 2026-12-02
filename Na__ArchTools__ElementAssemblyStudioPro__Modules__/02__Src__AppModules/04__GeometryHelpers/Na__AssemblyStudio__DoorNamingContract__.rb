@@ -108,7 +108,9 @@ module Na__DoorNamingContract
     NA_ROT_SUFFIX_EXTERIOR_DOUBLE    = "ExteriorDoubleDoorHingeCentre".freeze
     NA_MVE_SUFFIX_BIFOLD             = "BifoldPanelTrack".freeze
     NA_MVE_SUFFIX_SLIDING            = "SlidingPanelTrack".freeze
+    NA_MVE_SUFFIX_POCKET             = "PocketPanelTrack".freeze
     NA_PANEL_TAG_EXTERIOR_DOUBLE     = "ExteriorDoubleDoorPanel".freeze
+    NA_PANEL_TAG_POCKET              = "PocketPanel".freeze
 
     # endregion -------------------------------------------------------------------
 

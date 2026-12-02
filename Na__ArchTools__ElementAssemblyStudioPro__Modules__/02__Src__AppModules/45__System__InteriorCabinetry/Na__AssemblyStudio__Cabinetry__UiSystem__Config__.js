@@ -1291,10 +1291,10 @@ window.NA_CABINET_FINISH_CONFIG = [
         ]
     },
     {
-        id              : 'Na__CabinetConfig__RailMaterialId',                   // <-- V2.7.18: wardrobe hanging rail finish (defaults to Chrome independent of handle finish)
+        id              : 'Na__CabinetConfig__RailMaterialId',                   // <-- V2.7.18: wardrobe hanging rail finish (defaults to non-reflective Satin Chrome matching shower fixtures)
         label           : 'Hanging Rail Finish',
         type            : 'material_cards',
-        default         : 'MAT615__Metal__Ironmongery__Chrome',
+        default         : 'MAT617__Metal__Ironmongery__SatinChrome',
         materialsSource : 'NA_HANDLE_FINISH_SWATCHES'
     }
 ];
@@ -1312,6 +1312,32 @@ window.NA_CABINET_OUTPUT_CONFIG = [
         label       : 'Build Drawer Boxes',
         type        : 'toggle',
         default     : true
+    },
+    {
+        id          : 'Na__CabinetConfig__InteractiveFronts',                     // <-- V2.7.20: each door and drawer in its own ADR / MOD assembly (TrueVision, ValeVision)
+        label       : 'Openable in TrueVision',
+        type        : 'toggle',
+        default     : false
+    },
+    {
+        id          : 'Na__CabinetConfig__InteractiveDoorAngle_deg',              // <-- V2.7.20: how far a door swings open
+        label       : 'Door Opens To',
+        type        : 'slider',
+        min         : 30,
+        max         : 180,
+        step        : 5,
+        default     : 95,
+        unit        : '°'
+    },
+    {
+        id          : 'Na__CabinetConfig__InteractiveDrawerTravel_mm',            // <-- V2.7.20: how far a drawer pulls out; 0 = 80% of its box
+        label       : 'Drawer Pulls Out',
+        type        : 'slider',
+        min         : 0,
+        max         : 1000,
+        step        : 5,
+        default     : 0,
+        unit        : 'mm'
     }
 ];
 

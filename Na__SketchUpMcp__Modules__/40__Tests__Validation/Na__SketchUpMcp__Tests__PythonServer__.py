@@ -264,7 +264,7 @@ class NaMcpServerTests(unittest.TestCase):
 
     def test_tools_list(self):
         tools = self.session.request('tools/list')['result']['tools']
-        self.assertEqual(len(tools), 95)
+        self.assertEqual(len(tools), 97)
         for tool in tools:
             self.assertEqual(tool['inputSchema']['type'], 'object')
             self.assertNotIn('$use', json.dumps(tool['inputSchema']))
@@ -1467,6 +1467,50 @@ class NaWindowChoiceTests(unittest.TestCase):
         self.assertEqual(sent['command'], 'pattern_texture_bake')
         self.assertEqual(sent['params']['action'], 'bake')
         self.assertEqual(sent['params']['ids'], [101, 102])
+
+    def test_1051_plan_slice_and_wall_overlay_diff(self):
+        import Na__SketchUpMcp__Server__HeadlessSkp__ as Na__HeadlessSkp
+        session = self.session()
+        tools = {tool['name']: tool for tool in session.request('tools/list')['result']['tools']}
+        self.assertIn('skp_plan_slice', tools)
+        self.assertIn('skp_wall_overlay_diff', tools)
+        self.assertEqual(tools['skp_plan_slice']['inputSchema']['required'], ['path'])
+        self.assertEqual(tools['skp_wall_overlay_diff']['inputSchema']['required'], ['existing_path', 'proposed_path'])
+
+        missing = session.call('skp_plan_slice', {'path': os.path.join(self.temp_dir, 'missing.skp')})['result']
+        self.assertTrue(missing['isError'])
+        self.assertIn('file_error', missing['content'][0]['text'])
+
+        missing_diff = session.call('skp_wall_overlay_diff', {
+            'existing_path': os.path.join(self.temp_dir, 'a.skp'),
+            'proposed_path': os.path.join(self.temp_dir, 'b.skp')
+        })['result']
+        self.assertTrue(missing_diff['isError'])
+        self.assertIn('file_error', missing_diff['content'][0]['text'])
+
+        if not Na__HeadlessSkp.Na__HeadlessSkp__FindDllDir():
+            return
+        sk02_ex = r'D:\02__NobleArchitecture__MasterLibrary\02__Projects\NA_Projects__2026\SK02__AscottGardens__ShashiKumar\20__Survey\20__SketchUp\SK02__AscottGardens__SurveyModel__0.6.0__.skp'
+        sk02_pr = r'D:\02__NobleArchitecture__MasterLibrary\02__Projects\NA_Projects__2026\SK02__AscottGardens__ShashiKumar\21__ConceptDesign\20__SketchUp__SketchModels\SK02__AscottGardens__ConceptSketchModel__0.4.4__.skp'
+        if not (os.path.isfile(sk02_ex) and os.path.isfile(sk02_pr)):
+            return
+
+        out_json = os.path.join(self.temp_dir, 'sk02_overlay_test.json')
+        res = session.call('skp_wall_overlay_diff', {
+            'existing_path': sk02_ex, 'proposed_path': sk02_pr, 'output_json': out_json
+        })['result']
+        self.assertFalse(res['isError'], res['content'][0]['text'])
+        data = json.loads(res['content'][0]['text'])
+        self.assertTrue(os.path.isfile(out_json))
+        self.assertAlmostEqual(data['storeys']['gf']['metrics']['clad_proj_m'], 1.5, places=1)
+        self.assertAlmostEqual(data['storeys']['ff']['metrics']['clad_proj_m'], 1.5, places=1)
+        self.assertEqual(data['whole_house']['ret_doors'], 0)
+        self.assertEqual(data['whole_house']['ret_windows'], 1)
+        # Verify 100% additive closure on both storeys
+        for fk in ('gf', 'ff'):
+            m = data['storeys'][fk]['metrics']
+            self.assertAlmostEqual(m['ret_tot_m'] + m['alt_ex_m'] + m['demo_main_m'], m['ex_main_m'], delta=0.2)
+            self.assertAlmostEqual(m['ret_tot_m'] + m['alt_tot_m'] + m['new_tot_m'], m['pr_tot_m'], delta=0.2)
 
 # endregion -------------------------------------------------------------------
 

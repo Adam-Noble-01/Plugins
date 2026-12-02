@@ -43,6 +43,13 @@
 #   in the export scope. Groups are recursed but never instanced.
 # - ADR door assemblies are always excluded (they need hierarchy for
 #   animation) and continue through the DoorHandler path unchanged.
+# - 2.16.5 (01-Dec-2026): so is a definition that HOLDS an ADR at any depth,
+#   such as an Entity Studio cabinet with Openable Fronts placed several
+#   times along a run. A shared mesh is extracted with no door detection, so
+#   every copy's doors were flattened static. Such a definition is never
+#   instanced: each placement is flat-traversed and its ADRs reach the
+#   DoorHandler; the recursion still goes inside, so its repeated legs and
+#   fittings are instanced as before.
 # - Instances are partitioned by accumulated transform determinant sign
 #   to handle mirrored geometry correctly (separate mesh per mirror group)
 # - Shared mesh geometry is extracted once per definition in local Y-up
@@ -83,6 +90,7 @@ module TrueVision3D
         # ---------------------------------------------------------------
         def self.Na__Instancing__ScanForInstancedDefinitions(entities, root_transform)
             definition_map = {}                                               # <-- { ComponentDefinition => { normal: [], mirrored: [] } }
+            @na_instancing_door_memo = {}                                     # <-- 2.16.5: definition => holds an ADR? (one export call)
 
             Na__Instancing__RecursiveScan(entities, root_transform, definition_map)
 
@@ -157,18 +165,49 @@ module TrueVision3D
                     Na__Instancing__RecursiveScan(entity.definition.entities, accumulated_transform, definition_map)
                 else
                     definition = entity.definition
-                    is_mirrored = Na__Instancing__TransformIsMirrored?(accumulated_transform)
 
-                    definition_map[definition] ||= { normal: [], mirrored: [] }
-                    partition_key = is_mirrored ? :mirrored : :normal
-                    definition_map[definition][partition_key] << {
-                        entity:                entity,
-                        accumulated_transform: accumulated_transform
-                    }
+                    # 2.16.5: a definition holding a door assembly is never shared
+                    # (its doors would be flattened static in the shared mesh); each
+                    # placement is flat-traversed instead and its ADRs exported.
+                    unless Na__Instancing__HoldsDoorAssembly?(definition)
+                        is_mirrored = Na__Instancing__TransformIsMirrored?(accumulated_transform)
+
+                        definition_map[definition] ||= { normal: [], mirrored: [] }
+                        partition_key = is_mirrored ? :mirrored : :normal
+                        definition_map[definition][partition_key] << {
+                            entity:                entity,
+                            accumulated_transform: accumulated_transform
+                        }
+                    end
 
                     Na__Instancing__RecursiveScan(entity.definition.entities, accumulated_transform, definition_map)
                 end
             end
+        end
+        # ---------------------------------------------------------------
+
+        # HELPER | Does a Definition Hold a Door Assembly at Any Depth (2.16.5)
+        # ---------------------------------------------------------------
+        # An Entity Studio cabinet with Openable Fronts keeps an ADR for each
+        # door and drawer inside Na__Cabinet__Fronts. Memoised per definition
+        # for one export call (ScanForInstancedDefinitions resets it); a
+        # definition being searched reads false, so a cycle cannot recurse.
+        #
+        # @param definition [Sketchup::ComponentDefinition]
+        # @return [Boolean]
+        # ---------------------------------------------------------------
+        def self.Na__Instancing__HoldsDoorAssembly?(definition, depth = 0)
+            memo = (@na_instancing_door_memo ||= {})
+            return memo[definition] if memo.key?(definition)
+            memo[definition] = false
+
+            found = definition.entities.any? do |child|
+                next false unless child.is_a?(Sketchup::Group) || child.is_a?(Sketchup::ComponentInstance)
+                next false if Na__Helpers__EntityExcluded?(child)
+                next true if Na__DoorHandler__IsDoorAssembly?(child)
+                depth < 32 && Na__Instancing__HoldsDoorAssembly?(child.definition, depth + 1)
+            end
+            memo[definition] = found
         end
         # ---------------------------------------------------------------
 

@@ -67,17 +67,118 @@ module Na__InteriorDoorSystem
         NA_DOOR_SWING_ARC_SEGMENTS = 24                                    # <-- Edges in the 90deg arc polyline
         # ---------------------------------------------------------------
 
+        # CONSTANTS | Pocket Door Clearances & 2D Plan Symbol Metrics
+        # ------------------------------------------------------------
+        NA_POCKET_SLOT_CLEARANCE_MM     = 5.0                              # <-- Clearance on each face of the leaf inside the split pocket jamb (50mm slot for 40mm leaf)
+        NA_POCKET_MIN_SPLIT_STRIP_MM    = 6.0                              # <-- Minimum depth of each split pocket jamb strip on thin walls
+        NA_POCKET_CLOSED_TUCK_MM        = 2.0                              # <-- Closed leaf tucked 2mm inside pocket jamb, leaving 2mm strike gap for flush edge pull
+        NA_POCKET_DEFAULT_PROJECTION_MM = 60.0                             # <-- Leading leaf edge left proud of pocket jamb when open
+        NA_POCKET_SYMBOL_DASH_MM        = 40.0                             # <-- Dash segment length for concealed pocket cavity outline
+        NA_POCKET_SYMBOL_GAP_MM         = 25.0                             # <-- Gap between dashes for concealed pocket cavity outline
+        NA_POCKET_ARROW_OFFSET_MM       = 65.0                             # <-- Room-side (-Y) offset of the 2D directional slide arrow
+        NA_POCKET_ARROW_HEAD_MM         = 45.0                             # <-- Length of each 45deg wing on the 2D directional slide arrow
+        # ---------------------------------------------------------------
+
 # endregion -------------------------------------------------------------------
 
 # -----------------------------------------------------------------------------
-# REGION | Leaf Composition (Single vs Double Door)
+# REGION | Pocket Door Mode & Slot Helpers
 # -----------------------------------------------------------------------------
 
-        # FUNCTION | Resolve the Door Leaves to Build (Single or Double)
+        # FUNCTION | Predicate: Is the Configuration a Pocket Door?
+        # ------------------------------------------------------------
+        def self.na_pocket_door?(config)
+            return false unless config.is_a?(Hash)
+            (config["Na__DoorConfig__DoorType"] || "Single").to_s.downcase == "pocket"
+        end
+        # ---------------------------------------------------------------
+
+        # FUNCTION | Resolve Pocket Slide Direction ("left" or "right")
+        # ------------------------------------------------------------
+        # "left" slides along -X into the left wall cavity; "right" slides
+        # along +X into the right wall cavity.
+        def self.na_pocket_slide_direction(config)
+            raw = config.is_a?(Hash) ? config["Na__DoorConfig__PocketSlideDirection"] : nil
+            raw.to_s.downcase == "right" ? "right" : "left"
+        end
+        # ---------------------------------------------------------------
+
+        # FUNCTION | Resolve Open-State Leading Edge Projection (mm)
+        # ------------------------------------------------------------
+        def self.na_pocket_open_projection_mm(config)
+            raw = config.is_a?(Hash) ? config["Na__DoorConfig__PocketOpenProjection_mm"] : nil
+            val = raw.nil? ? NA_POCKET_DEFAULT_PROJECTION_MM : raw.to_f
+            val = 0.0 if val < 0.0
+            val = 150.0 if val > 150.0
+            val
+        end
+        # ---------------------------------------------------------------
+
+        # FUNCTION | Compute Positive Pocket Slide Travel Magnitude (mm)
+        # ------------------------------------------------------------
+        def self.na_pocket_slide_travel_mm(config, leaf_w_mm)
+            projection = na_pocket_open_projection_mm(config)
+            travel     = leaf_w_mm.to_f - projection
+            travel < 0.0 ? 0.0 : travel
+        end
+        # ---------------------------------------------------------------
+
+        # FUNCTION | Compute Signed Pocket Slide Travel Along Local X (mm)
+        # ------------------------------------------------------------
+        # Negative for Left (-X), positive for Right (+X).
+        def self.na_pocket_signed_travel_mm(config, leaf_w_mm)
+            magnitude = na_pocket_slide_travel_mm(config, leaf_w_mm)
+            na_pocket_slide_direction(config) == "left" ? -magnitude : magnitude
+        end
+        # ---------------------------------------------------------------
+
+        # FUNCTION | Compute Centred Y Slot Geometry for Split Pocket Jamb & Head
+        # ------------------------------------------------------------
+        # Centres the door leaf in the wall depth and sizes the pocket slot
+        # with NA_POCKET_SLOT_CLEARANCE_MM on each face, safely clamped so
+        # twin split jamb strips stay positive and manifold even in thin walls.
+        def self.na_pocket_slot_geometry_mm(config)
+            wall_depth_mm  = config["Na__DoorConfig__WallDepth_mm"].to_f
+            panel_t_mm     = config["Na__DoorConfig__PanelThickness_mm"].to_f
+            face_offset_mm = config["Na__DoorConfig__LiningFaceOffset_mm"].to_f
+
+            panel_y0_mm    = face_offset_mm + (wall_depth_mm - panel_t_mm) / 2.0
+            panel_y1_mm    = panel_y0_mm + panel_t_mm
+
+            max_clear      = (wall_depth_mm - panel_t_mm - (2.0 * NA_POCKET_MIN_SPLIT_STRIP_MM)) / 2.0
+            clearance_mm   = [NA_POCKET_SLOT_CLEARANCE_MM, [max_clear, 2.0].max].min
+            clearance_mm   = [clearance_mm, (wall_depth_mm - panel_t_mm) / 4.0].min if (wall_depth_mm - panel_t_mm) < 8.0
+            clearance_mm   = 0.0 if clearance_mm < 0.0
+
+            slot_y0_mm     = panel_y0_mm - clearance_mm
+            slot_y1_mm     = panel_y1_mm + clearance_mm
+            strip_front_mm = slot_y0_mm - face_offset_mm
+            strip_back_mm  = (face_offset_mm + wall_depth_mm) - slot_y1_mm
+
+            {
+                :panel_y0_mm       => panel_y0_mm,
+                :panel_y1_mm       => panel_y1_mm,
+                :slot_clearance_mm => clearance_mm,
+                :slot_y0_mm        => slot_y0_mm,
+                :slot_y1_mm        => slot_y1_mm,
+                :slot_depth_mm     => slot_y1_mm - slot_y0_mm,
+                :strip_front_mm    => strip_front_mm,
+                :strip_back_mm     => strip_back_mm
+            }
+        end
+        # ---------------------------------------------------------------
+
+# endregion -------------------------------------------------------------------
+
+# -----------------------------------------------------------------------------
+# REGION | Leaf Composition (Single, Double, or Pocket Door)
+# -----------------------------------------------------------------------------
+
+        # FUNCTION | Resolve the Door Leaves to Build (Single, Double, or Pocket)
         # ------------------------------------------------------------
         # SINGLE SOURCE OF TRUTH for how many door leaves an opening
         # contains and where each one sits. Every leaf-specific builder
-        # (panel, swing, handles, panel design, MOD/ROT composition)
+        # (panel, swing, handles, panel design, MOD/ROT/MVE composition)
         # consumes the leaf hashes returned here so the 3D model and the
         # 2D preview stay in lockstep.
         #
@@ -86,14 +187,21 @@ module Na__InteriorDoorSystem
         #     left leaf hinges on the left jamb, the right leaf on the
         #     right jamb, both swinging the same SwingDirection. The
         #     latch edges meet at the opening centre (no gap).
+        #   * Pocket door -> one full-width leaf centred in the wall depth,
+        #     tucked NA_POCKET_CLOSED_TUCK_MM inside the split pocket jamb
+        #     (leaving a clean strike gap for the flush edge pull), sliding
+        #     along local X into the wall cavity on PocketSlideDirection.
         #
         # Leaf hash shape (all distances in millimetres):
         #   {
-        #     :index       => 1-based leaf number (drives MOD/ROT names),
-        #     :swing_side  => "left" | "right" (effective hinge side),
-        #     :origin_x_mm => panel lower-front-left X,
-        #     :leaf_w_mm   => leaf width,
-        #     :hinge_x_mm  => hinge pivot X
+        #     :index            => 1-based leaf number (drives MOD/ROT/MVE names),
+        #     :door_type        => "single" | "double" | "pocket",
+        #     :swing_side       => "left" | "right" (hinge side, or pocket side),
+        #     :slide_direction  => "left" | "right" (pocket doors only),
+        #     :origin_x_mm      => panel lower-front-left X,
+        #     :leaf_w_mm        => leaf width,
+        #     :hinge_x_mm       => hinge pivot X (or trailing edge X for pocket),
+        #     :signed_travel_mm => signed X slide distance (pocket doors only)
         #   }
         #
         # @param config [Hash] Na__DoorConfiguration block
@@ -109,6 +217,7 @@ module Na__InteriorDoorSystem
                 [
                     {
                         :index       => 1,
+                        :door_type   => "double",
                         :swing_side  => "left",
                         :origin_x_mm => lining_t_mm,
                         :leaf_w_mm   => leaf_w_mm,
@@ -116,10 +225,29 @@ module Na__InteriorDoorSystem
                     },
                     {
                         :index       => 2,
+                        :door_type   => "double",
                         :swing_side  => "right",
                         :origin_x_mm => lining_t_mm + leaf_w_mm,
                         :leaf_w_mm   => leaf_w_mm,
                         :hinge_x_mm  => opening_w_mm - lining_t_mm
+                    }
+                ]
+            elsif door_type == "pocket"
+                slide_dir        = na_pocket_slide_direction(config)
+                tuck_mm          = NA_POCKET_CLOSED_TUCK_MM
+                origin_x_mm      = (slide_dir == "left") ? (lining_t_mm - tuck_mm) : (lining_t_mm + tuck_mm)
+                trailing_x_mm    = (slide_dir == "left") ? origin_x_mm : (origin_x_mm + inner_w_mm)
+                signed_travel_mm = na_pocket_signed_travel_mm(config, inner_w_mm)
+                [
+                    {
+                        :index            => 1,
+                        :door_type        => "pocket",
+                        :swing_side       => slide_dir,                     # <-- Pull / leading edge is opposite the pocket side
+                        :slide_direction  => slide_dir,
+                        :origin_x_mm      => origin_x_mm,
+                        :leaf_w_mm        => inner_w_mm,
+                        :hinge_x_mm       => trailing_x_mm,
+                        :signed_travel_mm => signed_travel_mm
                     }
                 ]
             else
@@ -128,6 +256,7 @@ module Na__InteriorDoorSystem
                 [
                     {
                         :index       => 1,
+                        :door_type   => "single",
                         :swing_side  => swing_side,
                         :origin_x_mm => lining_t_mm,
                         :leaf_w_mm   => inner_w_mm,
@@ -188,6 +317,10 @@ module Na__InteriorDoorSystem
             wall_depth_mm   = config["Na__DoorConfig__WallDepth_mm"].to_f
             panel_t_mm      = config["Na__DoorConfig__PanelThickness_mm"].to_f
             face_offset_mm  = config["Na__DoorConfig__LiningFaceOffset_mm"].to_f
+            if na_pocket_door?(config)
+                return face_offset_mm + (wall_depth_mm - panel_t_mm) / 2.0  # <-- Pocket leaf always centred in wall thickness
+            end
+
             swing_direction = config["Na__DoorConfig__SwingDirection"].to_s.downcase
 
             case swing_direction
@@ -437,6 +570,117 @@ module Na__InteriorDoorSystem
             DebugTools.na_debug_geometry("Built 2D swing arc (side=#{side}, direction=#{direction}, r=#{swing_radius_mm}mm)")
             group
         end
+        # ---------------------------------------------------------------
+
+        # FUNCTION | Build a 2D UK Architectural Pocket Door Plan Symbol
+        # ------------------------------------------------------------
+        # Replaces the 90deg hinged swing arc on pocket doors. Drawn at
+        # Z = NA_DOOR_SWING_Z_LIFT_MM (10mm) inside group "Na__DoorSwing__2D"
+        # on tag :door_swing (02__Linetype__DoorSwings):
+        #   1. Dashed concealed pocket cavity rectangle extending into the
+        #      wall on PocketSlideDirection.
+        #   2. Solid sliding-leaf track line from the doorway into the cavity.
+        #   3. Directional slide arrow on the room (-Y) side of the doorway
+        #      pointing toward the pocket cavity.
+        #
+        # @param entities [Sketchup::Entities] Parent entities collection
+        # @param config   [Hash] Na__DoorConfiguration block
+        # @param leaf     [Hash] Pocket leaf descriptor from na_compute_leaves
+        # @param tag_role [Symbol] Default :door_swing
+        # @return [Sketchup::Group, nil]
+        def self.na_build_2d_pocket_symbol(entities, config, leaf, tag_role = :door_swing)
+            return nil unless entities && leaf
+
+            opening_w_mm   = config["Na__DoorConfig__OpeningWidth_mm"].to_f
+            face_offset_mm = config["Na__DoorConfig__LiningFaceOffset_mm"].to_f
+            leaf_w_mm      = leaf[:leaf_w_mm].to_f
+            return nil if leaf_w_mm <= 0.0
+
+            slide_dir      = leaf[:slide_direction].to_s.downcase
+            slot           = na_pocket_slot_geometry_mm(config)
+            z_mm           = NA_DOOR_SWING_Z_LIFT_MM
+            cavity_len_mm  = leaf_w_mm + 20.0                               # <-- Concealed wall pocket cavity slightly deeper than leaf
+            centre_y_mm    = (slot[:slot_y0_mm] + slot[:slot_y1_mm]) / 2.0
+
+            group          = entities.add_group
+            group.name     = "Na__DoorSwing__2D"
+            group_ents     = group.entities
+
+            if slide_dir == "left"
+                cav_x0 = -cavity_len_mm
+                cav_x1 = 0.0
+                track_x0 = cav_x0 + 20.0
+                track_x1 = leaf[:origin_x_mm].to_f + leaf_w_mm
+                arrow_sign = -1.0
+            else
+                cav_x0 = opening_w_mm
+                cav_x1 = opening_w_mm + cavity_len_mm
+                track_x0 = leaf[:origin_x_mm].to_f
+                track_x1 = cav_x1 - 20.0
+                arrow_sign = 1.0
+            end
+
+            # 1. Dashed pocket cavity rectangle (front wall, back wall, outer end cap)
+            na_add_xy_dashed_line(group_ents, cav_x0, slot[:slot_y0_mm], cav_x1, slot[:slot_y0_mm], z_mm)
+            na_add_xy_dashed_line(group_ents, cav_x0, slot[:slot_y1_mm], cav_x1, slot[:slot_y1_mm], z_mm)
+            end_cap_x = (slide_dir == "left") ? cav_x0 : cav_x1
+            na_add_xy_line(group_ents, end_cap_x, slot[:slot_y0_mm], end_cap_x, slot[:slot_y1_mm], z_mm)
+
+            # 2. Solid sliding leaf centreline running into the wall pocket
+            na_add_xy_line(group_ents, track_x0, centre_y_mm, track_x1, centre_y_mm, z_mm)
+
+            # 3. Directional slide arrow outside the room face (-Y) of the opening
+            arrow_y     = face_offset_mm - NA_POCKET_ARROW_OFFSET_MM
+            arrow_half  = [leaf_w_mm * 0.30, 120.0].max
+            arrow_mid_x = opening_w_mm / 2.0
+            tail_x      = arrow_mid_x - (arrow_sign * arrow_half)
+            tip_x       = arrow_mid_x + (arrow_sign * arrow_half)
+            head_mm     = NA_POCKET_ARROW_HEAD_MM
+
+            na_add_xy_line(group_ents, tail_x, arrow_y, tip_x, arrow_y, z_mm)
+            na_add_xy_line(group_ents, tip_x, arrow_y, tip_x - (arrow_sign * head_mm), arrow_y + head_mm * 0.65, z_mm)
+            na_add_xy_line(group_ents, tip_x, arrow_y, tip_x - (arrow_sign * head_mm), arrow_y - head_mm * 0.65, z_mm)
+
+            TagManager.na_apply_tag_to_entity(group, tag_role)
+            DebugTools.na_debug_geometry("Built 2D pocket door plan symbol (slide=#{slide_dir}, cavity=#{cavity_len_mm.round}mm)")
+            group
+        end
+        # ---------------------------------------------------------------
+
+        # HELPER FUNCTION | Add a Single 2D Edge on the XY Plane at Z (mm)
+        # ------------------------------------------------------------
+        def self.na_add_xy_line(entities, x0_mm, y0_mm, x1_mm, y1_mm, z_mm)
+            return nil if ((x1_mm - x0_mm).abs + (y1_mm - y0_mm).abs) < 0.001
+            p0 = Geom::Point3d.new(na_mm_to_inch(x0_mm), na_mm_to_inch(y0_mm), na_mm_to_inch(z_mm))
+            p1 = Geom::Point3d.new(na_mm_to_inch(x1_mm), na_mm_to_inch(y1_mm), na_mm_to_inch(z_mm))
+            entities.add_line(p0, p1)
+        end
+        private_class_method :na_add_xy_line
+        # ---------------------------------------------------------------
+
+        # HELPER FUNCTION | Add a Segmented Dashed Line on the XY Plane (mm)
+        # ------------------------------------------------------------
+        def self.na_add_xy_dashed_line(entities, x0_mm, y0_mm, x1_mm, y1_mm, z_mm)
+            dx     = x1_mm - x0_mm
+            dy     = y1_mm - y0_mm
+            length = Math.sqrt(dx * dx + dy * dy)
+            return if length < 1.0
+
+            ux     = dx / length
+            uy     = dy / length
+            cursor = 0.0
+            while cursor < length
+                seg_end = [cursor + NA_POCKET_SYMBOL_DASH_MM, length].min
+                na_add_xy_line(
+                    entities,
+                    x0_mm + ux * cursor,  y0_mm + uy * cursor,
+                    x0_mm + ux * seg_end, y0_mm + uy * seg_end,
+                    z_mm
+                )
+                cursor = seg_end + NA_POCKET_SYMBOL_GAP_MM
+            end
+        end
+        private_class_method :na_add_xy_dashed_line
         # ---------------------------------------------------------------
 
 # endregion -------------------------------------------------------------------

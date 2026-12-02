@@ -38,13 +38,18 @@
         { key: 'single', group: 'Interior Door', label: 'Single Door',  title: 'Single Interior Door',
           icon: '<rect x="6" y="2.5" width="12" height="19" rx="1"/><circle cx="15.2" cy="12.5" r=".9"/>' },
         { key: 'double', group: 'Interior Door', label: 'Double Doors', title: 'Double Interior Doors',
-          icon: '<rect x="3.5" y="2.5" width="17" height="19" rx="1"/><path d="M12 2.5v19"/><circle cx="10" cy="12.5" r=".8"/><circle cx="14" cy="12.5" r=".8"/>' }
+          icon: '<rect x="3.5" y="2.5" width="17" height="19" rx="1"/><path d="M12 2.5v19"/><circle cx="10" cy="12.5" r=".8"/><circle cx="14" cy="12.5" r=".8"/>' },
+        { key: 'pocket', group: 'Interior Door', label: 'Pocket Door',  title: 'Pocket Interior Door',
+          icon: '<rect x="10.5" y="2.5" width="10" height="19" rx="1"/><path d="M3.5 2.5h7v19h-7z" stroke-dasharray="2 1.5" opacity=".6"/><path d="M13 12H6.5m0 0 2.2-2.2M6.5 12l2.2 2.2"/>' }
     ];
 
     // HELPER FUNCTION | Which Door Type the Config Is Set Up For
     // ------------------------------------------------------------
     function na_active_product(cfg) {
-        return String(cfg[NA_DOOR_TYPE_KEY] || 'Single').toLowerCase() === 'double' ? 'double' : 'single';
+        var raw = String(cfg[NA_DOOR_TYPE_KEY] || 'Single').toLowerCase();
+        if (raw === 'double') return 'double';
+        if (raw === 'pocket') return 'pocket';
+        return 'single';
     }
     // ---------------------------------------------------------------
 
@@ -52,7 +57,8 @@
     // ------------------------------------------------------------
     function na_select_product(key) {
         if (!window.Na_DoorUI || typeof window.Na_DoorUI.na_apply_control_value !== 'function') return;
-        window.Na_DoorUI.na_apply_control_value(NA_DOOR_TYPE_KEY, key === 'double' ? 'Double' : 'Single');
+        var nextType = (key === 'double') ? 'Double' : (key === 'pocket' ? 'Pocket' : 'Single');
+        window.Na_DoorUI.na_apply_control_value(NA_DOOR_TYPE_KEY, nextType);
     }
     // ---------------------------------------------------------------
 
@@ -154,14 +160,20 @@
         {
             key: 'leaf', title: 'Leaf & Swing',
             summary: function (cfg, product) {
+                if (product === 'pocket') {
+                    var slide = String(na_option_label('Na__DoorConfig__PocketSlideDirection', cfg.Na__DoorConfig__PocketSlideDirection || 'Left'));
+                    return slide + ' · ' + na_num(cfg.Na__DoorConfig__PocketOpenProjection_mm != null ? cfg.Na__DoorConfig__PocketOpenProjection_mm : 60) + ' mm proud';
+                }
                 var direction = String(na_option_label('Na__DoorConfig__SwingDirection', cfg.Na__DoorConfig__SwingDirection)).toLowerCase();
                 if (product === 'double') return 'Pair · opens ' + direction;
                 return na_option_label('Na__DoorConfig__SwingSide', cfg.Na__DoorConfig__SwingSide) + ' · opens ' + direction;
             },
             items: [
-                { id: 'Na__DoorConfig__SwingSide',          kw: 'swing side hand handing hinge left right' },
-                { id: 'Na__DoorConfig__SwingDirection',     kw: 'swing direction opens inward outward' },
-                { id: 'Na__DoorConfig__PanelThickness_mm',  tier: 2, kw: 'door leaf panel thickness' }
+                { id: 'Na__DoorConfig__SwingSide',               products: ['single', 'double'], kw: 'swing side hand handing hinge left right' },
+                { id: 'Na__DoorConfig__SwingDirection',          products: ['single', 'double'], kw: 'swing direction opens inward outward' },
+                { id: 'Na__DoorConfig__PocketSlideDirection',    products: ['pocket'],           kw: 'pocket slide direction left right cavity track' },
+                { id: 'Na__DoorConfig__PocketOpenProjection_mm', products: ['pocket'], tier: 2,  kw: 'pocket open projection proud overhang edge pull' },
+                { id: 'Na__DoorConfig__PanelThickness_mm',       tier: 2,                        kw: 'door leaf panel thickness' }
             ]
         },
         {
@@ -199,15 +211,28 @@
         },
         {
             key: 'hardware', title: 'Hardware',
-            summary: function (cfg) {
+            summary: function (cfg, product) {
+                if (product === 'pocket') {
+                    var pullStyle = cfg.Na__DoorConfig__PocketPullStyle || 'FlushRecessed';
+                    if (pullStyle === 'None') return 'No handle';
+                    var pullName = (pullStyle === 'AssetHandle')
+                        ? (na_select_text('Na__DoorConfig__HandleAssetKey') || 'Handle')
+                        : 'Flush recessed pull';
+                    return pullName + ' · ' + na_num(cfg.Na__DoorConfig__HandleHeight_mm) + ' from floor' +
+                           (na_picked_card('na-door-handle-finish-cards') ? ' · ' + na_picked_card('na-door-handle-finish-cards') : '');
+                }
                 return (na_select_text('Na__DoorConfig__HandleAssetKey') || 'Handle') + ' · ' +
                        na_num(cfg.Na__DoorConfig__HandleHeight_mm) + ' from floor' +
                        (na_picked_card('na-door-handle-finish-cards') ? ' · ' + na_picked_card('na-door-handle-finish-cards') : '');
             },
             items: [
-                { id: 'Na__DoorConfig__HandleAssetKey',   kw: 'handle asset ironmongery lever hardware' },
-                { id: 'Na__DoorConfig__HandleHeight_mm',  kw: 'handle height from floor' },
-                { id: 'na-door-handle-finish-section',    kind: 'block', label: 'Handle Finish', kw: 'handle finish colour material chrome ironmongery' }
+                { id: 'Na__DoorConfig__PocketPullStyle',  products: ['pocket'], kw: 'pocket pull flush recessed edge handle ironmongery' },
+                { id: 'Na__DoorConfig__HandleAssetKey',   kw: 'handle asset ironmongery lever hardware',
+                  showIf: function (cfg, product) { return product !== 'pocket' || cfg.Na__DoorConfig__PocketPullStyle === 'AssetHandle'; } },
+                { id: 'Na__DoorConfig__HandleHeight_mm',  kw: 'handle height from floor',
+                  showIf: function (cfg, product) { return product !== 'pocket' || cfg.Na__DoorConfig__PocketPullStyle !== 'None'; } },
+                { id: 'na-door-handle-finish-section',    kind: 'block', label: 'Handle Finish', kw: 'handle finish colour material chrome ironmongery',
+                  showIf: function (cfg, product) { return product !== 'pocket' || cfg.Na__DoorConfig__PocketPullStyle !== 'None'; } }
             ]
         },
         {
@@ -224,9 +249,9 @@
         },
         {
             key: 'output', title: 'Output',
-            summary: function (cfg) {
+            summary: function (cfg, product) {
                 var parts = [cfg.Na__DoorConfig__FuseLining === false ? 'Separate lining parts' : 'Fused lining'];
-                if (cfg.Na__DoorConfig__ShowSwingArc === false) parts.push('no swing arc');
+                if (cfg.Na__DoorConfig__ShowSwingArc === false) parts.push(product === 'pocket' ? 'no plan symbol' : 'no swing arc');
                 if (cfg.Na__DoorConfig__CreateOpenStateCopy === false) parts.push('no open copy');
                 return parts.join(' · ');
             },

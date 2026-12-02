@@ -101,7 +101,9 @@ module Na__InteriorDoorSystem
 
                 ArchitraveBuilder.na_build_architraves(config, door_entities, materials[:architrave])
 
-                GeometryBuilders.na_build_swing(config, door_entities)
+                unless config["Na__DoorConfig__ShowSwingArc"] == false
+                    GeometryBuilders.na_build_swing(config, door_entities)
+                end
 
                 closed_assembly       = DoorAssemblyComposer.na_compose_closed_assembly(
                     config, door_entities, materials[:panel], materials[:handle]
@@ -111,7 +113,7 @@ module Na__InteriorDoorSystem
                     DoorAssemblyComposer.na_compose_open_state_copy(config, closed_assembly, door_entities)
                 end
 
-                na_apply_standard_edge_colours(door_entities)
+                na_apply_standard_edge_colours(door_entities, config)
 
                 tag_proposed_doors     = TagManager.na_get_or_create_tag(:proposed_doors)
                 instance_transform     = na_resolve_insertion_transform(insertion_frame)
@@ -162,7 +164,9 @@ module Na__InteriorDoorSystem
 
                 ArchitraveBuilder.na_build_architraves(config, definition.entities, materials[:architrave])
 
-                GeometryBuilders.na_build_swing(config, definition.entities)
+                unless config["Na__DoorConfig__ShowSwingArc"] == false
+                    GeometryBuilders.na_build_swing(config, definition.entities)
+                end
 
                 closed_assembly       = DoorAssemblyComposer.na_compose_closed_assembly(
                     config, definition.entities, materials[:panel], materials[:handle]
@@ -172,7 +176,7 @@ module Na__InteriorDoorSystem
                     DoorAssemblyComposer.na_compose_open_state_copy(config, closed_assembly, definition.entities)
                 end
 
-                na_apply_standard_edge_colours(definition.entities)
+                na_apply_standard_edge_colours(definition.entities, config)
 
                 DebugTools.na_debug_geometry("Updated door definition: #{definition.name}")
                 true
@@ -258,16 +262,18 @@ module Na__InteriorDoorSystem
 
         # HELPER FUNCTION | Paint All Door Solid and Swing Edges From SSOT
         # ------------------------------------------------------------
-        # Paints lining, architraves, and door panel solids DarkGrey L40
-        # (matching panel design linework and V2.7.6 cabinetry solids) and
-        # 2D swing arcs MidGrey L60 so every built interior door passes the
-        # edge-colour gate with zero unpainted edges. ROT pivot helpers keep
-        # their red colour untouched.
-        def self.na_apply_standard_edge_colours(door_entities)
+        # Paints lining, architraves, and door panel solids (plus procedural
+        # pocket flush pulls) DarkGrey L40 (matching panel design linework
+        # and V2.7.6 cabinetry solids). Hinged 2D swing arcs use MidGrey L60;
+        # pocket 2D cavity/slide plan symbols use DarkGrey L40 (MTE103) so
+        # every built interior door passes with zero unpainted edges. ROT and
+        # MVE helper markers keep their red MTE201 colour untouched.
+        def self.na_apply_standard_edge_colours(door_entities, config = nil)
             return unless door_entities
 
             dark_grey = EdgeColourManager::NA_DEFAULT_DARK_GREY_KEY
             mid_grey  = "MTE104__LineColour__MidGrey__L60"
+            is_pocket = config && GeometryHelpers.na_pocket_door?(config)
 
             door_entities.grep(Sketchup::Group).each do |group|
                 next unless group.valid?
@@ -275,11 +281,14 @@ module Na__InteriorDoorSystem
                 if name == "Na__Lining__Container" || name.start_with?("Na__Architrave__")
                     EdgeColourManager.na_apply_edge_colour_to_group(group, dark_grey)
                 elsif name == "Na__DoorSwing__2D"
-                    EdgeColourManager.na_apply_edge_colour_to_group(group, mid_grey)
+                    EdgeColourManager.na_apply_edge_colour_to_group(group, is_pocket ? dark_grey : mid_grey)
                 elsif name.start_with?("MOD")
                     group.entities.grep(Sketchup::Group).each do |part|
-                        next unless part.valid? && part.name.to_s == "Na__DoorPanel__Solid"
-                        EdgeColourManager.na_apply_edge_colour_to_group(part, dark_grey)
+                        next unless part.valid?
+                        part_name = part.name.to_s
+                        if part_name == "Na__DoorPanel__Solid" || part_name.start_with?("Na__DoorHandle__")
+                            EdgeColourManager.na_apply_edge_colour_to_group(part, dark_grey)
+                        end
                     end
                 end
             end

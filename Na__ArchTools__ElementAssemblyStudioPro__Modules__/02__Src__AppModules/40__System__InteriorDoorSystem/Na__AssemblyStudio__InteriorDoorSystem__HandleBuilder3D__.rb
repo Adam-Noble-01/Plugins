@@ -83,6 +83,14 @@ module Na__InteriorDoorSystem
         #   back to the single-door full-width latch edge.
         # @return [Hash] { :interior => ComponentInstance, :exterior => ComponentInstance }
         def self.na_build_handles(config, entities, material = nil, leaf = nil)
+            if GeometryHelpers.na_pocket_door?(config)
+                pull_style = (config["Na__DoorConfig__PocketPullStyle"] || "FlushRecessed").to_s
+                return { :interior => nil, :exterior => nil } if pull_style.downcase == "none"
+                if pull_style.downcase != "assethandle"
+                    return na_build_pocket_flush_pulls(config, entities, material, leaf)
+                end
+            end
+
             asset_key = na_resolve_handle_asset_key(config)
             asset     = AssetLibrary.na_load_handle_asset(asset_key)
 
@@ -114,6 +122,201 @@ module Na__InteriorDoorSystem
         def self.na_clear_definition_cache
             @na_handle_def_cache = {}
         end
+        # ---------------------------------------------------------------
+
+# endregion -------------------------------------------------------------------
+
+# -----------------------------------------------------------------------------
+# REGION | Internal Helpers - Procedural Pocket Door Flush Pulls (Manifold Solids)
+# -----------------------------------------------------------------------------
+
+        # CONSTANTS | Pocket Door Flush Face Pull & Leading-Edge Finger Pull (mm)
+        # ------------------------------------------------------------
+        NA_POCKET_PULL_FACE_WIDTH_MM   = 38.0                                  # <-- Face escutcheon width (X)
+        NA_POCKET_PULL_FACE_HEIGHT_MM  = 120.0                                 # <-- Face escutcheon height (Z)
+        NA_POCKET_PULL_FACE_BEZEL_MM   = 7.0                                   # <-- Outer rim border around finger recess
+        NA_POCKET_PULL_FACE_PROUD_MM   = 2.5                                   # <-- Max projection off leaf face (clears 5mm pocket slot)
+        NA_POCKET_PULL_FACE_RECESS_MM  = 1.5                                   # <-- Finger recess depth inside escutcheon
+        NA_POCKET_PULL_INSET_X_MM      = 60.0                                  # <-- Centre inset from leading strike edge of leaf
+
+        NA_POCKET_EDGE_PULL_WIDTH_MM   = 16.0                                  # <-- Edge finger pull width (Y, centred on leaf thickness)
+        NA_POCKET_EDGE_PULL_HEIGHT_MM  = 90.0                                  # <-- Edge finger pull height (Z)
+        NA_POCKET_EDGE_PULL_BEZEL_MM   = 3.5                                   # <-- Edge pull outer rim border
+        NA_POCKET_EDGE_PULL_PROUD_MM   = 1.5                                   # <-- Sits inside 2mm strike gap (0.5mm clear of strike jamb)
+        NA_POCKET_EDGE_PULL_RECESS_MM  = 0.8                                   # <-- Edge finger slot depth
+        # ---------------------------------------------------------------
+
+        # HELPER FUNCTION | Build Flush Recessed Face Pulls + Leading-Edge Pull
+        # ------------------------------------------------------------
+        # Builds three watertight 14-face manifold solids (front face, back
+        # face, and leading vertical edge) sitting strictly flush on the leaf
+        # surfaces with zero overlap against the panel solid or lining jambs.
+        # Paints every face front and back so TrueVision GLB export resolves
+        # the chosen metal finish directly, and paints edges MTE103 dark grey.
+        def self.na_build_pocket_flush_pulls(config, entities, material, leaf)
+            opening_w_mm   = config["Na__DoorConfig__OpeningWidth_mm"].to_f
+            opening_h_mm   = config["Na__DoorConfig__OpeningHeight_mm"].to_f
+            lining_t_mm    = config["Na__DoorConfig__LiningThickness_mm"].to_f
+            panel_t_mm     = config["Na__DoorConfig__PanelThickness_mm"].to_f
+            floor_clear_mm = config["Na__DoorConfig__PanelFloorClearance_mm"].to_f
+            handle_h_mm    = config["Na__DoorConfig__HandleHeight_mm"].to_f
+            handle_h_mm    = 900.0 if handle_h_mm <= 0.0
+
+            leaf_w_mm      = leaf ? leaf[:leaf_w_mm].to_f : (opening_w_mm - 2.0 * lining_t_mm)
+            origin_x_mm    = leaf ? leaf[:origin_x_mm].to_f : lining_t_mm
+            slide_dir      = (leaf && leaf[:slide_direction]) ? leaf[:slide_direction].to_s.downcase : GeometryHelpers.na_pocket_slide_direction(config)
+            panel_h_mm     = (opening_h_mm - lining_t_mm) - floor_clear_mm
+            return { :interior => nil, :exterior => nil } if leaf_w_mm <= 0.0 || panel_h_mm <= 0.0
+
+            # Clamp pull height cleanly inside panel vertical bounds
+            min_z_mm       = floor_clear_mm + (NA_POCKET_PULL_FACE_HEIGHT_MM / 2.0) + 10.0
+            max_z_mm       = floor_clear_mm + panel_h_mm - (NA_POCKET_PULL_FACE_HEIGHT_MM / 2.0) - 10.0
+            pull_z_mm      = [[handle_h_mm, min_z_mm].max, max_z_mm].min
+
+            # Leading (strike) edge is opposite the pocket slide direction
+            if slide_dir == "left"
+                lead_x_mm    = origin_x_mm + leaf_w_mm
+                pull_x_mm    = lead_x_mm - NA_POCKET_PULL_INSET_X_MM
+                edge_normal  = [1.0, 0.0, 0.0]
+            else
+                lead_x_mm    = origin_x_mm
+                pull_x_mm    = lead_x_mm + NA_POCKET_PULL_INSET_X_MM
+                edge_normal  = [-1.0, 0.0, 0.0]
+            end
+
+            slot           = GeometryHelpers.na_pocket_slot_geometry_mm(config)
+            panel_y0_mm    = slot[:panel_y0_mm]
+            panel_y1_mm    = slot[:panel_y1_mm]
+            panel_yc_mm    = (panel_y0_mm + panel_y1_mm) / 2.0
+            face_proud_mm  = [NA_POCKET_PULL_FACE_PROUD_MM, [slot[:slot_clearance_mm] - 1.0, 1.5].max].min
+            face_recess_mm = [NA_POCKET_PULL_FACE_RECESS_MM, face_proud_mm * 0.6].min
+
+            front_pull = na_create_recessed_pull_solid(
+                entities,
+                "Na__DoorHandle__Front",
+                [pull_x_mm, panel_y0_mm, pull_z_mm],
+                [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0],
+                NA_POCKET_PULL_FACE_WIDTH_MM, NA_POCKET_PULL_FACE_HEIGHT_MM,
+                NA_POCKET_PULL_FACE_BEZEL_MM, face_proud_mm, face_recess_mm,
+                material
+            )
+            back_pull = na_create_recessed_pull_solid(
+                entities,
+                "Na__DoorHandle__Back",
+                [pull_x_mm, panel_y1_mm, pull_z_mm],
+                [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0],
+                NA_POCKET_PULL_FACE_WIDTH_MM, NA_POCKET_PULL_FACE_HEIGHT_MM,
+                NA_POCKET_PULL_FACE_BEZEL_MM, face_proud_mm, face_recess_mm,
+                material
+            )
+
+            edge_w_mm = [NA_POCKET_EDGE_PULL_WIDTH_MM, [panel_t_mm - 10.0, 8.0].max].min
+            edge_pull = na_create_recessed_pull_solid(
+                entities,
+                "Na__DoorHandle__EdgePull",
+                [lead_x_mm, panel_yc_mm, pull_z_mm],
+                [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], edge_normal,
+                edge_w_mm, NA_POCKET_EDGE_PULL_HEIGHT_MM,
+                NA_POCKET_EDGE_PULL_BEZEL_MM, NA_POCKET_EDGE_PULL_PROUD_MM, NA_POCKET_EDGE_PULL_RECESS_MM,
+                material
+            )
+
+            { :interior => back_pull, :exterior => front_pull, :edge => edge_pull }
+        end
+        private_class_method :na_build_pocket_flush_pulls
+        # ---------------------------------------------------------------
+
+        # HELPER FUNCTION | Build a Single 14-Face Watertight Recessed Pull Solid
+        # ------------------------------------------------------------
+        # Constructs an exact closed B-rep (16 vertices, 28 edges, 14 faces,
+        # every edge shared by exactly 2 faces) in an orthonormal right-handed
+        # frame (u_vec, v_vec, n_vec) anchored flush at origin_mm. The 4
+        # coplanar bezel mitre edges are softened + hidden so the outer rim
+        # reads cleanly without diagonal facet creases.
+        def self.na_create_recessed_pull_solid(entities, group_name, origin_mm, u_vec, v_vec, n_vec,
+                                               width_mm, height_mm, bezel_mm, proud_mm, recess_mm, material)
+            return nil if width_mm <= (2.0 * bezel_mm + 1.0) || height_mm <= (2.0 * bezel_mm + 1.0)
+            return nil if proud_mm <= 0.5 || recess_mm <= 0.1 || recess_mm >= proud_mm
+
+            # Enforce right-handed (u x v) . n > 0 so face windings are strictly outward
+            cross_n = (u_vec[1] * v_vec[2] - u_vec[2] * v_vec[1]) * n_vec[0] +
+                      (u_vec[2] * v_vec[0] - u_vec[0] * v_vec[2]) * n_vec[1] +
+                      (u_vec[0] * v_vec[1] - u_vec[1] * v_vec[0]) * n_vec[2]
+            u_use   = cross_n < 0.0 ? [-u_vec[0], -u_vec[1], -u_vec[2]] : u_vec
+
+            pt = lambda do |u, v, n|
+                x_mm = origin_mm[0] + u * u_use[0] + v * v_vec[0] + n * n_vec[0]
+                y_mm = origin_mm[1] + u * u_use[1] + v * v_vec[1] + n * n_vec[1]
+                z_mm = origin_mm[2] + u * u_use[2] + v * v_vec[2] + n * n_vec[2]
+                Geom::Point3d.new(
+                    GeometryHelpers.na_mm_to_inch(x_mm),
+                    GeometryHelpers.na_mm_to_inch(y_mm),
+                    GeometryHelpers.na_mm_to_inch(z_mm)
+                )
+            end
+
+            hw = width_mm / 2.0
+            hh = height_mm / 2.0
+            iw = hw - bezel_mm
+            ih = hh - bezel_mm
+            d  = proud_mm
+            r  = proud_mm - recess_mm
+
+            b0 = pt.call(-hw, -hh, 0.0); b1 = pt.call( hw, -hh, 0.0)
+            b2 = pt.call( hw,  hh, 0.0); b3 = pt.call(-hw,  hh, 0.0)
+            f0 = pt.call(-hw, -hh, d);   f1 = pt.call( hw, -hh, d)
+            f2 = pt.call( hw,  hh, d);   f3 = pt.call(-hw,  hh, d)
+            i0 = pt.call(-iw, -ih, d);   i1 = pt.call( iw, -ih, d)
+            i2 = pt.call( iw,  ih, d);   i3 = pt.call(-iw,  ih, d)
+            w0 = pt.call(-iw, -ih, r);   w1 = pt.call( iw, -ih, r)
+            w2 = pt.call( iw,  ih, r);   w3 = pt.call(-iw,  ih, r)
+
+            group      = entities.add_group
+            group.name = group_name
+            gents      = group.entities
+
+            loops = [
+                [b0, b3, b2, b1],                                              # <-- Back face (-n)
+                [b0, b1, f1, f0], [b1, b2, f2, f1],                            # <-- Outer rim sides
+                [b2, b3, f3, f2], [b3, b0, f0, f3],
+                [f0, f1, i1, i0], [f1, f2, i2, i1],                            # <-- Front bezel rim (+n)
+                [f2, f3, i3, i2], [f3, f0, i0, i3],
+                [i0, i1, w1, w0], [i1, i2, w2, w1],                            # <-- Recess inner walls
+                [i2, i3, w3, w2], [i3, i0, w0, w3],
+                [w0, w1, w2, w3]                                               # <-- Recess well floor (+n)
+            ]
+
+            faces = loops.map { |verts| gents.add_face(verts) }.compact
+            if material
+                group.material = material
+                faces.each do |face|
+                    next unless face.valid?
+                    face.material      = material
+                    face.back_material = material
+                end
+            end
+
+            # Soften the 4 coplanar bezel corner mitre edges so the rim reads cleanly
+            mitre_keys = [
+                na_edge_position_key(f0, i0),
+                na_edge_position_key(f1, i1),
+                na_edge_position_key(f2, i2),
+                na_edge_position_key(f3, i3)
+            ]
+            gents.grep(Sketchup::Edge).each do |edge|
+                next unless edge.valid?
+                if mitre_keys.include?(na_edge_position_key(edge.start.position, edge.end.position))
+                    edge.soft   = true
+                    edge.smooth = true
+                    edge.hidden = true
+                end
+            end
+
+            TagManager.na_apply_tag_to_entity(group, :door_handle)
+            EdgeColourManager.na_apply_edge_colour_to_group(group, EdgeColourManager::NA_DEFAULT_DARK_GREY_KEY)
+            group
+        end
+        private_class_method :na_create_recessed_pull_solid
         # ---------------------------------------------------------------
 
 # endregion -------------------------------------------------------------------
