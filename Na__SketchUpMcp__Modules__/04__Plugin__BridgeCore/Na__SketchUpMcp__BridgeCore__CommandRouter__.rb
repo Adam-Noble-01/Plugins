@@ -113,6 +113,7 @@ module Na__SketchUpMcp
             'view_set'              => [:Na__Handlers__View,         :Na__Handlers__View__Set],
             'view_capture'          => [:Na__Handlers__View,         :Na__Handlers__View__Capture],
             'view_capture_turnaround' => [:Na__Handlers__View,       :Na__Handlers__View__CaptureTurnaround],
+            'junction_closeup_audit'  => [:Na__Handlers__View,       :Na__Handlers__View__JunctionCloseupAudit],
             'sketchup_send_action'  => [:Na__Handlers__Actions,      :Na__Handlers__Actions__SendAction],
             'model_undo'            => [:Na__Handlers__Actions,      :Na__Handlers__Actions__Undo],
             'ruby_eval'             => [:Na__Handlers__Ruby,         :Na__Handlers__Ruby__Eval],
@@ -128,12 +129,14 @@ module Na__SketchUpMcp
             'match_photo_edit'      => [:Na__Handlers__MatchPhoto,     :Na__Handlers__MatchPhoto__Edit],
             'wall_opening_edit'     => [:Na__Handlers__WallOpening,    :Na__Handlers__WallOpening__Edit],
             'edge_colour_audit'     => [:Na__Handlers__EdgeAudit,      :Na__Handlers__EdgeAudit__Audit],
+            'edge_colour_repair'    => [:Na__Handlers__EdgeAudit,      :Na__Handlers__EdgeAudit__Repair],
             'cad_fidelity_audit'    => [:Na__Handlers__CadFidelity,    :Na__Handlers__CadFidelity__Audit],
             'topology_audit'        => [:Na__Handlers__TopologyCleanup, :Na__Handlers__TopologyCleanup__Audit],
             'geometry_cleanup'      => [:Na__Handlers__TopologyCleanup, :Na__Handlers__TopologyCleanup__Cleanup],
             'bridge_claim'          => [:Na__Handlers__Claim,          :Na__Handlers__Claim__Manage],
             'pattern_texture_bake'  => [:Na__Handlers__PatternBake,    :Na__Handlers__PatternBake__Run],
-            'collision_audit'       => [:Na__Handlers__CollisionAudit, :Na__Handlers__CollisionAudit__Audit]
+            'collision_audit'       => [:Na__Handlers__CollisionAudit, :Na__Handlers__CollisionAudit__Audit],
+            'whitecard_detail_audit' => [:Na__Handlers__WhitecardAudit, :Na__Handlers__WhitecardAudit__Audit]
         }.freeze
 
         # Bridge commands that are not MCP tools in the registry.

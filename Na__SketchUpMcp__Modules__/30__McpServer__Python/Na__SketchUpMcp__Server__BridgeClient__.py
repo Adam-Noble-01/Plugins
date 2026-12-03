@@ -210,7 +210,15 @@ class Na__BridgeClient:
             self.na_selected_pid = int(pid)
             return match[0]
 
-    def Na__BridgeClient__Target(self):
+    def Na__BridgeClient__Target(self, pid=None):
+        if pid is not None:
+            pid_int = int(pid)
+            live = [item for item in self.Na__BridgeClient__Instances() if item['live']]
+            chosen = [item for item in live if int(item.get('pid', -1)) == pid_int]
+            if chosen:
+                return chosen[0]
+            raise self.na_window_gone(pid_int, live)
+
         manual_port = os.environ.get('NA_SKETCHUP_MCP_PORT')
         if manual_port:
             return {'host': os.environ.get('NA_SKETCHUP_MCP_HOST', '127.0.0.1'), 'port': int(manual_port),
@@ -245,10 +253,10 @@ class Na__BridgeClient:
 
     # --- requests --------------------------------------------------------------
 
-    def Na__BridgeClient__Request(self, command, params, timeout_s=60.0):
+    def Na__BridgeClient__Request(self, command, params, timeout_s=60.0, pid=None):
         """Send one command; return the bridge's response envelope (dict with ok/result or error)."""
         for attempt in (1, 2):
-            target = self.Na__BridgeClient__Target()
+            target = self.Na__BridgeClient__Target(pid=pid)
             payload = {'id': uuid.uuid4().hex, 'token': target.get('token', ''), 'command': command, 'params': params or {},
                        'features': ['outliner']}                       # 1.0.29: this server shows the Agent Outliner notice itself
             try:

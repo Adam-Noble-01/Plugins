@@ -148,36 +148,43 @@ class Na__ToolRunner:
                     return na_success_result(Na__PlanOverlay.Na__PlanOverlay__Diff(arguments, tool.get('timeout_s', 120)))
                 except Na__HeadlessSkp.Na__HeadlessSkpError as error:
                     return na_error_result(error.na_code, error.na_message, error.na_hint)
+
+            # 1.0.53: optional per-call pid routing on every bridge-backed tool (never mutates global selected_pid).
+            target_pid = arguments.get('pid')
+            bridge_args = {k: v for k, v in arguments.items() if k != 'pid'} if 'pid' in arguments else arguments
+
             if name == 'batch_execute':
-                return self.na_batch(tool, arguments)
+                return self.na_batch(tool, bridge_args, pid=target_pid)
             if name == 'model_file':
-                problem = self.na_check_file_options(arguments)
+                problem = self.na_check_file_options(bridge_args)
                 if problem:
                     return problem
             if name == 'ruby_eval':
-                return self.na_ruby_eval(tool, arguments)
-            if name in NA_WAIT_TOOLS and arguments.get('action') == 'wait':
-                return self.na_wait(tool, arguments)
-            too_old = self.na_too_old([(name, arguments)])
+                return self.na_ruby_eval(tool, bridge_args, pid=target_pid)
+            if name in NA_WAIT_TOOLS and bridge_args.get('action') == 'wait':
+                return self.na_wait(tool, bridge_args, pid=target_pid)
+            too_old = self.na_too_old([(name, bridge_args)], pid=target_pid)
             if too_old:
                 return too_old
             if name == 'bridge_claim':                               # 1.0.49: poll wait_s here, never inside SketchUp
-                return self.na_claim(tool, arguments)
+                return self.na_claim(tool, bridge_args, pid=target_pid)
             if name == 'cad_fidelity_audit':                         # 1.0.49: optional Red-over-Blue A/B PNG overlay
-                return self.na_cad_fidelity_audit(tool, arguments)
+                return self.na_cad_fidelity_audit(tool, bridge_args, pid=target_pid)
             if name == 'view_capture_turnaround':                    # 1.0.52: pure-Python multi-angle contact sheet
-                return self.na_view_capture_turnaround(tool, arguments)
-            return self.na_bridge_call(tool, arguments)
+                return self.na_view_capture_turnaround(tool, bridge_args, pid=target_pid)
+            if name == 'junction_closeup_audit':                     # 1.0.53: close-up contact sheet + optional site photo pairing
+                return self.na_junction_closeup_audit(tool, bridge_args, pid=target_pid)
+            return self.na_bridge_call(tool, bridge_args, pid=target_pid)
         except Na__BridgeClientModule.Na__BridgeError as error:
             return na_error_result(error.na_code, error.na_message, error.na_hint)
 
     # --- bridge ------------------------------------------------------------------
 
-    def na_bridge_call(self, tool, arguments, timeout_s=None, extra=None):
-        response = self.na_bridge.Na__BridgeClient__Request(tool['name'], arguments, timeout_s or tool.get('timeout_s', 60))
+    def na_bridge_call(self, tool, arguments, timeout_s=None, extra=None, pid=None):
+        response = self.na_bridge.Na__BridgeClient__Request(tool['name'], arguments, timeout_s or tool.get('timeout_s', 60), pid=pid)
         return na_result_from_response(response, extra)
 
-    def na_too_old(self, calls):
+    def na_too_old(self, calls, pid=None):
         """An error result when a call uses a parameter, or a value such as an action, newer than the window's bridge
         (registry property_since: "tool.parameter" or "tool.parameter=value"): that bridge would ignore the parameter and
         answer as if it were not there, or refuse the value without naming the fix. The version comes from a ping (what the
@@ -195,7 +202,7 @@ class Na__ToolRunner:
                         needed.append(('%s %s "%s"' % (name, key, value), version))
         if not needed:
             return None
-        response = self.na_bridge.Na__BridgeClient__Request('ping', {}, 10)
+        response = self.na_bridge.Na__BridgeClient__Request('ping', {}, 10, pid=pid)
         result = (response or {}).get('result') or {}
         have = result.get('bridge_version')
         if not response.get('ok') or not na_version(have):
@@ -214,7 +221,7 @@ class Na__ToolRunner:
 
     # --- waiting for Adam (input_pick, proposal_preview) ---------------------------------
 
-    def na_wait(self, tool, arguments):
+    def na_wait(self, tool, arguments, pid=None):
         """Poll the bridge until Adam has finished (input_pick: status no longer 'waiting'; proposal_preview: answered),
         he writes in the Agent Outliner (the notice), or wait_s runs out. Each poll is a short call, so SketchUp keeps
         running: the waiting is here, never inside SketchUp."""
@@ -226,7 +233,7 @@ class Na__ToolRunner:
         poll['action'] = poll_action
         polls = 0
         while True:
-            response = self.na_bridge.Na__BridgeClient__Request(name, poll, 30)
+            response = self.na_bridge.Na__BridgeClient__Request(name, poll, 30, pid=pid)
             polls += 1
             if not response.get('ok'):
                 return na_result_from_response(response)
@@ -245,15 +252,15 @@ class Na__ToolRunner:
 
     # --- bridge_claim (1.0.49: poll wait_s on the server side) --------------------------
 
-    def na_claim(self, tool, arguments):
+    def na_claim(self, tool, arguments, pid=None):
         wait_s = float(arguments.get('wait_s') or 0.0)
         poll_args = dict((key, value) for key, value in arguments.items() if key != 'wait_s')
         if arguments.get('action') != 'acquire' or wait_s <= 0.0:
-            return self.na_bridge_call(tool, poll_args)
+            return self.na_bridge_call(tool, poll_args, pid=pid)
         deadline = time.monotonic() + wait_s
         polls = 0
         while True:
-            response = self.na_bridge.Na__BridgeClient__Request(tool['name'], poll_args, tool.get('timeout_s', 30))
+            response = self.na_bridge.Na__BridgeClient__Request(tool['name'], poll_args, tool.get('timeout_s', 30), pid=pid)
             polls += 1
             if not response.get('ok'):
                 return na_result_from_response(response)
@@ -265,8 +272,8 @@ class Na__ToolRunner:
 
     # --- cad_fidelity_audit (1.0.49: pure-Python Red-over-Blue A/B PNG overlay) ---------
 
-    def na_cad_fidelity_audit(self, tool, arguments):
-        response = self.na_bridge.Na__BridgeClient__Request(tool['name'], arguments, tool.get('timeout_s', 60))
+    def na_cad_fidelity_audit(self, tool, arguments, pid=None):
+        response = self.na_bridge.Na__BridgeClient__Request(tool['name'], arguments, tool.get('timeout_s', 60), pid=pid)
         if response.get('ok') and isinstance(response.get('result'), dict) and '_ab_segments' in response['result']:
             result = dict(response['result'])
             ab_data = result.pop('_ab_segments', None)
@@ -295,8 +302,8 @@ class Na__ToolRunner:
 
     # --- view_capture_turnaround (1.0.52: pure-Python multi-angle contact sheet) --------
 
-    def na_view_capture_turnaround(self, tool, arguments):
-        response = self.na_bridge.Na__BridgeClient__Request(tool['name'], arguments, tool.get('timeout_s', 90))
+    def na_view_capture_turnaround(self, tool, arguments, pid=None):
+        response = self.na_bridge.Na__BridgeClient__Request(tool['name'], arguments, tool.get('timeout_s', 90), pid=pid)
         if response.get('ok') and isinstance(response.get('result'), dict) and '_turnaround_panels' in response['result']:
             result = dict(response['result'])
             panels = result.pop('_turnaround_panels', None) or []
@@ -305,6 +312,63 @@ class Na__ToolRunner:
             sheet = Na__ContactSheet.Na__ContactSheet__Stitch(panels, columns=columns, output_path=save_path)
             if sheet:
                 result.update(sheet)
+            patched = dict(response)
+            patched['result'] = result
+            return na_result_from_response(patched)
+        return na_result_from_response(response)
+
+    # --- junction_closeup_audit (1.0.53: close-up sheet + optional site photo pairs) ----
+
+    def na_junction_closeup_audit(self, tool, arguments, pid=None):
+        # Validate any requested site photo PNG paths before calling SketchUp so mistakes fail fast.
+        for idx, item in enumerate(arguments.get('junctions') or []):
+            photo = item.get('photo_path')
+            if photo:
+                resolved = os.path.abspath(str(photo))
+                if not os.path.isfile(resolved):
+                    return na_error_result('file_error', 'junctions[%d].photo_path not found: %s' % (idx, resolved),
+                                           'Pass an existing PNG site photo path.')
+                if not resolved.lower().endswith('.png'):
+                    return na_error_result('invalid_params', 'junctions[%d].photo_path must be a .png file: %s' % (idx, resolved),
+                                           'Convert or pass a PNG site photo.')
+        response = self.na_bridge.Na__BridgeClient__Request(tool['name'], arguments, tool.get('timeout_s', 120), pid=pid)
+        if response.get('ok') and isinstance(response.get('result'), dict) and '_junction_panels' in response['result']:
+            result = dict(response['result'])
+            raw_panels = result.pop('_junction_panels', None) or []
+            columns = result.pop('_junction_columns', arguments.get('columns'))
+            save_path = result.pop('_junction_save_path', arguments.get('save_path'))
+            panel_size = result.get('panel_size') or [arguments.get('panel_width', 640), arguments.get('panel_height', 440)]
+            target_size = (int(panel_size[0]), int(panel_size[1]))
+
+            # Interleave site photo panels right beside their matching 3D close-up (keep_source=True so site photos are NEVER deleted).
+            stitched_panels = []
+            has_photos = False
+            for entry in raw_panels:
+                stitched_panels.append({
+                    'label': entry.get('label', 'JUNCTION'),
+                    'path': entry['path'],
+                    'width': entry.get('width', target_size[0]),
+                    'height': entry.get('height', target_size[1]),
+                    'keep_source': False
+                })
+                photo_path = entry.get('photo_path')
+                if photo_path and os.path.isfile(photo_path):
+                    has_photos = True
+                    stitched_panels.append({
+                        'label': entry.get('photo_label') or ('PHOTO: ' + str(entry.get('label', ''))),
+                        'path': os.path.abspath(photo_path),
+                        'width': target_size[0],
+                        'height': target_size[1],
+                        'keep_source': True
+                    })
+
+            eff_columns = int(columns) if columns else (2 if has_photos else 3)
+            sheet = Na__ContactSheet.Na__ContactSheet__Stitch(
+                stitched_panels, columns=eff_columns, output_path=save_path, cell_size=target_size
+            )
+            if sheet:
+                result.update(sheet)
+                result['photo_pairs'] = sum(1 for p in stitched_panels if p.get('keep_source'))
             patched = dict(response)
             patched['result'] = result
             return na_result_from_response(patched)
@@ -327,6 +391,7 @@ class Na__ToolRunner:
     def na_status(self, tool, arguments):
         if arguments.get('select_pid') is not None:
             self.na_bridge.Na__BridgeClient__Select(arguments['select_pid'])
+        query_pid = arguments.get('pid') if arguments.get('select_pid') is None else None
         try:
             self.na_bridge.Na__BridgeClient__Target()       # settles the window in use, so the list below can mark it
         except Na__BridgeClientModule.Na__BridgeError:
@@ -350,9 +415,11 @@ class Na__ToolRunner:
             open_count = sum(1 for item in windows if item['live'])
             if open_count > 1:
                 payload['windows_note'] = ('%d SketchUp windows are open. This server is using pid %s (%s) and stays on it, whichever opens later. '
-                                           'To use another, pass select_pid.' % (open_count, in_use, current[0].get('model_title') or 'untitled'))
+                                           'To use another, pass select_pid or pass pid on an individual tool call.' % (open_count, in_use, current[0].get('model_title') or 'untitled'))
+        if query_pid is not None:
+            payload['queried_pid'] = int(query_pid)
         try:
-            response = self.na_bridge.Na__BridgeClient__Request('sketchup_status', {'include_extensions': bool(arguments.get('include_extensions'))}, tool.get('timeout_s', 15))
+            response = self.na_bridge.Na__BridgeClient__Request('sketchup_status', {'include_extensions': bool(arguments.get('include_extensions'))}, tool.get('timeout_s', 15), pid=query_pid)
         except Na__BridgeClientModule.Na__BridgeError as error:
             payload.update({'connected': False, 'message': error.na_message, 'how_to_fix': error.na_hint})
             return na_success_result(payload)
@@ -386,16 +453,16 @@ class Na__ToolRunner:
 
     # --- ruby_eval ---------------------------------------------------------------------
 
-    def na_ruby_eval(self, tool, arguments):
+    def na_ruby_eval(self, tool, arguments, pid=None):
         lint = self.na_api_index.Na__ApiIndex__Lint(arguments.get('code', ''))
         extra = None
         if lint['unknown_methods'] or lint['unknown_constants']:
             extra = {'api_lint': {'unknown_methods': lint['unknown_methods'], 'unknown_constants': lint['unknown_constants'], 'note': lint['note']}}
-        return self.na_bridge_call(tool, arguments, extra=extra)
+        return self.na_bridge_call(tool, arguments, extra=extra, pid=pid)
 
     # --- batch_execute -------------------------------------------------------------------
 
-    def na_batch(self, tool, arguments):
+    def na_batch(self, tool, arguments, pid=None):
         atomic = arguments.get('atomic', True)
         problems = []
         total_timeout = 0
@@ -415,21 +482,25 @@ class Na__ToolRunner:
             if step_name == 'context_set' and atomic:
                 problems.append('steps[%d]: context_set splits the undo operation; call it before the batch or pass atomic:false.' % index)
                 continue
+            step_args = step.get('arguments', {}) or {}
+            if isinstance(step_args, dict) and 'pid' in step_args:
+                problems.append('steps[%d]: pass pid on batch_execute itself, not inside an individual step.' % index)
+                continue
             problems.extend(Na__SchemaValidator.Na__SchemaValidator__Validate(
-                step_tool['input_schema'], step.get('arguments', {}) or {}, 'steps[%d].arguments' % index, allow_references=True))
+                step_tool['input_schema'], step_args, 'steps[%d].arguments' % index, allow_references=True))
             total_timeout += step_tool.get('timeout_s', 60)
             if step_name == 'ruby_eval':
-                lint = self.na_api_index.Na__ApiIndex__Lint((step.get('arguments') or {}).get('code', ''))
+                lint = self.na_api_index.Na__ApiIndex__Lint(step_args.get('code', ''))
                 if lint['unknown_methods'] or lint['unknown_constants']:
                     lint_notes.append({'step': index, 'unknown_methods': lint['unknown_methods'], 'unknown_constants': lint['unknown_constants']})
         if problems:
             return na_error_result('invalid_params', 'The batch was not run:\n- %s' % '\n- '.join(problems[:20]),
                                    'Fix those steps and send the whole batch again.')
         extra = {'api_lint': lint_notes} if lint_notes else None
-        too_old = self.na_too_old([(step.get('tool'), step.get('arguments') or {}) for step in arguments.get('steps', [])])
+        too_old = self.na_too_old([(step.get('tool'), step.get('arguments') or {}) for step in arguments.get('steps', [])], pid=pid)
         if too_old:
             return too_old
-        return self.na_bridge_call(tool, arguments, timeout_s=min(max(total_timeout, 60), 1800), extra=extra)
+        return self.na_bridge_call(tool, arguments, timeout_s=min(max(total_timeout, 60), 1800), extra=extra, pid=pid)
 
     # --- model_file option check -----------------------------------------------------------
 

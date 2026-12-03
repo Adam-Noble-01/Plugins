@@ -19,7 +19,7 @@
     "server": {
         "name": "sketchup",
         "title": "Na SketchUp MCP",
-        "version": "1.0.52",
+        "version": "1.0.53",
         "description": "Inspect, model, paint, tag, view and capture a live SketchUp 2026 model. Built by Noble Architecture.",
         "instructions_file": "85__Docs__AgentReference/Na__SketchUpMcp__ServerInstructions__.md",
         "guide_file": "85__Docs__AgentReference/Na__SketchUpMcp__AgentGuide__.md"
@@ -765,15 +765,25 @@
                 "Sketchup::Entities#erase_entities",
                 "Sketchup::DefinitionList#purge_unused",
                 "Sketchup::Materials#purge_unused",
-                "Sketchup::Model#path"
+                "Sketchup::Model#path",
+                "Sketchup::Model#save_copy"
             ],
-            "description": "Open a BLANK scratch SketchUp window that is nobody's work, for converters, trials and staging: a fresh copy of SketchUp's own Simple template (Temp01a) in this plugin's ScratchWindows folder, opened in a new window (about 13 s warm, up to 2 min cold), with its scale figure erased and the definitions and materials it leaves purged, in one undo step. Returns its pid. Windows already open, and their unsaved work, are never touched. select (default true) switches this server to it, so later calls go there and not into the user's model; scripts pass the pid. Never save it. Close it with sketchup_scratch_close as soon as you are done (every SketchUp holds a lot of memory).",
+            "description": "Open a scratch SketchUp window in this plugin's ScratchWindows folder (about 13 s warm, up to 2 min cold) that is tracked in the scratch ledger and discarded cleanly by sketchup_scratch_close. Default (neither clone arg): a BLANK window from SketchUp's Simple template with its scale figure erased and purged, select default true. Parallel rehearsal cloning (1.0.53): pass clone_from_pid (uses non-mutating Model#save_copy on a live window, never touching the source file or dirty flag) OR clone_path (copies an existing .skp on disk) to open a disposable full clone without erasing geometry; select defaults to false when cloning so global selected_pid stays on the main window (pass pid on individual tool calls). Never save a scratch window; close it with sketchup_scratch_close when done.",
             "input_schema": {
                 "type": "object",
                 "properties": {
+                    "clone_from_pid": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Optional live SketchUp window PID to clone via non-mutating Model#save_copy into a disposable scratch window (keeps geometry intact; select defaults to false)."
+                    },
+                    "clone_path": {
+                        "type": "string",
+                        "description": "Optional absolute path to an existing .skp file on disk to copy into a disposable scratch window (keeps geometry intact; select defaults to false)."
+                    },
                     "select": {
                         "type": "boolean",
-                        "description": "Switch this server to the scratch window (default true)."
+                        "description": "Switch this server to the scratch window (default true for blank scratch; default false when cloning)."
                     },
                     "timeout_s": {
                         "type": "integer",
@@ -3350,6 +3360,8 @@
                             "export_site_plan",
                             "switch_scenes",
                             "set_scene_type",
+                            "set_scene_presentation",
+                            "enable_coded_scenes",
                             "detach_scene",
                             "write_scenes",
                             "switch_point_clouds",
@@ -10939,6 +10951,360 @@
                     "overwrite": {
                         "type": "boolean",
                         "default": false
+                    }
+                }
+            }
+        },
+        {
+            "name": "edge_colour_repair",
+            "title": "Repair Edge Colours",
+            "runs_on": "bridge",
+            "handler_key": "edge_colour_repair",
+            "mutates": true,
+            "operation": true,
+            "timeout_s": 60,
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "api": [
+                "Sketchup::Edge#material",
+                "Sketchup::Edge#material=",
+                "Sketchup::Edge#soft?",
+                "Sketchup::Edge#smooth?",
+                "Sketchup::Drawingelement#hidden?",
+                "Sketchup::Drawingelement#hidden=",
+                "Sketchup::Materials#[]"
+            ],
+            "description": "One-step post-Boolean SSOT edge-colour repair across ids (or the entire model) inside ONE undo step. In inherit_dominant mode (default), each group's unpainted (NIL) edges inherit that group's dominant painted edge material, falling back to its ancestor group's dominant material or optional fallback_material. In force_material mode, paints targeted edges with material. Optional repaint_red fixes stray MTE201__LineColour__Red edges on non-origin groups; hide_origin_points hides 00__OriginPoint helpers; dry_run previews exact counts without changing the model.",
+            "input_schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "minItems": 1,
+                        "description": "Persistent ids of groups or components to repair recursively (omit for entire model)."
+                    },
+                    "mode": {
+                        "type": "string",
+                        "enum": [
+                            "inherit_dominant",
+                            "force_material"
+                        ],
+                        "default": "inherit_dominant",
+                        "description": "inherit_dominant (default): paint NIL edges from group/ancestor dominant edge material; force_material: apply explicit material."
+                    },
+                    "material": {
+                        "type": "string",
+                        "description": "Existing model material name (required when mode is force_material)."
+                    },
+                    "fallback_material": {
+                        "type": "string",
+                        "description": "Optional existing material used by inherit_dominant when a group and its ancestors have zero painted edges."
+                    },
+                    "only_unpainted": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "When true (default), repaint only NIL edges; set false with force_material to unify all edges."
+                    },
+                    "repaint_red": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Also repaint stray MTE201__LineColour__Red edges on non-00__OriginPoint groups (default false)."
+                    },
+                    "hide_origin_points": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Hide visible 00__OriginPoint helper instances found under scope (default false)."
+                    },
+                    "include_hidden": {
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "include_soft": {
+                        "type": "boolean",
+                        "default": true
+                    },
+                    "max_depth": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 32,
+                        "default": 16
+                    },
+                    "dry_run": {
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000,
+                        "default": 200
+                    }
+                }
+            }
+        },
+        {
+            "name": "whitecard_detail_audit",
+            "title": "Audit Whitecard Architectural Details",
+            "runs_on": "bridge",
+            "handler_key": "whitecard_detail_audit",
+            "mutates": false,
+            "operation": false,
+            "timeout_s": 60,
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "api": [
+                "Sketchup::Edge#start",
+                "Sketchup::Edge#end",
+                "Sketchup::Edge#soft?",
+                "Sketchup::Edge#smooth?",
+                "Sketchup::Face#outer_loop",
+                "Sketchup::Face#area",
+                "Sketchup::Loop#vertices",
+                "Sketchup::Loop#edges"
+            ],
+            "description": "Read-only rule-based architectural QA gate for Vale whitecard models. Runs 4 geometric checks: (1) chimney_breaks_verge - flags flush gable chimneys where continuous sloped roof/verge edges bridge across the outer chimney face; (2) existing_velux_protrusion - flags existing host roof Veluxes protruding > max_velux_protrusion_mm (default 12 mm) instead of flat 2D linework; (3) rwp_cuts_plinth - flags straight vertical downpipes notching or sitting behind a projecting plinth instead of stepping outward with an elbow; (4) existing_roof_eaves_thickness - flags chunky plumb-cut eaves faces > max_eaves_thickness_mm (default 125 mm).",
+            "input_schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "minItems": 1,
+                        "description": "Optional persistent ids of root groups/components to audit (omit for entire visible model)."
+                    },
+                    "checks": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 8,
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "chimney_breaks_verge",
+                                "existing_velux_protrusion",
+                                "rwp_cuts_plinth",
+                                "existing_roof_eaves_thickness"
+                            ]
+                        },
+                        "description": "Subset of checks to run (default: all 4)."
+                    },
+                    "include_hidden": {
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "max_depth": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 32,
+                        "default": 16
+                    },
+                    "verge_margin_mm": {
+                        "type": "number",
+                        "minimum": 20,
+                        "maximum": 600,
+                        "default": 150
+                    },
+                    "min_interior_mm": {
+                        "type": "number",
+                        "minimum": 10,
+                        "maximum": 400,
+                        "default": 80
+                    },
+                    "max_velux_protrusion_mm": {
+                        "type": "number",
+                        "minimum": 1,
+                        "maximum": 200,
+                        "default": 12
+                    },
+                    "min_elbow_offset_mm": {
+                        "type": "number",
+                        "minimum": 5,
+                        "maximum": 200,
+                        "default": 20
+                    },
+                    "max_eaves_thickness_mm": {
+                        "type": "number",
+                        "minimum": 30,
+                        "maximum": 400,
+                        "default": 125
+                    }
+                }
+            }
+        },
+        {
+            "name": "junction_closeup_audit",
+            "title": "Capture Architectural Junction Close-Ups",
+            "runs_on": "bridge",
+            "handler_key": "junction_closeup_audit",
+            "mutates": false,
+            "operation": false,
+            "timeout_s": 120,
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "api": [
+                "Sketchup::View#write_image",
+                "Sketchup::Camera#set",
+                "Geom::BoundingBox#corner"
+            ],
+            "description": "Read-only close-up visual audit contact sheet for key architectural junctions (chimney-verges, dormers, roof Veluxes, RWP plinth elbows, lanterns, parapets, eaves corbels). Pass explicit junctions (with ids or target [x,y,z] and optional photo_path PNG to stitch side-by-side beside the 3D close-up without modifying/deleting the photo) OR omit junctions to auto-detect up to max_auto key junctions across the model. Restores camera and hidden tags cleanly with zero undo steps and returns one labelled PNG inline (and optionally saved to save_path).",
+            "input_schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "minItems": 1,
+                        "description": "Optional persistent ids to scope auto-detection when junctions is omitted."
+                    },
+                    "junctions": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 12,
+                        "description": "Explicit close-up shots; omit to auto-detect architectural junctions.",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                                "label": {
+                                    "type": "string"
+                                },
+                                "ids": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "integer"
+                                    },
+                                    "minItems": 1
+                                },
+                                "target": {
+                                    "$use": "point"
+                                },
+                                "eye": {
+                                    "$use": "point"
+                                },
+                                "direction": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "number"
+                                    },
+                                    "minItems": 3,
+                                    "maxItems": 3
+                                },
+                                "view": {
+                                    "type": "string",
+                                    "enum": [
+                                        "top",
+                                        "bottom",
+                                        "front",
+                                        "back",
+                                        "left",
+                                        "right",
+                                        "iso",
+                                        "iso_front_left",
+                                        "iso_back_right",
+                                        "iso_back_left"
+                                    ]
+                                },
+                                "radius": {
+                                    "type": "number",
+                                    "minimum": 100,
+                                    "maximum": 15000
+                                },
+                                "distance_factor": {
+                                    "type": "number",
+                                    "minimum": 0.5,
+                                    "maximum": 6.0,
+                                    "default": 1.8
+                                },
+                                "hidden_geometry": {
+                                    "type": "boolean",
+                                    "default": false
+                                },
+                                "photo_path": {
+                                    "type": "string",
+                                    "description": "Optional absolute PNG site photo path stitched side-by-side beside this 3D close-up (never modified or deleted)."
+                                },
+                                "photo_label": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "max_auto": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 12,
+                        "default": 6
+                    },
+                    "panel_width": {
+                        "type": "integer",
+                        "minimum": 160,
+                        "maximum": 1600,
+                        "default": 640
+                    },
+                    "panel_height": {
+                        "type": "integer",
+                        "minimum": 120,
+                        "maximum": 1200,
+                        "default": 440
+                    },
+                    "columns": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4,
+                        "description": "Grid columns (defaults to 2 when photo_path pairs are present, else 3)."
+                    },
+                    "fov": {
+                        "type": "number",
+                        "minimum": 10,
+                        "maximum": 90,
+                        "default": 35
+                    },
+                    "clean_capture": {
+                        "type": "boolean",
+                        "default": true
+                    },
+                    "antialias": {
+                        "type": "boolean",
+                        "default": true
+                    },
+                    "hide_tags": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "minItems": 1,
+                        "maxItems": 500
+                    },
+                    "save_path": {
+                        "type": "string"
+                    },
+                    "overwrite": {
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "units": {
+                        "$use": "units"
                     }
                 }
             }

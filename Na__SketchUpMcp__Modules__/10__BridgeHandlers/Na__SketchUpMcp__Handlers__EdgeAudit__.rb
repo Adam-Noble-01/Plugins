@@ -6,7 +6,9 @@
 # NAMESPACE  : Na__SketchUpMcp::Na__Handlers__EdgeAudit
 # PURPOSE    : edge_colour_audit - fast read-only SSOT edge-colour audit
 #              returning unpainted (NIL) edge counts, red helper edge flags,
-#              and per-group material tallies for any entity ids or the model.
+#              and per-group material tallies for any entity ids or the model;
+#              edge_colour_repair (1.0.53) - 1-click post-Boolean edge-colour
+#              inheritance and repair inside a single undo step.
 # CREATED    : 26-Nov-2026 (1.0.44)
 #
 # =============================================================================
@@ -24,6 +26,7 @@ module Na__SketchUpMcp
         NA_DEFAULT_MAX_DEPTH = 16
         NA_DEFAULT_LIMIT     = 200
         NA_MAX_LIMIT         = 1000
+        NA_REPAIR_MODES      = %w[inherit_dominant force_material].freeze
 
 # endregion -------------------------------------------------------------------
 
@@ -83,10 +86,118 @@ module Na__SketchUpMcp
                 na_walk_instance(inst, '', 0, max_depth, include_hidden, include_soft, seen_defs, rows)
             end
 
-            summary_data = Na__Handlers__EdgeAudit__SummarizeTallies(rows, only_issues: only_issues, limit: limit)
+            summary_data = self.Na__Handlers__EdgeAudit__SummarizeTallies(rows, only_issues: only_issues, limit: limit)
             summary_data['scope'] = Na__Params.Na__Params__Has(params, 'ids') ?
                                         "#{targets.length} target(s)" : 'entire model'
             summary_data
+        end
+
+# endregion -------------------------------------------------------------------
+
+# -----------------------------------------------------------------------------
+# REGION | edge_colour_repair (1.0.53)
+# -----------------------------------------------------------------------------
+
+        def self.Na__Handlers__EdgeAudit__Repair(params, ctx)
+            model              = ctx[:model]
+            mode               = Na__Params.Na__Params__Enum(params, 'mode', NA_REPAIR_MODES, 'inherit_dominant')
+            only_unpainted     = Na__Params.Na__Params__Boolean(params, 'only_unpainted', true)
+            repaint_red        = Na__Params.Na__Params__Boolean(params, 'repaint_red', false)
+            hide_origin_points = Na__Params.Na__Params__Boolean(params, 'hide_origin_points', false)
+            include_hidden     = Na__Params.Na__Params__Boolean(params, 'include_hidden', false)
+            include_soft       = Na__Params.Na__Params__Boolean(params, 'include_soft', true)
+            max_depth          = Na__Params.Na__Params__Integer(params, 'max_depth', NA_DEFAULT_MAX_DEPTH, min: 0, max: 32)
+            dry_run            = Na__Params.Na__Params__Boolean(params, 'dry_run', false)
+            limit              = Na__Params.Na__Params__Integer(params, 'limit', NA_DEFAULT_LIMIT, min: 1, max: NA_MAX_LIMIT)
+
+            forced_mat = nil
+            if mode == 'force_material'
+                mat_name = Na__Params.Na__Params__String(params, 'material', nil, required: true)
+                forced_mat = model.materials[mat_name]
+                unless forced_mat
+                    raise Na__McpError.new('not_found', "Material '#{mat_name}' does not exist in this model.",
+                                           'Create it with material_manage or list existing materials with collection_list collection="materials".')
+                end
+            end
+
+            fallback_name = Na__Params.Na__Params__String(params, 'fallback_material', nil)
+            fallback_mat = nil
+            if fallback_name && !fallback_name.empty?
+                fallback_mat = model.materials[fallback_name]
+                unless fallback_mat
+                    raise Na__McpError.new('not_found', "fallback_material '#{fallback_name}' does not exist in this model.",
+                                           'Create it with material_manage or pass an existing edge material name.')
+                end
+            end
+
+            targets = if Na__Params.Na__Params__Has(params, 'ids')
+                          ids = Na__Params.Na__Params__IdArray(params, 'ids')
+                          ids.map { |id| Na__EntityResolver.Na__EntityResolver__RequireInstance(model, id, 'ids') }
+                      else
+                          model.entities.select { |e| Na__EntityResolver.Na__EntityResolver__IsInstance(e) }
+                      end
+
+            state = {
+                seen_defs: {},
+                groups_scanned: 0,
+                groups_repaired: 0,
+                edges_repaired: 0,
+                red_repaired: 0,
+                origin_points_hidden: 0,
+                repaired_groups: [],
+                unresolved_groups: []
+            }
+
+            opts = {
+                model: model, mode: mode, forced_mat: forced_mat, fallback_mat: fallback_mat,
+                only_unpainted: only_unpainted, repaint_red: repaint_red,
+                hide_origin_points: hide_origin_points, include_hidden: include_hidden,
+                include_soft: include_soft, max_depth: max_depth, dry_run: dry_run
+            }
+
+            targets.each do |inst|
+                na_repair_instance(inst, '', 0, nil, opts, state)
+            end
+
+            repaired_capped   = state[:repaired_groups].first(limit)
+            unresolved_capped = state[:unresolved_groups].first(limit)
+            prefix = dry_run ? '[DRY RUN] ' : ''
+            summary = "#{prefix}Repaired #{state[:edges_repaired]} edge(s) across #{state[:groups_repaired]} of #{state[:groups_scanned]} group(s)" \
+                      "#{state[:red_repaired] > 0 ? " (#{state[:red_repaired]} red repainted)" : ''}" \
+                      "#{state[:origin_points_hidden] > 0 ? ", hid #{state[:origin_points_hidden]} origin point(s)" : ''}" \
+                      "#{state[:unresolved_groups].empty? ? '.' : "; #{state[:unresolved_groups].length} group(s) still unresolved (pass fallback_material)."}"
+
+            {
+                'dry_run'              => dry_run,
+                'mode'                 => mode,
+                'scope'                => Na__Params.Na__Params__Has(params, 'ids') ? "#{targets.length} target(s)" : 'entire model',
+                'groups_scanned'       => state[:groups_scanned],
+                'groups_repaired'      => state[:groups_repaired],
+                'edges_repaired'       => state[:edges_repaired],
+                'red_repaired'         => state[:red_repaired],
+                'origin_points_hidden' => state[:origin_points_hidden],
+                'unresolved_count'     => state[:unresolved_groups].length,
+                'repaired_groups'      => repaired_capped,
+                'unresolved_groups'    => unresolved_capped,
+                'truncated'            => state[:repaired_groups].length > limit || state[:unresolved_groups].length > limit,
+                'summary'              => summary
+            }
+        end
+
+        # Pure helper (tested offline in Tests__BridgeCore): pick dominant non-NIL, non-red
+        # edge material from a tally hash, falling back to ancestor then explicit fallback.
+        def self.Na__Handlers__EdgeAudit__PickDominantMaterial(material_counts, ancestor_material: nil, fallback_material: nil)
+            candidates = (material_counts || {}).select do |name, count|
+                count.to_i > 0 && name != NA_UNPAINTED_KEY && name != NA_RED_EDGE_MATERIAL
+            end
+            unless candidates.empty?
+                best_name = candidates.max_by { |name, count| [count.to_i, name.to_s] }.first
+                return [best_name, 'dominant']
+            end
+            return [ancestor_material, 'ancestor'] if ancestor_material && !ancestor_material.to_s.empty?
+            return [fallback_material, 'fallback'] if fallback_material && !fallback_material.to_s.empty?
+
+            [nil, nil]
         end
 
 # endregion -------------------------------------------------------------------
@@ -203,6 +314,109 @@ module Na__SketchUpMcp
             end
         end
         private_class_method :na_walk_instance
+
+        def self.na_repair_instance(inst, prefix, depth, ancestor_mat_name, opts, state)
+            return unless inst && inst.valid?
+
+            defn = inst.definition
+            return unless defn
+
+            display = inst.name.to_s.empty? ? defn.name.to_s : inst.name.to_s
+            path    = prefix.empty? ? display : "#{prefix} > #{display}"
+            tag     = Na__EntityResolver.Na__EntityResolver__TagDisplayName(inst.layer)
+            is_origin_helper = tag.start_with?(NA_HELPER_TAG_PREFIX) || display.start_with?(NA_HELPER_TAG_PREFIX)
+
+            if is_origin_helper
+                if opts[:hide_origin_points] && !inst.hidden?
+                    inst.hidden = true unless opts[:dry_run]
+                    state[:origin_points_hidden] += 1
+                end
+                return
+            end
+
+            return if !opts[:include_hidden] && !na_entity_shown?(inst)
+
+            chosen_name = ancestor_mat_name
+            unless state[:seen_defs][defn]
+                state[:seen_defs][defn] = true
+                state[:groups_scanned] += 1
+
+                edges = []
+                mats  = Hash.new(0)
+                defn.entities.grep(Sketchup::Edge).each do |edge|
+                    next if !opts[:include_hidden] && !na_entity_shown?(edge)
+                    next if !opts[:include_soft] && (edge.soft? || edge.smooth?)
+
+                    edges << edge
+                    key = edge.material ? edge.material.name : NA_UNPAINTED_KEY
+                    mats[key] += 1
+                end
+
+                if opts[:mode] == 'force_material'
+                    chosen_mat = opts[:forced_mat]
+                    chosen_name = chosen_mat.name
+                    source = 'forced'
+                else
+                    fb_name = opts[:fallback_mat] ? opts[:fallback_mat].name : nil
+                    picked_name, source = self.Na__Handlers__EdgeAudit__PickDominantMaterial(
+                        mats, ancestor_material: ancestor_mat_name, fallback_material: fb_name
+                    )
+                    chosen_name = picked_name
+                    chosen_mat  = picked_name ? opts[:model].materials[picked_name] : nil
+                end
+
+                to_paint = []
+                red_hits = 0
+                edges.each do |edge|
+                    cur_name = edge.material ? edge.material.name : NA_UNPAINTED_KEY
+                    if cur_name == NA_UNPAINTED_KEY
+                        to_paint << edge
+                    elsif opts[:repaint_red] && cur_name == NA_RED_EDGE_MATERIAL
+                        to_paint << edge
+                        red_hits += 1
+                    elsif !opts[:only_unpainted] && chosen_mat && edge.material != chosen_mat
+                        to_paint << edge
+                    end
+                end
+
+                if !to_paint.empty?
+                    if chosen_mat
+                        unless opts[:dry_run]
+                            to_paint.each { |edge| edge.material = chosen_mat }
+                        end
+                        state[:groups_repaired] += 1
+                        state[:edges_repaired]  += to_paint.length
+                        state[:red_repaired]    += red_hits
+                        state[:repaired_groups] << {
+                            'id'          => inst.persistent_id,
+                            'name'        => display,
+                            'path'        => path,
+                            'repaired'    => to_paint.length,
+                            'red_fixed'   => red_hits,
+                            'material'    => chosen_mat.name,
+                            'source'      => source
+                        }
+                    else
+                        state[:unresolved_groups] << {
+                            'id'        => inst.persistent_id,
+                            'name'      => display,
+                            'path'      => path,
+                            'unpainted' => to_paint.length,
+                            'reason'    => 'No painted edge in this group or its ancestors, and no fallback_material passed.'
+                        }
+                    end
+                end
+            end
+
+            return if depth >= opts[:max_depth]
+
+            defn.entities.each do |child|
+                next unless Na__EntityResolver.Na__EntityResolver__IsInstance(child)
+
+                na_repair_instance(child, path, depth + 1, chosen_name, opts, state)
+            end
+        end
+        private_class_method :na_repair_instance
 
         def self.na_entity_shown?(entity)
             return false if entity.hidden?

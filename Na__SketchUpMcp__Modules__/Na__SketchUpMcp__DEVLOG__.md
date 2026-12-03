@@ -3,6 +3,43 @@
 
 ## Version History
 
+## Na SketchUp MCP | Version 1.0.53 - 02-Dec-2026 - Per-Call `pid` Routing, `sketchup_scratch_open` Model Cloning, `edge_colour_repair`, `whitecard_detail_audit`, and `junction_closeup_audit`
+
+### Context
+Trusted 64687 Vale Whitecard retrospective (02-Dec-2026, Adam's 6/10 review):
+1. Sequential agent queueing against a single locked `.skp` window slowed production; workers need one-call model cloning into isolated scratch SketchUp windows and per-call `pid` routing so parallel sessions never fight over global `selected_pid`.
+2. Post-Boolean Solid Tools operations left unpainted `NIL` edges that required ad-hoc `ruby_eval` scripts before `edge_colour_audit` could pass.
+3. Whole-building elevation screenshots missed tight architectural junctions (flush gable chimney `CH2` bridged by a continuous roof verge, 3D protruding Velux frames on the existing host roof, straight-through downpipes notching the orangery plinth brickwork, and chunky eaves).
+
+### Changed
+- **Per-call `pid` routing on every bridge tool (zero global `selected_pid` race):** Extended `Na__BridgeClient__Target(pid=None)` / `Na__BridgeClient__Request(..., pid=None)`, injected optional `pid` into every bridge-backed tool schema in `Server__ToolRegistry__.py`, and routed per-call `pid` in `Server__ToolRunner__.py` (including `batch_execute`, `ruby_eval`, `sketchup_status`, and all audit/capture tools) without mutating global `selected_pid`. Refuses missing/dead PIDs without falling back.
+- **`sketchup_scratch_open` upgraded (`clone_from_pid` / `clone_path`):** Supports one-call cloning of a live window via non-mutating `Sketchup::Model#save_copy` (`clone_from_pid`) or copying an existing `.skp` on disk (`clone_path`) into `ScratchWindows/` without erasing geometry. Defaults `select` to `false` when cloning so global selection stays on the main window; tracked in the scratch ledger so `sketchup_scratch_close` discards and deletes the clone cleanly. Added `--clone-from-pid` and `--clone-path` CLI flags.
+- **`edge_colour_repair` (bridge, new, mutating, 1 undo step; 100th tool):** Added `Na__Handlers__EdgeAudit__Repair` and `Na__Handlers__EdgeAudit__PickDominantMaterial` in `10__BridgeHandlers/Na__SketchUpMcp__Handlers__EdgeAudit__.rb`. Repairs unpainted `NIL` edges in `inherit_dominant` mode (group dominant -> ancestor dominant -> optional `fallback_material`) or `force_material` mode, with optional `repaint_red`, `hide_origin_points`, and `dry_run: true`.
+- **`whitecard_detail_audit` (bridge, new, read-only; 101st tool):** Added `10__BridgeHandlers/Na__SketchUpMcp__Handlers__WhitecardAudit__.rb`. Runs 4 geometric architectural QA checks: `chimney_breaks_verge`, `existing_velux_protrusion`, `rwp_cuts_plinth`, and `existing_roof_eaves_thickness`.
+- **`junction_closeup_audit` (bridge + pure-stdlib Python stitcher, new, read-only; 102nd tool):** Added `Na__Handlers__View__JunctionCloseupAudit` in `10__BridgeHandlers/Na__SketchUpMcp__Handlers__View__.rb` and extended `30__McpServer__Python/Na__SketchUpMcp__Server__ContactSheet__.py` with aspect-preserving pure-stdlib 2x2 box-filter resize (`Na__ContactSheet__FitRgb`) and `keep_source: true` so site photo PNGs paired side-by-side with 3D junction close-ups are never modified or deleted. Supports explicit `junctions` (with optional `photo_path`) and `auto_detect` discovery.
+
+### Files Changed
+- `02__Plugin__CoreAppData/Na__SketchUpMcp__CoreAppData__AppConfig__.json` (`bridge_version` `1.0.53`)
+- `02__Plugin__CoreAppData/Na__SketchUpMcp__CoreAppData__ToolRegistry__.json` (`server.version` `1.0.53`, 102 tools, `sketchup_scratch_open` clone params, 3 new tools)
+- `02__Plugin__CoreAppData/01__CoreAppLoaders/Na__SketchUpMcp__CoreAppLoaders__Main__.rb`
+- `04__Plugin__BridgeCore/Na__SketchUpMcp__BridgeCore__CommandRouter__.rb`
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__EdgeAudit__.rb`
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__WhitecardAudit__.rb` (new)
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__View__.rb`
+- `30__McpServer__Python/Na__SketchUpMcp__Server__BridgeClient__.py`
+- `30__McpServer__Python/Na__SketchUpMcp__Server__ToolRegistry__.py`
+- `30__McpServer__Python/Na__SketchUpMcp__Server__ToolRunner__.py`
+- `30__McpServer__Python/Na__SketchUpMcp__Server__ScratchWindow__.py`
+- `30__McpServer__Python/Na__SketchUpMcp__Server__ContactSheet__.py`
+- `40__Tests__Validation/Na__SketchUpMcp__Tests__BridgeCore__.rb.test`
+- `40__Tests__Validation/Na__SketchUpMcp__Tests__PythonServer__.py`
+- `AGENTS.md` (tool count `102`)
+
+### Validation Checklist for Adam
+1. Run **Extensions > Na SketchUp MCP > Reload Plugin Data** (`1.0.53`) and restart the MCP client so `edge_colour_repair`, `whitecard_detail_audit`, `junction_closeup_audit`, per-call `pid`, and `sketchup_scratch_open` cloning (`102` tools) register cleanly.
+2. Offline suites (`ValidateApiUsage`, `RunRubyChecks`, `PythonServer`, `Main --check`, `node --check UiBridge__.js`) all passed.
+3. Live verification performed against a disposable scratch clone of `Trusted__WhiteCardModel__0.2.0__AGENT-BACKUP__.skp` (defect detection, 1-undo edge repair, photo-paired junction sheet, clean scratch close) and read-only against `Trusted__WhiteCardModel__0.3.0__.skp` (clean pass).
+
 ## Na SketchUp MCP | Version 1.0.52 - 02-Dec-2026 - Native 3D Collision Audit (`collision_audit`), Multi-Angle Turnaround Contact Sheets (`view_capture_turnaround`), Self-Intersection & Under-Segmented Topology Checks, and `expected_model` Multi-Window Safety Guard
 
 ### Context

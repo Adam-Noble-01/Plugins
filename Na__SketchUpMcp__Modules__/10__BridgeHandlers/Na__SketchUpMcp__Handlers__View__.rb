@@ -96,6 +96,18 @@ module Na__SketchUpMcp
         NA_TURNAROUND_DEFAULT_VIEWS = %w[iso front right top bottom bottom_hidden].freeze
         NA_TURNAROUND_ALLOWED_VIEWS = (NA_STANDARD_VIEWS.keys + %w[iso_hidden front_hidden right_hidden left_hidden back_hidden top_hidden bottom_hidden]).freeze
 
+        NA_JUNCTION_SKIP_RE = /\A00__OriginPoint|__HELPER|2D__CAD|(?:^|[^a-z0-9])cad(?:$|[^a-z0-9])|cad__|Reference__CAD|PhotoMatch|\APM\d{2}__|Topography|Terrain|Site__Ground/i.freeze
+        NA_JUNCTION_WRAP_RE = /chimneys|wallsandchimneys|walls_and_chimneys|downpipes|dormers|rooflights|dentils/i.freeze
+        NA_JUNCTION_PATTERNS = [
+            ['CHIMNEY',    /chimney|(?:^|[^a-z0-9])ch\d+(?:$|[^a-z0-9])|flue/i,           /(?:^|[^a-z0-9_])pots?(?:$|[^a-z0-9_])|_pots?(?:$|_)|cowl|flashing|gutter|rwp_|_rwp|downpipe/i, [1.0, -1.1, 0.55], 1.7, 0.65],
+            ['DORMER',     /dormer/i,                                                      /win__|window|bargeboard|body|roof/i,                                       [-0.9, -1.1, 0.45], 1.8, 0.50],
+            ['VELUX',      /velux|rooflight|skylight/i,                                    /lantern|orangery|proposed/i,                                                [1.0, -1.2, 0.35], 2.0, 0.50],
+            ['RWP PLINTH', /(?:^|[^a-z0-9])rwp(?:$|[^a-z0-9])|rwp_|_rwp|downpipe/i,        /gutter|clip|bracket|pipe|hopper/i,                                          [0.85, -1.0, 0.30], 2.0, 0.25],
+            ['LANTERN',    /lantern/i,                                                     /eavesplate|lantern__roof/i,                                                 [1.0, -1.0, 0.70], 1.7, 0.65],
+            ['PARAPET',    /parapet|flat_roof/i,                                           nil,                                                                         [1.0, -1.0, 0.55], 1.9, 0.70],
+            ['VERGE/EAVE', /corbel|verge|barge/i,                                          /chimney|dormer/i,                                                           [1.0, -1.0, 0.45], 1.8, 0.50]
+        ].freeze
+
 # endregion -------------------------------------------------------------------
 
 # -----------------------------------------------------------------------------
@@ -522,6 +534,279 @@ module Na__SketchUpMcp
                 [text, false]
             end
         end
+
+        # Capture close-up views of key architectural junctions (explicit targets/ids or
+        # auto-detected chimneys, dormers, veluxes, RWP plinths, lanterns, parapets) in one
+        # call, restoring the user's camera and tags cleanly with zero undo steps (1.0.53).
+        def self.Na__Handlers__View__JunctionCloseupAudit(params, ctx)
+            model = ctx[:model]
+            view  = model.active_view
+            panel_w = Na__Params.Na__Params__Integer(params, 'panel_width', 640, min: 160, max: 1600)
+            panel_h = Na__Params.Na__Params__Integer(params, 'panel_height', 440, min: 120, max: 1200)
+            columns = Na__Params.Na__Params__Has(params, 'columns') ? Na__Params.Na__Params__Integer(params, 'columns', 3, min: 1, max: 4) : nil
+            fov     = Na__Params.Na__Params__Number(params, 'fov', 35.0, min: 10.0, max: 90.0)
+            clean   = Na__Params.Na__Params__Boolean(params, 'clean_capture', true)
+            antialias = Na__Params.Na__Params__Boolean(params, 'antialias', true)
+            max_auto  = Na__Params.Na__Params__Integer(params, 'max_auto', 6, min: 1, max: 12)
+            tags_to_hide = na_tags_to_hide(model, params)
+            hidden_layers, _already = tags_to_hide.partition(&:visible?)
+
+            save_path = na_requested_save_path(params)
+            if save_path
+                expanded = File.expand_path(save_path)
+                expanded += '.png' if File.extname(expanded).empty?
+                if File.exist?(expanded) && !Na__Params.Na__Params__Boolean(params, 'overwrite', false)
+                    raise Na__McpError.new('file_error', "#{expanded} already exists.", 'Pass overwrite: true or choose another save_path.')
+                end
+                save_path = expanded
+            end
+
+            specs = na_resolve_junction_specs(model, params, max_auto, ctx)
+            if specs.empty?
+                raise Na__McpError.new('not_found', 'No architectural junctions were found to shoot.',
+                                       'Pass an explicit junctions array with target/ids, or pass auto_detect: true on a named model.')
+            end
+
+            saved_camera = na_camera_copy(view.camera)
+            tmp_dir = Na__PathResolver.Na__PathResolver__EnsureDirectory(Na__PathResolver.Na__PathResolver__CapturesDirectory)
+            panels = []
+            shot_meta = []
+            started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+            begin
+                na_with_tags_hidden(hidden_layers, ctx) do
+                    specs.each_with_index do |spec, idx|
+                        cam = na_junction_camera(spec, fov)
+                        view.camera = cam
+                        ro = clean ? NA_CLEAN_CAPTURE_OPTIONS.dup : {}
+                        ro['DrawHidden'] = spec[:hidden_geometry] ? true : false
+                        panel_path = File.join(tmp_dir, "Na__SketchUpMcp__Junc__#{Time.now.strftime('%Y%m%d_%H%M%S')}_#{Random.rand(1_000_000)}_#{idx}.png")
+                        ok = na_with_rendering_options(model, ro, ctx) do
+                            view.write_image(filename: panel_path, width: panel_w, height: panel_h, antialias: antialias, transparent: false)
+                        end
+                        raise Na__McpError.new('operation_failed', "SketchUp could not render junction panel '#{spec[:label]}'.", 'Try smaller panel_width/panel_height.') unless ok && File.exist?(panel_path)
+
+                        panel_entry = {
+                            'label'  => spec[:label],
+                            'path'   => panel_path,
+                            'width'  => panel_w,
+                            'height' => panel_h
+                        }
+                        panel_entry['photo_path']  = spec[:photo_path]  if spec[:photo_path]
+                        panel_entry['photo_label'] = spec[:photo_label] if spec[:photo_label]
+                        panels << panel_entry
+
+                        shot_meta << {
+                            'label'       => spec[:label],
+                            'category'    => spec[:category],
+                            'target_mm'   => [spec[:target].x.to_f * 25.4, spec[:target].y.to_f * 25.4, spec[:target].z.to_f * 25.4].map { |v| v.round(1) },
+                            'eye_mm'      => [cam.eye.x.to_f * 25.4, cam.eye.y.to_f * 25.4, cam.eye.z.to_f * 25.4].map { |v| v.round(1) },
+                            'has_photo'   => !spec[:photo_path].nil?
+                        }
+                    end
+                end
+            ensure
+                view.camera = saved_camera
+                view.invalidate
+            end
+            elapsed = (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round(2)
+            {
+                '_junction_panels'    => panels,
+                '_junction_columns'   => columns,
+                '_junction_save_path' => save_path,
+                'junctions'           => shot_meta,
+                'panel_size'          => [panel_w, panel_h],
+                'render_seconds'      => elapsed,
+                'summary'             => "Captured #{panels.length} junction close-up(s) in #{elapsed} s."
+            }
+        end
+
+        def self.na_resolve_junction_specs(model, params, max_auto, ctx)
+            raw_list = Na__Params.Na__Params__Array(params, 'junctions', nil, min_items: 1, max_items: 12)
+            if raw_list && !raw_list.empty?
+                return raw_list.each_with_index.map do |item, idx|
+                    unless item.is_a?(Hash)
+                        raise Na__McpError.new('invalid_params', "junctions[#{idx}] must be an object.", nil)
+                    end
+
+                    label = (item['label'] || "JUNCTION #{idx + 1}").to_s
+                    dist_factor = item['distance_factor'] ? item['distance_factor'].to_f : 1.8
+                    dist_factor = 0.5 if dist_factor < 0.5
+                    dist_factor = 6.0 if dist_factor > 6.0
+
+                    target_pt = nil
+                    radius_in = Na__Units.Na__Units__ToInches(item['radius'] || 1400.0, ctx[:unit])
+                    if item['ids'].is_a?(Array) && !item['ids'].empty?
+                        ents = Na__EntityResolver.Na__EntityResolver__RequireEntities(model, item['ids'].map(&:to_i), "junctions[#{idx}].ids")
+                        bb = Geom::BoundingBox.new
+                        ents.each { |e| bb.add(e.bounds) if e.respond_to?(:bounds) }
+                        target_pt = bb.center
+                        radius_in = [bb.diagonal * 0.5, 12.0].max
+                    end
+                    if item['target'].is_a?(Array) && item['target'].length == 3
+                        t_in = item['target'].map { |v| Na__Units.Na__Units__ToInches(v, ctx[:unit]) }
+                        target_pt = Geom::Point3d.new(t_in[0], t_in[1], t_in[2])
+                    end
+                    unless target_pt
+                        raise Na__McpError.new('invalid_params', "junctions[#{idx}] needs either ids or target [x, y, z].", nil)
+                    end
+
+                    eye_pt = nil
+                    if item['eye'].is_a?(Array) && item['eye'].length == 3
+                        e_in = item['eye'].map { |v| Na__Units.Na__Units__ToInches(v, ctx[:unit]) }
+                        eye_pt = Geom::Point3d.new(e_in[0], e_in[1], e_in[2])
+                    end
+
+                    dir_arr = if item['direction'].is_a?(Array) && item['direction'].length == 3
+                                  item['direction'].map(&:to_f)
+                              elsif item['view'] && NA_STANDARD_VIEWS.key?(item['view'].to_s)
+                                  NA_STANDARD_VIEWS[item['view'].to_s].first
+                              else
+                                  [1.0, -1.1, 0.55]
+                              end
+
+                    {
+                        label: label,
+                        category: 'EXPLICIT',
+                        target: target_pt,
+                        eye: eye_pt,
+                        radius_in: radius_in,
+                        direction: dir_arr,
+                        distance_factor: dist_factor,
+                        hidden_geometry: item['hidden_geometry'] == true,
+                        photo_path: item['photo_path'] ? File.expand_path(item['photo_path'].to_s) : nil,
+                        photo_label: item['photo_label'] ? item['photo_label'].to_s : nil
+                    }
+                end
+            end
+
+            # Auto-detect mode: walk visible containers and collect key architectural junctions.
+            roots = if Na__Params.Na__Params__Has(params, 'ids')
+                        Na__Params.Na__Params__IdArray(params, 'ids').map { |id| Na__EntityResolver.Na__EntityResolver__RequireInstance(model, id, 'ids') }
+                    else
+                        model.entities.select { |e| Na__EntityResolver.Na__EntityResolver__IsInstance(e) }
+                    end
+
+            found = []
+            na_auto_detect_junctions(roots, Geom::Transformation.new, '', 0, 12, found)
+
+            # Deduplicate nearby hits of the same category, then select round-robin across
+            # categories so auto-detect covers Chimney, Dormer, Velux, RWP, Lantern, Parapet.
+            by_cat = Hash.new { |h, k| h[k] = [] }
+            found.each do |cand|
+                list = by_cat[cand[:category]]
+                dup = list.any? { |prev| prev[:target].distance(cand[:target]) < (600.0 / 25.4) }
+                list << cand unless dup
+            end
+            cat_order = NA_JUNCTION_PATTERNS.map { |pat| pat[0] }
+            cat_order.each { |cat| by_cat[cat].sort_by! { |c| c[:label] } }
+            selected = []
+            round = 0
+            while selected.length < max_auto
+                added = false
+                cat_order.each do |cat|
+                    cand = by_cat[cat][round]
+                    next unless cand
+
+                    selected << cand
+                    added = true
+                    break if selected.length >= max_auto
+                end
+                break unless added
+                round += 1
+            end
+            selected
+        end
+        private_class_method :na_resolve_junction_specs
+
+        def self.na_auto_detect_junctions(instances, parent_tr, prefix, depth, max_depth, out)
+            return if depth > max_depth
+
+            instances.each do |inst|
+                next unless inst && inst.valid? && !inst.hidden?
+                next if inst.layer && !inst.layer.visible?
+
+                defn = inst.definition
+                next unless defn
+
+                display = inst.name.to_s.empty? ? defn.name.to_s : inst.name.to_s
+                tag     = Na__EntityResolver.Na__EntityResolver__TagDisplayName(inst.layer)
+                next if NA_JUNCTION_SKIP_RE.match?(display) || NA_JUNCTION_SKIP_RE.match?(tag)
+
+                tr = parent_tr * inst.transformation
+                children = defn.entities.select { |e| Na__EntityResolver.Na__EntityResolver__IsInstance(e) }
+                is_wrapper = NA_JUNCTION_WRAP_RE.match?(display) && !children.empty?
+
+                matched = if is_wrapper
+                              nil
+                          else
+                              NA_JUNCTION_PATTERNS.find do |_cat, inc_re, exc_re, _dir, _df, _zfrac|
+                                  inc_re.match?(display) && (exc_re.nil? || !exc_re.match?(display))
+                              end
+                          end
+
+                if matched
+                    cat, _inc, _exc, dir_arr, df, zfrac = matched
+                    bb = na_world_bounds_for_instance(inst, parent_tr)
+                    if bb && !bb.empty? && bb.diagonal > 4.0
+                        cx = (bb.min.x + bb.max.x) * 0.5
+                        cy = (bb.min.y + bb.max.y) * 0.5
+                        cz = bb.min.z + (bb.max.z - bb.min.z) * zfrac
+                        rad = [bb.diagonal * 0.45, 24.0].max
+                        rad = 95.0 if rad > 95.0
+                        short_name = display.gsub(/\A(?:SUB|EXISTING|PROPOSED)__(?:HostDwelling|Orangery|MainBuilding)?__?/i, '')
+                                            .gsub(/\A(?:Chimney|Rooflight|Roof)__/i, '')
+                                            .tr('_', ' ').strip[0, 22]
+                        out << {
+                            label: "#{cat}: #{short_name}",
+                            category: cat,
+                            target: Geom::Point3d.new(cx, cy, cz),
+                            eye: nil,
+                            radius_in: rad,
+                            direction: dir_arr,
+                            distance_factor: df,
+                            hidden_geometry: false,
+                            photo_path: nil,
+                            photo_label: nil
+                        }
+                    end
+                    next if %w[CHIMNEY DORMER VELUX RWP\ PLINTH LANTERN].include?(cat)
+                end
+
+                children = defn.entities.select { |e| Na__EntityResolver.Na__EntityResolver__IsInstance(e) }
+                na_auto_detect_junctions(children, tr, prefix.empty? ? display : "#{prefix} > #{display}", depth + 1, max_depth, out) unless children.empty?
+            end
+        end
+        private_class_method :na_auto_detect_junctions
+
+        def self.na_world_bounds_for_instance(inst, parent_tr)
+            bb = Geom::BoundingBox.new
+            b = inst.bounds
+            return bb if b.empty?
+
+            8.times { |i| bb.add(parent_tr * b.corner(i)) }
+            bb
+        end
+        private_class_method :na_world_bounds_for_instance
+
+        def self.na_junction_camera(spec, fov)
+            target = spec[:target]
+            if spec[:eye]
+                eye = spec[:eye]
+                dir = eye - target
+                up = (dir.length > 1.0e-6 && dir.parallel?(Z_AXIS)) ? Y_AXIS : Z_AXIS
+                return Sketchup::Camera.new(eye, target, up, true, fov)
+            end
+            dx, dy, dz = spec[:direction]
+            dlen = Math.sqrt(dx * dx + dy * dy + dz * dz)
+            dx, dy, dz = [1.0, -1.1, 0.55] if dlen < 1.0e-6
+            vec = Geom::Vector3d.new(dx, dy, dz)
+            vec.normalize!
+            dist = [spec[:radius_in] * spec[:distance_factor] * 2.1, 20.0].max
+            eye = target.offset(vec, dist)
+            up = vec.parallel?(Z_AXIS) ? Y_AXIS : Z_AXIS
+            Sketchup::Camera.new(eye, target, up, true, fov)
+        end
+        private_class_method :na_junction_camera
 
         # Build merged capture-only rendering_options hash (pure helper, tested offline).
         # clean_capture sets DisplayFog/InactiveHidden/InactiveFade false; explicit rendering_options override on top.

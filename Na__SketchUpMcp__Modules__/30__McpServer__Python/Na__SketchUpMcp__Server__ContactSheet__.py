@@ -78,10 +78,11 @@ NA_FONT_5X7 = {
 # REGION | Public Contact Sheet Stitcher
 # -----------------------------------------------------------------------------
 
-def Na__ContactSheet__Stitch(panels, columns=3, output_path=None):
+def Na__ContactSheet__Stitch(panels, columns=3, output_path=None, cell_size=None):
     """Stitch panel PNG files into one labelled grid PNG and clean up temp panels.
 
-    panels: list of {'label': str, 'path': str, 'width': int, 'height': int}
+    panels: list of {'label': str, 'path': str, 'width': int, 'height': int, 'keep_source': bool (optional)}
+    cell_size: optional (target_w, target_h) to aspect-fit panels of differing sizes (e.g. site photos).
     Returns {'image_file': str, 'mime_type': 'image/png', 'keep_file': bool, 'width': int, 'height': int, 'panels': int}.
     """
     if not panels:
@@ -95,7 +96,7 @@ def Na__ContactSheet__Stitch(panels, columns=3, output_path=None):
     finally:
         for panel in panels:
             p = panel.get('path')
-            if p and os.path.isfile(p):
+            if p and not panel.get('keep_source') and os.path.isfile(p):
                 try:
                     os.remove(p)
                 except OSError:
@@ -103,8 +104,11 @@ def Na__ContactSheet__Stitch(panels, columns=3, output_path=None):
 
     cols = max(1, min(int(columns or 3), len(decoded)))
     rows = (len(decoded) + cols - 1) // cols
-    cell_w = max(item[1] for item in decoded)
-    cell_h = max(item[2] for item in decoded)
+    if cell_size and len(cell_size) == 2 and cell_size[0] > 0 and cell_size[1] > 0:
+        cell_w, cell_h = int(cell_size[0]), int(cell_size[1])
+    else:
+        cell_w = max(item[1] for item in decoded)
+        cell_h = max(item[2] for item in decoded)
     slot_w = cell_w + 2
     slot_h = cell_h + NA_LABEL_H + 2
 
@@ -113,6 +117,9 @@ def Na__ContactSheet__Stitch(panels, columns=3, output_path=None):
     canvas = bytearray(NA_BG_RGB) * (total_w * total_h)
 
     for idx, (label, pw, ph, rgb) in enumerate(decoded):
+        if pw != cell_w or ph != cell_h:
+            if pw > cell_w or ph > cell_h or (cell_size is not None):
+                pw, ph, rgb = Na__ContactSheet__FitRgb(pw, ph, rgb, cell_w, cell_h)
         r = idx // cols
         c = idx % cols
         sx = NA_PAD_PX + c * (slot_w + NA_PAD_PX)
@@ -121,9 +128,11 @@ def Na__ContactSheet__Stitch(panels, columns=3, output_path=None):
         # Panel border and header strip
         na_fill_rect(canvas, total_w, total_h, sx, sy, slot_w, slot_h, NA_BORDER_RGB)
         na_fill_rect(canvas, total_w, total_h, sx + 1, sy + 1, cell_w, NA_LABEL_H, NA_HDR_RGB)
-        na_draw_text(canvas, total_w, total_h, sx + 8, sy + 6, str(label).upper(), NA_HDR_TXT_RGB, scale=2)
+        max_chars = max(4, (cell_w - 16) // 12)
+        na_draw_text(canvas, total_w, total_h, sx + 8, sy + 6, str(label).upper()[:max_chars], NA_HDR_TXT_RGB, scale=2)
 
-        # Blit RGB panel pixels row by row
+        # Fill cell background and blit RGB panel pixels centered
+        na_fill_rect(canvas, total_w, total_h, sx + 1, sy + 1 + NA_LABEL_H, cell_w, cell_h, NA_BG_RGB)
         ox = sx + 1 + (cell_w - pw) // 2
         oy = sy + 1 + NA_LABEL_H + (cell_h - ph) // 2
         row_bytes = pw * 3
@@ -153,6 +162,43 @@ def Na__ContactSheet__Stitch(panels, columns=3, output_path=None):
         'columns': cols,
         'rows': rows
     }
+
+
+def Na__ContactSheet__FitRgb(sw, sh, rgb, max_w, max_h):
+    """Aspect-preserving pure-Python resize into <= (max_w, max_h) using 2x2 supersampled box taps."""
+    if sw <= 0 or sh <= 0 or (sw == max_w and sh == max_h):
+        return sw, sh, rgb
+    scale = min(float(max_w) / float(sw), float(max_h) / float(sh))
+    dw = max(1, min(max_w, int(round(sw * scale))))
+    dh = max(1, min(max_h, int(round(sh * scale))))
+    out = bytearray(dw * dh * 3)
+    src_stride = sw * 3
+    use_box = (sw >= dw * 2) or (sh >= dh * 2)
+
+    if use_box:
+        x0_map = [min(sw - 1, int((x + 0.25) * sw / dw)) * 3 for x in range(dw)]
+        x1_map = [min(sw - 1, int((x + 0.75) * sw / dw)) * 3 for x in range(dw)]
+        for y in range(dh):
+            r0 = min(sh - 1, int((y + 0.25) * sh / dh)) * src_stride
+            r1 = min(sh - 1, int((y + 0.75) * sh / dh)) * src_stride
+            dst = y * dw * 3
+            for x in range(dw):
+                a0 = r0 + x0_map[x]; a1 = r0 + x1_map[x]
+                b0 = r1 + x0_map[x]; b1 = r1 + x1_map[x]
+                out[dst]     = (rgb[a0]     + rgb[a1]     + rgb[b0]     + rgb[b1]) >> 2
+                out[dst + 1] = (rgb[a0 + 1] + rgb[a1 + 1] + rgb[b0 + 1] + rgb[b1 + 1]) >> 2
+                out[dst + 2] = (rgb[a0 + 2] + rgb[a1 + 2] + rgb[b0 + 2] + rgb[b1 + 2]) >> 2
+                dst += 3
+    else:
+        x_map = [min(sw - 1, int((x + 0.5) * sw / dw)) * 3 for x in range(dw)]
+        for y in range(dh):
+            row_off = min(sh - 1, int((y + 0.5) * sh / dh)) * src_stride
+            dst = y * dw * 3
+            for x in range(dw):
+                src = row_off + x_map[x]
+                out[dst] = rgb[src]; out[dst + 1] = rgb[src + 1]; out[dst + 2] = rgb[src + 2]
+                dst += 3
+    return dw, dh, out
 
 # endregion -------------------------------------------------------------------
 

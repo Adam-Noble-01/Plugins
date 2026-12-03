@@ -228,6 +228,16 @@ def na_erase_code(path):
             "'materials' => model.materials.size, 'tags' => model.layers.size }")
 
 
+def na_save_copy_code(dest_path):
+    """Non-mutating Model#save_copy on a live window (never touches original path or dirty flag)."""
+    return ("na_dest = %s\n"
+            "na_model = Sketchup.active_model\n"
+            "raise 'No active model open in source window.' unless na_model\n"
+            "na_ok = na_model.save_copy(na_dest)\n"
+            "{ 'saved' => na_ok ? true : false, 'path' => na_dest, 'source_title' => na_model.title.to_s, 'source_path' => na_model.path.to_s }"
+            % na_ruby_string(dest_path))
+
+
 def na_quit_code(path):
     return (na_path_guard(path) +
             "UI.start_timer(0.3, false) { Sketchup.active_model.close(true); Sketchup.quit } if na_is_scratch\n"
@@ -257,10 +267,17 @@ def na_live_item(bridge, pid):
 # -----------------------------------------------------------------------------
 
 def Na__ScratchWindow__Open(bridge, arguments, poll_s=Na__WindowLauncher.NA_POLL_S):
-    """Open a blank scratch window. Returns the result payload."""
+    """Open a blank scratch window, or clone an existing model (clone_from_pid / clone_path) for parallel rehearsal."""
     if sys.platform != 'win32':
         raise Na__ScratchError('unsupported', 'sketchup_scratch_open starts SketchUp on Windows only.',
                                'Open a new model in SketchUp by hand, then call sketchup_status with select_pid.')
+    clone_from_pid = arguments.get('clone_from_pid')
+    clone_path = arguments.get('clone_path')
+    if clone_from_pid is not None and clone_path:
+        raise Na__ScratchError('invalid_params', 'Pass either clone_from_pid or clone_path, not both.',
+                               'Choose one model source to clone, or omit both to open a blank scratch window.')
+    is_clone = (clone_from_pid is not None) or bool(clone_path)
+
     started = time.time()
     cleared = Na__ScratchWindow__ClearStale()
     windows = bridge.Na__BridgeClient__Windows()
@@ -268,33 +285,72 @@ def Na__ScratchWindow__Open(bridge, arguments, poll_s=Na__WindowLauncher.NA_POLL
     if not exe:
         raise Na__ScratchError('not_found', 'SketchUp.exe was not found for this server\'s SketchUp version.',
                                'Install or repair SketchUp, or open a new model by hand and select it with sketchup_status select_pid.')
-    template = Na__ScratchWindow__Template(exe)
-    if not template:
-        raise Na__ScratchError('not_found', 'SketchUp\'s %s was not found under %s.' % (NA_TEMPLATE_NAME, os.path.join(os.path.dirname(exe), 'resources')),
-                               'Repair the SketchUp installation (its templates are missing).')
 
     folder = Na__ScratchWindow__Dir()
     os.makedirs(folder, exist_ok=True)
-    copy = os.path.join(folder, '%s%s__%s.skp' % (NA_COPY_PREFIX, time.strftime('%Y%m%d-%H%M%S'), uuid.uuid4().hex[:6]))
-    shutil.copy2(template, copy)
+    template = None
+    cloned_from = None
+    clone_seconds = 0.0
+
+    if is_clone:
+        copy = os.path.join(folder, '%sClone__%s__%s.skp' % (NA_COPY_PREFIX, time.strftime('%Y%m%d-%H%M%S'), uuid.uuid4().hex[:6]))
+        clone_started = time.time()
+        if clone_from_pid is not None:
+            src_pid = int(clone_from_pid)
+            src_item = na_live_item(bridge, src_pid)
+            if src_item is None:
+                raise Na__ScratchError('not_found', 'No live SketchUp bridge with pid %s to clone from.' % src_pid,
+                                       'Call sketchup_status to list the running SketchUp windows.')
+            saved = na_request(bridge, src_item, 'ruby_eval', {
+                'code': na_save_copy_code(copy), 'transaction': False, 'operation_name': 'Scratch Window: Save Copy'
+            }, 120)
+            val = saved.get('value') or {}
+            if not val.get('saved') or not os.path.isfile(copy):
+                raise Na__ScratchError('operation_failed', 'Source window pid %s could not write a clone copy via Model#save_copy.' % src_pid,
+                                       'Check Ruby eval is enabled in that window and that there is free disk space.')
+            cloned_from = {'pid': src_pid, 'title': val.get('source_title'), 'path': val.get('source_path')}
+        else:
+            src_path = os.path.abspath(str(clone_path))
+            if not os.path.isfile(src_path):
+                raise Na__ScratchError('file_error', 'clone_path does not exist: %s' % src_path,
+                                       'Pass an existing .skp file path.')
+            if not src_path.lower().endswith('.skp'):
+                raise Na__ScratchError('invalid_params', 'clone_path must be a .skp file: %s' % src_path,
+                                       'Pass an existing .skp file path.')
+            shutil.copy2(src_path, copy)
+            cloned_from = {'path': src_path}
+        clone_seconds = round(time.time() - clone_started, 2)
+    else:
+        template = Na__ScratchWindow__Template(exe)
+        if not template:
+            raise Na__ScratchError('not_found', 'SketchUp\'s %s was not found under %s.' % (NA_TEMPLATE_NAME, os.path.join(os.path.dirname(exe), 'resources')),
+                                   'Repair the SketchUp installation (its templates are missing).')
+        copy = os.path.join(folder, '%s%s__%s.skp' % (NA_COPY_PREFIX, time.strftime('%Y%m%d-%H%M%S'), uuid.uuid4().hex[:6]))
+        shutil.copy2(template, copy)
 
     selected_before = bridge.na_selected_pid
     launch = Na__WindowLauncher.Na__WindowLauncher__Open(
         bridge, {'path': copy, 'select': False, 'timeout_s': arguments.get('timeout_s') or NA_DEFAULT_WAIT_S}, poll_s)
     pid = int(launch['pid'])
     record = {'pid': pid, 'process_created': na_process_created(pid), 'model_path': copy, 'template': template,
+              'is_clone': is_clone, 'cloned_from': cloned_from,
               'opened_at': time.strftime('%Y-%m-%dT%H:%M:%S'), 'selected_before': selected_before, 'prepared': False}
     na_write_ledger(record)
 
-    result = {'pid': pid, 'model_path': copy, 'template': template, 'ready': False, 'selected': False,
+    result = {'pid': pid, 'model_path': copy, 'is_clone': is_clone, 'ready': False, 'selected': False,
               'seconds_to_open': launch.get('seconds')}
+    if template:
+        result['template'] = template
+    if cloned_from:
+        result['cloned_from'] = cloned_from
+        result['seconds_to_clone'] = clone_seconds
     if cleared:
         result['cleared_stale'] = cleared
     if launch.get('warnings'):
         result['warnings'] = launch['warnings']
     if not launch.get('ready'):
         result.update({'seconds': round(time.time() - started, 1),
-                       'summary': 'SketchUp pid %s is still opening the scratch copy after %s s; its figure is not erased yet.' % (pid, launch.get('seconds')),
+                       'summary': 'SketchUp pid %s is still opening the scratch copy after %s s.' % (pid, launch.get('seconds')),
                        'next': 'Close it with sketchup_scratch_close pid %s (force:true if its bridge never answers), then open another.' % pid})
         return result
 
@@ -302,6 +358,23 @@ def Na__ScratchWindow__Open(bridge, arguments, poll_s=Na__WindowLauncher.NA_POLL
     if item is None:
         raise Na__ScratchError('operation_failed', 'Scratch window pid %s stopped answering after it opened.' % pid,
                                'Close it with sketchup_scratch_close pid %s force:true.' % pid)
+
+    if is_clone:
+        record['prepared'] = True
+        na_write_ledger(record)
+        select = arguments.get('select', False) is True
+        if select:
+            bridge.Na__BridgeClient__Select(pid)
+        src_label = ('pid %s (%s)' % (cloned_from['pid'], cloned_from.get('title') or 'untitled')
+                     if 'pid' in cloned_from else os.path.basename(cloned_from['path']))
+        result.update({'ready': True, 'port': item.get('port'), 'model_title': item.get('model_title'), 'selected': select,
+                       'seconds': round(time.time() - started, 1),
+                       'summary': 'Cloned %s into an isolated scratch window (pid %s) in %s s%s.' % (
+                           src_label, pid, round(time.time() - started, 1),
+                           '; this server now uses it' if select else '; global selected_pid unchanged (pass pid: %s on calls)' % pid),
+                       'next': 'Rehearse in it by passing pid: %s on each tool call (never save it), and close it with sketchup_scratch_close pid %s.' % (pid, pid)})
+        return result
+
     erase_started = time.time()
     try:
         erased = na_request(bridge, item, 'ruby_eval', {'code': na_erase_code(copy), 'transaction': True,
@@ -432,16 +505,23 @@ def Na__ScratchWindow__IsScratch(pid):
 
 def na_main(argv):
     import argparse
-    parser = argparse.ArgumentParser(description='Open or close a blank scratch SketchUp window (Na SketchUp MCP).')
+    parser = argparse.ArgumentParser(description='Open or close a blank or cloned scratch SketchUp window (Na SketchUp MCP).')
     parser.add_argument('action', choices=['open', 'close', 'list'])
     parser.add_argument('pid', nargs='?', type=int)
     parser.add_argument('--timeout', type=int, default=NA_DEFAULT_WAIT_S)
+    parser.add_argument('--clone-from-pid', type=int, default=None, help='open: clone live model from this PID via Model#save_copy')
+    parser.add_argument('--clone-path', type=str, default=None, help='open: clone an existing .skp file on disk')
     parser.add_argument('--force', action='store_true', help='close: end the scratch process when its bridge does not answer')
     options = parser.parse_args(argv)
     client = Na__BridgeClientModule.Na__BridgeClient()
     try:
         if options.action == 'open':
-            payload = Na__ScratchWindow__Open(client, {'timeout_s': options.timeout, 'select': False})
+            open_args = {'timeout_s': options.timeout, 'select': False}
+            if options.clone_from_pid is not None:
+                open_args['clone_from_pid'] = options.clone_from_pid
+            if options.clone_path:
+                open_args['clone_path'] = options.clone_path
+            payload = Na__ScratchWindow__Open(client, open_args)
         elif options.action == 'close':
             if not options.pid:
                 parser.error('close needs the pid')

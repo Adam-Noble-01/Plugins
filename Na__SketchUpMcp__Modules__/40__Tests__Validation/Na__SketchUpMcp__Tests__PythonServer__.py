@@ -184,6 +184,27 @@ class NaFakeBridge:
                 'views': views,
                 'summary': 'Captured %d-panel turnaround' % len(panels)
             }}
+        if command == 'junction_closeup_audit':
+            juncs = params.get('junctions') or [{'label': 'AUTO CHIMNEY'}]
+            panels = []
+            for idx, j in enumerate(juncs):
+                p = os.path.join(self.connections_dir, 'junc_%d.png' % idx)
+                with open(p, 'wb') as handle:
+                    handle.write(NA_PNG_1X1)
+                entry = {'label': j.get('label', 'J%d' % idx), 'path': p, 'width': 1, 'height': 1}
+                if j.get('photo_path'):
+                    entry['photo_path'] = j['photo_path']
+                if j.get('photo_label'):
+                    entry['photo_label'] = j['photo_label']
+                panels.append(entry)
+            return {'id': rid, 'ok': True, 'result': {
+                '_junction_panels': panels,
+                '_junction_columns': params.get('columns'),
+                '_junction_save_path': params.get('save_path'),
+                'panel_size': [params.get('panel_width', 160), params.get('panel_height', 120)],
+                'junctions': [{'label': e['label'], 'has_photo': 'photo_path' in e} for e in panels],
+                'summary': 'Captured %d junction close-up(s)' % len(panels)
+            }}
         return {'id': rid, 'ok': True, 'result': {'echo_command': command, 'echo_params': params}, 'warnings': ['fake warning'], 'undo': 'MCP: Fake'}
 
     def stop(self):
@@ -279,7 +300,7 @@ class NaMcpServerTests(unittest.TestCase):
 
     def test_tools_list(self):
         tools = self.session.request('tools/list')['result']['tools']
-        self.assertEqual(len(tools), 99)
+        self.assertEqual(len(tools), 102)
         for tool in tools:
             self.assertEqual(tool['inputSchema']['type'], 'object')
             self.assertNotIn('$use', json.dumps(tool['inputSchema']))
@@ -1339,16 +1360,23 @@ class NaWindowChoiceTests(unittest.TestCase):
         self.assertIsNone(Na__WindowLauncher.Na__WindowLauncher__SkpVersion(skp_raw))
         self.assertEqual(Na__WindowLauncher.Na__WindowLauncher__ExeMajorVersion(r'C:\Program Files\SketchUp\SketchUp 2026\SketchUp\SketchUp.exe'), 26)
         self.assertEqual(Na__WindowLauncher.Na__WindowLauncher__ExeMajorVersion(r'C:\Program Files\SketchUp\SketchUp 2027\SketchUp\SketchUp.exe'), 27)
-        # Refuse opening a 27.x .skp under a SketchUp 2026 executable
+        # Refuse opening a 27.x .skp under a SketchUp 2026 executable (in-process) and a future 99.x .skp through the server
+        skp_99 = os.path.join(self.temp_dir, 'Future99.skp')
+        with open(skp_99, 'wb') as handle:
+            handle.write('\xff\xfe\xff\x0eSketchUp Model\xff\xfe\xff\x0a{99.0.1}'.encode('utf-16-le'))
         orig_finder = Na__WindowLauncher.Na__WindowLauncher__SketchUpExe
         try:
             Na__WindowLauncher.Na__WindowLauncher__SketchUpExe = lambda _wins: r'C:\Program Files\SketchUp\SketchUp 2026\SketchUp\SketchUp.exe'
-            result = self.open_window(self.session(), path=skp_27)
-            self.assertTrue(result['isError'])
-            self.assertIn('incompatible_version', result['content'][0]['text'])
-            self.assertIn('27.0.267', result['content'][0]['text'])
+            with self.assertRaises(Na__WindowLauncher.Na__LaunchError) as caught:
+                Na__WindowLauncher.Na__WindowLauncher__Open(self.client, {'path': skp_27})
+            self.assertEqual(caught.exception.na_code, 'incompatible_version')
+            self.assertIn('27.0.267', caught.exception.na_message)
         finally:
             Na__WindowLauncher.Na__WindowLauncher__SketchUpExe = orig_finder
+        result = self.open_window(self.session(), path=skp_99)
+        self.assertTrue(result['isError'])
+        self.assertIn('incompatible_version', result['content'][0]['text'])
+        self.assertIn('99.0.1', result['content'][0]['text'])
 
     def test_1048_property_since_gates_old_bridges(self):
         # First bridge defaults to an older bridge version unless overridden
@@ -1562,6 +1590,91 @@ class NaWindowChoiceTests(unittest.TestCase):
         self.assertGreater(h, 20)
         self.assertEqual(len(rgb), w * h * 3)
         self.assertFalse(os.path.exists(os.path.join(self.first.connections_dir, 'turn_0.png')))
+
+    def test_1053_per_call_pid_scratch_clone_and_whitecard_tools(self):
+        import Na__SketchUpMcp__Server__ContactSheet__ as Na__ContactSheet
+        import Na__SketchUpMcp__Server__ScratchWindow__ as Na__ScratchWindow
+        session = self.session()
+        tools = {tool['name']: tool for tool in session.request('tools/list')['result']['tools']}
+        for name in ('edge_colour_repair', 'whitecard_detail_audit', 'junction_closeup_audit'):
+            self.assertIn(name, tools)
+            self.assertIn('pid', tools[name]['inputSchema']['properties'])
+            self.assertLessEqual(len(tools[name]['description']), 2048)
+        self.assertIn('pid', tools['entity_query']['inputSchema']['properties'])
+        self.assertIn('pid', tools['ruby_eval']['inputSchema']['properties'])
+        self.assertIn('pid', tools['batch_execute']['inputSchema']['properties'])
+        self.assertIn('clone_from_pid', tools['sketchup_scratch_open']['inputSchema']['properties'])
+        self.assertIn('clone_path', tools['sketchup_scratch_open']['inputSchema']['properties'])
+
+        # 1. Per-call pid routes to SECOND without moving selected_pid away from FIRST, and strips pid before Ruby
+        st_before = self.status(session)
+        self.assertEqual(st_before['selected_pid'], self.FIRST)
+        second = self.window(self.SECOND, '10', 'Second Model')
+        second_count_before = len(second.requests)
+        routed = session.call('entity_query', {'pid': self.SECOND, 'types': ['Face'], 'limit': 3})['result']
+        self.assertFalse(routed['isError'], routed['content'][0]['text'])
+        routed_payload = json.loads(routed['content'][0]['text'])
+        self.assertEqual(routed_payload['echo_command'], 'entity_query')
+        self.assertNotIn('pid', routed_payload['echo_params'])
+        self.assertEqual(len(second.requests), second_count_before + 1)
+        self.assertEqual(self.status(session)['selected_pid'], self.FIRST)
+
+        # Dead/missing pid is refused (never falls back to selected_pid)
+        dead_pid = session.call('entity_query', {'pid': 999999})['result']
+        self.assertTrue(dead_pid['isError'])
+        self.assertIn('not_connected', dead_pid['content'][0]['text'])
+
+        # batch_execute accepts top-level pid (routing to SECOND) and refuses per-step pid
+        step_pid_bad = session.call('batch_execute', {
+            'steps': [{'tool': 'model_info', 'arguments': {'pid': self.SECOND}}]
+        })['result']
+        self.assertTrue(step_pid_bad['isError'])
+        self.assertIn('batch_execute itself', step_pid_bad['content'][0]['text'])
+        second_count_before = len(second.requests)
+        batch_routed = session.call('batch_execute', {
+            'pid': self.SECOND, 'steps': [{'tool': 'model_info', 'arguments': {}}]
+        })['result']
+        self.assertFalse(batch_routed['isError'], batch_routed['content'][0]['text'])
+        self.assertEqual(len(second.requests), second_count_before + 1)
+        self.assertEqual(self.status(session)['selected_pid'], self.FIRST)
+
+        # 2. sketchup_scratch_open clone guards & non-mutating save_copy helper
+        both_bad = session.call('sketchup_scratch_open', {'clone_from_pid': self.FIRST, 'clone_path': 'C:\\a.skp'})['result']
+        self.assertTrue(both_bad['isError'])
+        self.assertIn('not both', both_bad['content'][0]['text'])
+        missing_clone = session.call('sketchup_scratch_open', {'clone_path': os.path.join(self.temp_dir, 'missing.skp')})['result']
+        self.assertTrue(missing_clone['isError'])
+        self.assertIn('file_error', missing_clone['content'][0]['text'])
+        save_copy_rb = Na__ScratchWindow.na_save_copy_code('C:\\tmp\\clone.skp')
+        self.assertIn('save_copy', save_copy_rb)
+        self.assertNotIn('.save(', save_copy_rb)
+
+        # 3. edge_colour_repair & whitecard_detail_audit forwarding
+        rep = session.call('edge_colour_repair', {'mode': 'inherit_dominant', 'dry_run': True, 'hide_origin_points': True})['result']
+        self.assertFalse(rep['isError'], rep['content'][0]['text'])
+        self.assertEqual(json.loads(rep['content'][0]['text'])['echo_command'], 'edge_colour_repair')
+        wda = session.call('whitecard_detail_audit', {'checks': ['chimney_breaks_verge', 'rwp_cuts_plinth']})['result']
+        self.assertFalse(wda['isError'], wda['content'][0]['text'])
+        self.assertEqual(json.loads(wda['content'][0]['text'])['echo_command'], 'whitecard_detail_audit')
+
+        # 4. junction_closeup_audit stitches 3D panel + site photo PNG side-by-side without deleting the site photo!
+        photo_file = os.path.join(self.temp_dir, 'site_photo_keep.png')
+        Na__ContactSheet.Na__ContactSheet__WritePngRgb(photo_file, 16, 12, bytearray([40, 120, 200]) * (16 * 12))
+        out_junc = os.path.join(self.temp_dir, 'junction_sheet.png')
+        jc = session.call('junction_closeup_audit', {
+            'panel_width': 160, 'panel_height': 120, 'save_path': out_junc, 'overwrite': True,
+            'junctions': [{'label': 'CH2 VERGE', 'target': [1000, 0, 5000], 'photo_path': photo_file, 'photo_label': 'SITE PHOTO CH2'}]
+        })['result']
+        self.assertFalse(jc['isError'], jc['content'][0]['text'])
+        jc_payload = json.loads(jc['content'][0]['text'])
+        self.assertEqual(jc_payload['panels'], 2)
+        self.assertEqual(jc_payload['columns'], 2)
+        self.assertEqual(jc_payload['photo_pairs'], 1)
+        self.assertEqual(len(jc['content']), 2)
+        self.assertEqual(jc['content'][1]['type'], 'image')
+        self.assertTrue(os.path.isfile(out_junc))
+        self.assertTrue(os.path.isfile(photo_file))  # CRITICAL: user site photo must NEVER be deleted
+        self.assertFalse(os.path.exists(os.path.join(self.first.connections_dir, 'junc_0.png')))  # temp 3D panel IS deleted
 
 # endregion -------------------------------------------------------------------
 

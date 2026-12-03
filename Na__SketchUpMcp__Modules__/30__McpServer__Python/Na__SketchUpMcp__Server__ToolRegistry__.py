@@ -36,6 +36,24 @@ NA_REGISTRY_PATH = os.path.join(NA_MODULES_ROOT, '02__Plugin__CoreAppData', 'Na_
 # REGION | Schema Expansion
 # -----------------------------------------------------------------------------
 
+NA_PID_PROPERTY_SCHEMA = {
+    'type': 'integer',
+    'minimum': 1,
+    'description': 'Optional SketchUp window PID for this single call only (does not change global selected_pid; prevents multi-window races).'
+}
+
+
+def na_with_per_call_pid(entry, schema):
+    """Add optional per-call pid routing to every bridge-backed tool schema (1.0.53)."""
+    if entry.get('runs_on') != 'bridge' and entry.get('name') != 'sketchup_status':
+        return schema
+    if isinstance(schema, dict) and schema.get('type') == 'object':
+        props = schema.setdefault('properties', {})
+        if 'pid' not in props:
+            props['pid'] = dict(NA_PID_PROPERTY_SCHEMA)
+    return schema
+
+
 def na_expand(node, common):
     """Replace {"$use": name, ...overrides} with a deep copy of common[name] updated by the overrides."""
     if isinstance(node, list):
@@ -79,7 +97,7 @@ class Na__ToolRegistry:
         tools = []
         for entry in raw.get('tools', []):
             tool = dict(entry)
-            tool['input_schema'] = na_expand(entry.get('input_schema', {'type': 'object'}), common)
+            tool['input_schema'] = na_with_per_call_pid(entry, na_expand(entry.get('input_schema', {'type': 'object'}), common))
             tools.append(tool)
 
         if self.na_toolset == 'core':
@@ -113,7 +131,7 @@ class Na__ToolRegistry:
         for entry in self.na_raw.get('tools', []):
             if entry.get('name') == name:
                 expanded = dict(entry)
-                expanded['input_schema'] = na_expand(entry.get('input_schema', {'type': 'object'}), common)
+                expanded['input_schema'] = na_with_per_call_pid(entry, na_expand(entry.get('input_schema', {'type': 'object'}), common))
                 return expanded
         return None
 
