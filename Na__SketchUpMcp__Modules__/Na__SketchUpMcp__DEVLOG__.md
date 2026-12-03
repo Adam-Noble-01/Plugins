@@ -3,6 +3,47 @@
 
 ## Version History
 
+## Na SketchUp MCP | Version 1.0.54 - 03-Dec-2026 - `match_photo_bundle`, `terrain_ground_lines`, `junction_closeup_audit` Top-Down Plan Panel, and `20__AgentProduction` Default Folder Policing
+
+### Context
+Spink & Goodman 64260 Vale Whitecard retrospective (03-Dec-2026, Adam's 7/10 review):
+1. `image_flatten` and `match_photo_solve` defaulted to `<job>/01__ReferenceFiles/11__Photos__Flattened` and `12__Photos__MatchPhoto`, polluting the top-level `01__ReferenceFiles` reference root whenever an agent omitted `save_path` / `out_dir`.
+2. Regenerating deduplicated, exterior-only `Terrain__WallGroundIntersections__` (`MTE102__LineColour__SoftBlack__L20`, `casts_shadows: false`) after manual terrain tweaks required ~15 minutes of custom Ruby ray-clipping instead of a one-call native tool.
+3. Multi-view site photogrammetry (combining existing `PM01..PM04` Match Photo scenes with additional site photos, sharing lens focal length, triangulating unknown 3D features, and projecting SketchUp wireframes onto every angle simultaneously) required bespoke Python scripts.
+4. Auditing stepped chimney plans (H-section vs staggered Z-plan) and patio radii from oblique 3/4 views alone hid footprint geometry errors that an orthographic Top-Down Plan panel catches immediately.
+
+### Changed
+- **Server-side default folder policing (`image_flatten` and `match_photo_solve`):** Changed `NA_FLAT_SUBFOLDER` in `10__BridgeHandlers/Na__SketchUpMcp__Handlers__PhotoReference__.rb` to `01__ReferenceFiles/20__AgentProduction/11__Photos__Flattened` and `NA_SUBFOLDER` in `30__McpServer__Python/Na__SketchUpMcp__Server__MatchPhoto__.py` to `01__ReferenceFiles/20__AgentProduction/12__Photos__MatchPhoto`, preventing root-folder pollution even when `save_path` / `out_dir` are omitted.
+- **`junction_closeup_audit` upgraded (`include_top_down_plan`):** Added optional boolean `include_top_down_plan` (globally and per-junction override) in `10__BridgeHandlers/Na__SketchUpMcp__Handlers__View__.rb` (`Na__Handlers__View__TopDownPlanCameraSpec` + `na_junction_top_down_camera`) and `30__McpServer__Python/Na__SketchUpMcp__Server__ToolRunner__.py`. Renders an orthographic Top-Down Plan (`+Y` Plan North, looking straight down `-Z` well above the target bounds) paired cleanly beside the 3D close-up (and site photo when present, auto-selecting 3 columns for `[3D | TOP-DOWN PLAN | PHOTO]` or 2 columns for `[3D | TOP-DOWN PLAN]`). Registered `"junction_closeup_audit.include_top_down_plan": "1.0.54"` in `property_since`.
+- **`terrain_ground_lines` (bridge, new, mutating, 1 undo step; 103rd tool):** Added `10__BridgeHandlers/Na__SketchUpMcp__Handlers__TerrainGroundLines__.rb`. Extracts upward-facing visible top faces from `terrain_id` into a temporary world-space triangulated copy (never mutating or passing the real terrain solid to `intersect_with`), intersects `target_ids`, optionally clips buried interior seams via +Z odd-even raycast occlusion (`clip_occluded: true`), merges overlapping/touching collinear 3D segments, replaces old `Terrain__WallGroundIntersections__` under `parent_id`, and emits one flat edges-only group painted `MTE102__LineColour__SoftBlack__L20` (`casts_shadows: false`, `Untagged`). Supports `dry_run: true` and guarantees `terrain_unchanged: true`.
+- **`match_photo_bundle` (server + vision worker + bridge `match_photo action="wireframe"`, new, read-only; 104th tool):**
+  - Added read-only `action: "wireframe"` on `match_photo` (`10__BridgeHandlers/Na__SketchUpMcp__Handlers__MatchPhoto__.rb`) to extract visible world-space hard edges per persistent ID.
+  - Added `35__VisionWorker__Python/Na__SketchUpMcp__VisionWorker__Bundle__.py` (numpy / OpenCV / SciPy): EXIF-upright photo reading, PnP initialisation (`IPPE` / `SQPNP` / `EPNP`), joint TRF/LM bundle adjustment sharing 35mm-equivalent focal length per `focal_group` across landscape and portrait shots, multi-view 3D triangulation (`triangulate`), near-plane-clipped multi-group wireframe projection, labelled multi-panel contact sheet generation, and `match_photo_edit`-ready `scene_arguments`.
+  - Added stdlib-only `30__McpServer__Python/Na__SketchUpMcp__Server__MatchPhotoBundle__.py` bridging optional `existing_scenes` (`PM01..PMnn`) and `overlay_group_ids` / `overlay_groups` (with per-call `pid` routing) into the vision worker, saving to `<job>/01__ReferenceFiles/20__AgentProduction/12__Photos__MatchPhoto` by default.
+- **Windows stdio subprocess safety fix:** Added `stdin=subprocess.DEVNULL` to child vision worker calls in both `Server__MatchPhoto__.py` and `Server__MatchPhotoBundle__.py` so worker-thread `subprocess.run` never deadlocks on the main thread's blocking MCP `stdin` pipe on Windows.
+
+### Files Changed
+- `02__Plugin__CoreAppData/Na__SketchUpMcp__CoreAppData__AppConfig__.json` (`bridge_version` `1.0.54`)
+- `02__Plugin__CoreAppData/Na__SketchUpMcp__CoreAppData__ToolRegistry__.json` (`server.version` `1.0.54`, 104 tools, `property_since`, 2 new tools, 4 upgraded tool schemas/descriptions)
+- `02__Plugin__CoreAppData/01__CoreAppLoaders/Na__SketchUpMcp__CoreAppLoaders__Main__.rb`
+- `04__Plugin__BridgeCore/Na__SketchUpMcp__BridgeCore__CommandRouter__.rb`
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__PhotoReference__.rb`
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__View__.rb`
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__MatchPhoto__.rb`
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__TerrainGroundLines__.rb` (new)
+- `30__McpServer__Python/Na__SketchUpMcp__Server__MatchPhoto__.py`
+- `30__McpServer__Python/Na__SketchUpMcp__Server__MatchPhotoBundle__.py` (new)
+- `30__McpServer__Python/Na__SketchUpMcp__Server__ToolRunner__.py`
+- `35__VisionWorker__Python/Na__SketchUpMcp__VisionWorker__Bundle__.py` (new)
+- `40__Tests__Validation/Na__SketchUpMcp__Tests__BridgeCore__.rb.test`
+- `40__Tests__Validation/Na__SketchUpMcp__Tests__PythonServer__.py`
+- `AGENTS.md` (tool count `104`, `20__AgentProduction` default path)
+
+### Validation Checklist for Adam
+1. Run **Extensions > Na SketchUp MCP > Reload Plugin Data** (`1.0.54`) in any open SketchUp window started before this update, and restart the MCP client so `terrain_ground_lines` and `match_photo_bundle` (`104` tools) register cleanly.
+2. Offline suites (`ValidateApiUsage` 104 tools / 414 API deps, `RunRubyChecks` 68/68 compile + 229/229 BridgeCore, `PythonServer` 95/95, `Server__Main --check`, `node --check UiBridge__.js`, and `VisionWorker__Bundle__.py --selftest`) all passed.
+3. Live verification performed in an isolated blank scratch SketchUp 2027 window (closed cleanly without saving; Adam's open `SpinkGoodman` window was untouched): verified `terrain_ground_lines` (`dry_run` + live + `replace_existing`, exterior-only clipping with buried inner partition removed, `0` terrain mutations), `junction_closeup_audit {include_top_down_plan: true}`, and `match_photo {action: "wireframe"}` + `match_photo_bundle` live `overlay_group_ids`.
+
 ## Na SketchUp MCP | Version 1.0.53 - 02-Dec-2026 - Per-Call `pid` Routing, `sketchup_scratch_open` Model Cloning, `edge_colour_repair`, `whitecard_detail_audit`, and `junction_closeup_audit`
 
 ### Context

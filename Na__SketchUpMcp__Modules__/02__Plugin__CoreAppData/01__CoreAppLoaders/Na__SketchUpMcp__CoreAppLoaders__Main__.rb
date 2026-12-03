@@ -95,6 +95,7 @@ require_relative '../../10__BridgeHandlers/Na__SketchUpMcp__Handlers__Claim__'
 require_relative '../../10__BridgeHandlers/Na__SketchUpMcp__Handlers__PatternBake__'
 require_relative '../../10__BridgeHandlers/Na__SketchUpMcp__Handlers__CollisionAudit__'
 require_relative '../../10__BridgeHandlers/Na__SketchUpMcp__Handlers__WhitecardAudit__'
+require_relative '../../10__BridgeHandlers/Na__SketchUpMcp__Handlers__TerrainGroundLines__'
 
 # User interface and maintenance
 require_relative '../../03__Plugin__CoreAppLogic/Na__SketchUpMcp__CoreAppLogic__DialogManager__'

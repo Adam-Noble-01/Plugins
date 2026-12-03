@@ -152,6 +152,8 @@ NA_ROOT = $NA_MODULES_ROOT
     10__BridgeHandlers/Na__SketchUpMcp__Handlers__PatternBake__.rb
     10__BridgeHandlers/Na__SketchUpMcp__Handlers__CollisionAudit__.rb
     10__BridgeHandlers/Na__SketchUpMcp__Handlers__WhitecardAudit__.rb
+    10__BridgeHandlers/Na__SketchUpMcp__Handlers__PhotoReference__.rb
+    10__BridgeHandlers/Na__SketchUpMcp__Handlers__TerrainGroundLines__.rb
 ].each { |relative| load File.join(NA_ROOT, relative) }
 
 # Keep test connection files and settings out of the real 91__UserConfig__LocalOnly.
@@ -2269,6 +2271,66 @@ na_check('whitecard_detail_audit & junction_closeup_audit: routed, read-only, pu
         hit_ok.nil? && hit_back.nil? &&
         t_flat < 0.01 && t_raised > 80.0 &&
         rwp_bad['cuts_plinth'] == true && rwp_ok['cuts_plinth'] == false
+end
+
+na_check('1.0.54: folder defaults, junction top-down plan camera, match_photo wireframe, terrain_ground_lines pure maths') do
+    pr = Na__SketchUpMcp::Na__Handlers__PhotoReference
+    vh = Na__SketchUpMcp::Na__Handlers__View
+    mp = Na__SketchUpMcp::Na__Handlers__MatchPhoto
+    tg = Na__SketchUpMcp::Na__Handlers__TerrainGroundLines
+    routes = Na__SketchUpMcp::Na__CommandRouter::NA_HANDLER_ROUTES
+    t_tg = Na__SketchUpMcp::Na__ConfigLoader.Na__ConfigLoader__ToolByName('terrain_ground_lines')
+
+    # 1. image_flatten default folder under 20__AgentProduction
+    flat_ok = pr::NA_FLAT_SUBFOLDER.tr('\\', '/') == '01__ReferenceFiles/20__AgentProduction/11__Photos__Flattened'
+
+    # 2. junction_closeup_audit Top-Down Plan orthographic camera helper
+    plan_cam = vh.Na__Handlers__View__TopDownPlanCameraSpec([100.0, 200.0, 150.0], 50.0, 1.8, 220.0)
+    plan_ok = plan_cam[:perspective] == false &&
+        plan_cam[:up] == [0.0, 1.0, 0.0] &&
+        plan_cam[:eye_in][0] == 100.0 && plan_cam[:eye_in][1] == 200.0 &&
+        plan_cam[:eye_in][2] > 220.0 + 399.0 &&
+        na_close(plan_cam[:height_in], 144.0)
+
+    # 3. match_photo wireframe read action registered
+    wire_ok = mp::NA_MP_READ.include?('wireframe')
+
+    # 4. terrain_ground_lines pure geometry helpers
+    sloped_tri = [[0.0, 0.0, 0.0], [1000.0, 0.0, 500.0], [0.0, 1000.0, 0.0]]
+    z_mid = tg.Na__Handlers__TerrainGroundLines__TriZAtXY(sloped_tri, 500.0, 250.0)
+    z_out = tg.Na__Handlers__TerrainGroundLines__TriZAtXY(sloped_tri, -10.0, 500.0)
+
+    # Closed 1000x1000x1000 box occluder (top z=1000, bottom z=0)
+    occ_box = [{
+        xmin: 0.0, xmax: 1000.0, ymin: 0.0, ymax: 1000.0, zmin: 0.0, zmax: 1000.0,
+        tris: [
+            [[0.0, 0.0, 1000.0], [1000.0, 0.0, 1000.0], [1000.0, 1000.0, 1000.0]],
+            [[0.0, 0.0, 1000.0], [1000.0, 1000.0, 1000.0], [0.0, 1000.0, 1000.0]],
+            [[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0], [1000.0, 1000.0, 0.0]],
+            [[0.0, 0.0, 0.0], [1000.0, 1000.0, 0.0], [0.0, 1000.0, 0.0]]
+        ]
+    }]
+    in_occ  = tg.Na__Handlers__TerrainGroundLines__PointInsideOccluders(occ_box, 500.0, 500.0, 500.0)
+    out_occ = tg.Na__Handlers__TerrainGroundLines__PointInsideOccluders(occ_box, 1200.0, 500.0, 500.0)
+    abv_occ = tg.Na__Handlers__TerrainGroundLines__PointInsideOccluders(occ_box, 500.0, 500.0, 1200.0)
+
+    # Collinear merging: 2 overlapping/touching X segments + 1 reverse duplicate -> 1 merged [0..2000], plus 1 separate Y segment
+    merged = tg.Na__Handlers__TerrainGroundLines__MergeCollinearSegments([
+        { p1: [0.0, 0.0, 0.0], p2: [1000.0, 0.0, 0.0], root: 'Host' },
+        { p1: [999.5, 0.0, 0.0], p2: [2000.0, 0.0, 0.0], root: 'Host' },
+        { p1: [1500.0, 0.1, 0.0], p2: [200.0, 0.1, 0.0], root: 'Host' },
+        { p1: [0.0, 0.0, 0.0], p2: [0.0, 800.0, 0.0], root: 'Host' },
+        { p1: [0.0, 0.0, 0.0], p2: [0.5, 0.0, 0.0], root: 'Host' } # micro sliver dropped
+    ], 0.25, 0.8, 2.0)
+
+    x_seg = merged.find { |s| (s[:p2][0] - s[:p1][0]).abs > 1000.0 }
+    tg_ok = routes['terrain_ground_lines'] == [:Na__Handlers__TerrainGroundLines, :Na__Handlers__TerrainGroundLines__Generate] &&
+        t_tg && t_tg['mutates'] == true && t_tg['operation'] == true &&
+        z_mid && na_close(z_mid, 250.0) && z_out.nil? &&
+        in_occ == true && out_occ == false && abv_occ == false &&
+        merged.length == 2 && !x_seg.nil? && na_close((x_seg[:p2][0] - x_seg[:p1][0]).abs, 2000.0)
+
+    flat_ok && plan_ok && wire_ok && tg_ok
 end
 
 # endregion -------------------------------------------------------------------

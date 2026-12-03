@@ -45,7 +45,7 @@ module Na__SketchUpMcp
         NA_MP_FORMATS    = %w[.png .jpg .jpeg .bmp .tif .tiff .tga .gif .psd].freeze
         # The scene lexicon's photomatch prefix (3D skill, valevision-scenes.md): PM01__FrontLeft__, PM01__DroneShot__.
         NA_MP_NAME       = /\APM\d{2,3}__[A-Za-z0-9][A-Za-z0-9_-]*__\z/.freeze
-        NA_MP_READ       = %w[list camera project measure].freeze
+        NA_MP_READ       = %w[list camera project measure wireframe].freeze
         NA_MP_EDIT       = %w[create update delete].freeze
         NA_MP_RAY_STEP   = 0.01
 
@@ -58,10 +58,11 @@ module Na__SketchUpMcp
         def self.Na__Handlers__MatchPhoto__Read(params, ctx)
             action = Na__Params.Na__Params__Enum(params, 'action', NA_MP_READ, nil, required: true)
             case action
-            when 'list'    then na_list(ctx)
-            when 'camera'  then na_camera_action(params, ctx)
-            when 'project' then na_project_action(params, ctx)
-            else                na_measure_action(params, ctx)
+            when 'list'      then na_list(ctx)
+            when 'camera'    then na_camera_action(params, ctx)
+            when 'project'   then na_project_action(params, ctx)
+            when 'wireframe' then na_wireframe_action(params, ctx)
+            else                  na_measure_action(params, ctx)
             end
         end
 
@@ -190,6 +191,71 @@ module Na__SketchUpMcp
               'path' => path[0..-2].map(&:persistent_id),
               'path_names' => path[0..-2].map { |instance| instance.respond_to?(:name) ? instance.name.to_s : '' } }
         end
+
+        # 1.0.54: Read-only world-space hard edge extraction for multi-view wireframe overlays (match_photo_bundle).
+        def self.na_wireframe_action(params, ctx)
+            model = ctx[:model]
+            unit  = ctx[:unit]
+            ids   = Na__Params.Na__Params__IdArray(params, 'ids', required: true)
+            if ids.length > 30
+                raise Na__McpError.new('invalid_params', "wireframe ids has #{ids.length} entries; max is 30.", 'Pass parent group ids instead.')
+            end
+            max_edges    = Na__Params.Na__Params__Integer(params, 'max_edges_per_group', 4000, min: 10, max: 20000)
+            include_soft = Na__Params.Na__Params__Boolean(params, 'include_soft', false)
+
+            groups = []
+            total_edges = 0
+            ids.each do |pid|
+                inst = Na__EntityResolver.Na__EntityResolver__RequireInstance(model, pid, 'ids')
+                base_path = Na__Serializer.Na__Serializer__ContainerPath(ctx, inst) + [inst]
+                edges = []
+                truncated = [false]
+                na_collect_wireframe_edges(inst, base_path, include_soft, max_edges, unit, ctx, edges, truncated)
+                name = Na__EntityResolver.Na__EntityResolver__DisplayName(inst)
+                name = "Group_#{pid}" if name.empty?
+                total_edges += edges.length
+                groups << {
+                    'id' => pid,
+                    'name' => name,
+                    'edge_count' => edges.length,
+                    'truncated' => truncated[0],
+                    'edges' => edges
+                }
+            end
+            {
+                'summary' => "Extracted #{total_edges} wireframe edge(s) across #{groups.length} group(s).",
+                'groups' => groups,
+                'units' => unit
+            }
+        end
+
+        def self.na_collect_wireframe_edges(inst, path, include_soft, max_edges, unit, ctx, out, truncated)
+            return if truncated[0]
+            return if inst.hidden?
+            return if inst.layer && !inst.layer.visible?
+
+            world = Na__Serializer.Na__Serializer__ToWorld(ctx, path)
+            to_world = world[:transform]
+            ents = inst.definition.entities
+
+            ents.each do |ent|
+                break if out.length >= max_edges
+
+                if ent.is_a?(Sketchup::Edge)
+                    next if ent.hidden?
+                    next if ent.layer && !ent.layer.visible?
+                    next if !include_soft && (ent.soft? || ent.smooth?)
+
+                    p1 = Na__Units.Na__Units__PointOut(to_world * ent.start.position, unit).map { |v| v.round(1) }
+                    p2 = Na__Units.Na__Units__PointOut(to_world * ent.end.position, unit).map { |v| v.round(1) }
+                    out << [p1, p2]
+                elsif Na__EntityResolver.Na__EntityResolver__IsInstance(ent)
+                    na_collect_wireframe_edges(ent, path + [ent], include_soft, max_edges, unit, ctx, out, truncated)
+                end
+            end
+            truncated[0] = true if out.length >= max_edges
+        end
+        private_class_method :na_collect_wireframe_edges
 
 # endregion -------------------------------------------------------------------
 

@@ -548,6 +548,7 @@ module Na__SketchUpMcp
             clean   = Na__Params.Na__Params__Boolean(params, 'clean_capture', true)
             antialias = Na__Params.Na__Params__Boolean(params, 'antialias', true)
             max_auto  = Na__Params.Na__Params__Integer(params, 'max_auto', 6, min: 1, max: 12)
+            include_plan_default = Na__Params.Na__Params__Boolean(params, 'include_top_down_plan', false)
             tags_to_hide = na_tags_to_hide(model, params)
             hidden_layers, _already = tags_to_hide.partition(&:visible?)
 
@@ -561,7 +562,7 @@ module Na__SketchUpMcp
                 save_path = expanded
             end
 
-            specs = na_resolve_junction_specs(model, params, max_auto, ctx)
+            specs = na_resolve_junction_specs(model, params, max_auto, ctx, include_plan_default)
             if specs.empty?
                 raise Na__McpError.new('not_found', 'No architectural junctions were found to shoot.',
                                        'Pass an explicit junctions array with target/ids, or pass auto_detect: true on a named model.')
@@ -591,16 +592,29 @@ module Na__SketchUpMcp
                             'width'  => panel_w,
                             'height' => panel_h
                         }
+                        if spec[:include_top_down_plan]
+                            plan_cam = na_junction_top_down_camera(spec)
+                            view.camera = plan_cam
+                            plan_path = File.join(tmp_dir, "Na__SketchUpMcp__JuncPlan__#{Time.now.strftime('%Y%m%d_%H%M%S')}_#{Random.rand(1_000_000)}_#{idx}.png")
+                            plan_ok = na_with_rendering_options(model, ro, ctx) do
+                                view.write_image(filename: plan_path, width: panel_w, height: panel_h, antialias: antialias, transparent: false)
+                            end
+                            raise Na__McpError.new('operation_failed', "SketchUp could not render top-down plan panel '#{spec[:label]}'.", 'Try smaller panel_width/panel_height.') unless plan_ok && File.exist?(plan_path)
+
+                            panel_entry['plan_path']  = plan_path
+                            panel_entry['plan_label'] = "TOP-DOWN PLAN: #{spec[:label]}"
+                        end
                         panel_entry['photo_path']  = spec[:photo_path]  if spec[:photo_path]
                         panel_entry['photo_label'] = spec[:photo_label] if spec[:photo_label]
                         panels << panel_entry
 
                         shot_meta << {
-                            'label'       => spec[:label],
-                            'category'    => spec[:category],
-                            'target_mm'   => [spec[:target].x.to_f * 25.4, spec[:target].y.to_f * 25.4, spec[:target].z.to_f * 25.4].map { |v| v.round(1) },
-                            'eye_mm'      => [cam.eye.x.to_f * 25.4, cam.eye.y.to_f * 25.4, cam.eye.z.to_f * 25.4].map { |v| v.round(1) },
-                            'has_photo'   => !spec[:photo_path].nil?
+                            'label'             => spec[:label],
+                            'category'          => spec[:category],
+                            'target_mm'         => [spec[:target].x.to_f * 25.4, spec[:target].y.to_f * 25.4, spec[:target].z.to_f * 25.4].map { |v| v.round(1) },
+                            'eye_mm'            => [cam.eye.x.to_f * 25.4, cam.eye.y.to_f * 25.4, cam.eye.z.to_f * 25.4].map { |v| v.round(1) },
+                            'has_top_down_plan' => spec[:include_top_down_plan] == true,
+                            'has_photo'         => !spec[:photo_path].nil?
                         }
                     end
                 end
@@ -609,6 +623,7 @@ module Na__SketchUpMcp
                 view.invalidate
             end
             elapsed = (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round(2)
+            plan_count = panels.count { |entry| !entry['plan_path'].nil? }
             {
                 '_junction_panels'    => panels,
                 '_junction_columns'   => columns,
@@ -616,11 +631,11 @@ module Na__SketchUpMcp
                 'junctions'           => shot_meta,
                 'panel_size'          => [panel_w, panel_h],
                 'render_seconds'      => elapsed,
-                'summary'             => "Captured #{panels.length} junction close-up(s) in #{elapsed} s."
+                'summary'             => "Captured #{panels.length} junction close-up(s)#{plan_count > 0 ? " + #{plan_count} top-down plan(s)" : ''} in #{elapsed} s."
             }
         end
 
-        def self.na_resolve_junction_specs(model, params, max_auto, ctx)
+        def self.na_resolve_junction_specs(model, params, max_auto, ctx, include_plan_default = false)
             raw_list = Na__Params.Na__Params__Array(params, 'junctions', nil, min_items: 1, max_items: 12)
             if raw_list && !raw_list.empty?
                 return raw_list.each_with_index.map do |item, idx|
@@ -634,12 +649,14 @@ module Na__SketchUpMcp
                     dist_factor = 6.0 if dist_factor > 6.0
 
                     target_pt = nil
+                    top_z_in = nil
                     radius_in = Na__Units.Na__Units__ToInches(item['radius'] || 1400.0, ctx[:unit])
                     if item['ids'].is_a?(Array) && !item['ids'].empty?
                         ents = Na__EntityResolver.Na__EntityResolver__RequireEntities(model, item['ids'].map(&:to_i), "junctions[#{idx}].ids")
                         bb = Geom::BoundingBox.new
                         ents.each { |e| bb.add(e.bounds) if e.respond_to?(:bounds) }
                         target_pt = bb.center
+                        top_z_in = bb.max.z.to_f
                         radius_in = [bb.diagonal * 0.5, 12.0].max
                     end
                     if item['target'].is_a?(Array) && item['target'].length == 3
@@ -649,6 +666,7 @@ module Na__SketchUpMcp
                     unless target_pt
                         raise Na__McpError.new('invalid_params', "junctions[#{idx}] needs either ids or target [x, y, z].", nil)
                     end
+                    top_z_in ||= target_pt.z.to_f + radius_in
 
                     eye_pt = nil
                     if item['eye'].is_a?(Array) && item['eye'].length == 3
@@ -664,15 +682,19 @@ module Na__SketchUpMcp
                                   [1.0, -1.1, 0.55]
                               end
 
+                    want_plan = Na__Params.Na__Params__Has(item, 'include_top_down_plan') ? (item['include_top_down_plan'] == true) : include_plan_default
+
                     {
                         label: label,
                         category: 'EXPLICIT',
                         target: target_pt,
+                        top_z_in: top_z_in,
                         eye: eye_pt,
                         radius_in: radius_in,
                         direction: dir_arr,
                         distance_factor: dist_factor,
                         hidden_geometry: item['hidden_geometry'] == true,
+                        include_top_down_plan: want_plan,
                         photo_path: item['photo_path'] ? File.expand_path(item['photo_path'].to_s) : nil,
                         photo_label: item['photo_label'] ? item['photo_label'].to_s : nil
                     }
@@ -707,6 +729,7 @@ module Na__SketchUpMcp
                     cand = by_cat[cat][round]
                     next unless cand
 
+                    cand[:include_top_down_plan] = include_plan_default
                     selected << cand
                     added = true
                     break if selected.length >= max_auto
@@ -760,11 +783,13 @@ module Na__SketchUpMcp
                             label: "#{cat}: #{short_name}",
                             category: cat,
                             target: Geom::Point3d.new(cx, cy, cz),
+                            top_z_in: bb.max.z.to_f,
                             eye: nil,
                             radius_in: rad,
                             direction: dir_arr,
                             distance_factor: df,
                             hidden_geometry: false,
+                            include_top_down_plan: false,
                             photo_path: nil,
                             photo_label: nil
                         }
@@ -807,6 +832,42 @@ module Na__SketchUpMcp
             Sketchup::Camera.new(eye, target, up, true, fov)
         end
         private_class_method :na_junction_camera
+
+        # Pure helper for orthographic Top-Down Plan camera geometry (1.0.54, tested offline).
+        # Returns world inches for eye, target, up (+Y Plan North) and orthographic viewport height.
+        def self.Na__Handlers__View__TopDownPlanCameraSpec(target_in, radius_in, distance_factor, top_z_in = nil)
+            tx = target_in[0].to_f
+            ty = target_in[1].to_f
+            tz = target_in[2].to_f
+            rad = [radius_in.to_f, 12.0].max
+            df = [[distance_factor.to_f, 0.5].max, 6.0].min
+            height_in = [rad * df * 1.6, 24.0].max
+            clearance = [height_in * 3.0, 400.0].max
+            roof_top = [top_z_in ? top_z_in.to_f : (tz + rad), tz].max
+            {
+                eye_in: [tx, ty, roof_top + clearance],
+                target_in: [tx, ty, tz],
+                up: [0.0, 1.0, 0.0],
+                height_in: height_in,
+                perspective: false
+            }
+        end
+
+        def self.na_junction_top_down_camera(spec)
+            t = spec[:target]
+            plan = self.Na__Handlers__View__TopDownPlanCameraSpec(
+                [t.x.to_f, t.y.to_f, t.z.to_f], spec[:radius_in], spec[:distance_factor], spec[:top_z_in]
+            )
+            cam = Sketchup::Camera.new(
+                Geom::Point3d.new(*plan[:eye_in]),
+                Geom::Point3d.new(*plan[:target_in]),
+                Geom::Vector3d.new(*plan[:up]),
+                false
+            )
+            cam.height = plan[:height_in]
+            cam
+        end
+        private_class_method :na_junction_top_down_camera
 
         # Build merged capture-only rendering_options hash (pure helper, tested offline).
         # clean_capture sets DisplayFog/InactiveHidden/InactiveFade false; explicit rendering_options override on top.

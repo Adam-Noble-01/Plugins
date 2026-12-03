@@ -19,7 +19,7 @@
     "server": {
         "name": "sketchup",
         "title": "Na SketchUp MCP",
-        "version": "1.0.53",
+        "version": "1.0.54",
         "description": "Inspect, model, paint, tag, view and capture a live SketchUp 2026 model. Built by Noble Architecture.",
         "instructions_file": "85__Docs__AgentReference/Na__SketchUpMcp__ServerInstructions__.md",
         "guide_file": "85__Docs__AgentReference/Na__SketchUpMcp__AgentGuide__.md"
@@ -103,7 +103,12 @@
         "ruby_eval.expected_model": "1.0.52",
         "batch_execute.expected_model": "1.0.52",
         "topology_audit.under_segmented_max_deg": "1.0.52",
-        "topology_audit.check_self_intersection": "1.0.52"
+        "topology_audit.check_self_intersection": "1.0.52",
+        "junction_closeup_audit.include_top_down_plan": "1.0.54",
+        "match_photo.action=wireframe": "1.0.54",
+        "match_photo.ids": "1.0.54",
+        "match_photo.max_edges_per_group": "1.0.54",
+        "match_photo.include_soft": "1.0.54"
     },
     "common_schemas": {
         "frame": {
@@ -8468,7 +8473,7 @@
                 "Sketchup::Material#texture=",
                 "Sketchup::Face#get_UVHelper"
             ],
-            "description": "Flatten part of a photo onto a rectangle on its plane, as SketchUp's free-pin Position Texture then Make Unique Texture would, to draw over like a CAD sheet. For something flat and rectangular whose width you know (a window or door opening from the CAD, a panel, a facade). corners are the four texture pins in the photo (pixels as viewers show it, EXIF rotation applied); rectangle is where they go in the model. Without rectangle.height, points fix it (known positions with their pixels, fitted by least squares, e.g. glazing bar crossings from the CAD); with neither, it is estimated from the photo's perspective (rough). The photo is warped into a new square-on PNG (never written over; by default in the job's 01__ReferenceFiles/11__Photos__Flattened) mapped plainly onto a face over the rectangle plus margin: REF__PhotoPlane__<name> (opacity 0.75), with the rectangle's outline in its own group. Reports the fit at every pin and point in pixels and on the plane, the height and where it came from, and the output's pixel size. Only what lies on the plane is true to scale (reveals, cills and pipes are shifted). One undo step.",
+            "description": "Flatten part of a photo onto a rectangle on its plane, as SketchUp's free-pin Position Texture then Make Unique Texture would, to draw over like a CAD sheet. For something flat and rectangular whose width you know (a window or door opening from the CAD, a panel, a facade). corners are the four texture pins in the photo (pixels as viewers show it, EXIF rotation applied); rectangle is where they go in the model. Without rectangle.height, points fix it (known positions with their pixels, fitted by least squares, e.g. glazing bar crossings from the CAD); with neither, it is estimated from the photo's perspective (rough). The photo is warped into a new square-on PNG (never written over; by default in the job's 01__ReferenceFiles/20__AgentProduction/11__Photos__Flattened) mapped plainly onto a face over the rectangle plus margin: REF__PhotoPlane__<name> (opacity 0.75), with the rectangle's outline in its own group. Reports the fit at every pin and point in pixels and on the plane, the height and where it came from, and the output's pixel size. Only what lies on the plane is true to scale (reveals, cills and pipes are shifted). One undo step.",
             "input_schema": {
                 "type": "object",
                 "properties": {
@@ -9226,7 +9231,7 @@
                     },
                     "out_dir": {
                         "type": "string",
-                        "description": "Folder for the files (default <job>/01__ReferenceFiles/12__Photos__MatchPhoto)."
+                        "description": "Folder for the files (default <job>/01__ReferenceFiles/20__AgentProduction/12__Photos__MatchPhoto)."
                     },
                     "timeout_s": {
                         "type": "number",
@@ -9261,7 +9266,7 @@
                 "Sketchup::Camera#is_2d?",
                 "Sketchup::Model#raytest"
             ],
-            "description": "Read SketchUp Match Photo scenes. list: every scene with a Match Photo camera (2D, with the photo's aspect ratio), and the record match_photo_edit keeps on its own. camera: one scene's camera as a pinhole on its photo (eye, target, up, vertical field of view, focal in pixels, principal point at the photo's middle) and in pe_camera_fit.py's cam.json format (save_path), with the photo's size from the record, photo or width_px: so a Match Photo Adam aligned by hand can be measured with. project: world points to photo pixels through a scene's camera (expect_px gives the misses). measure: photo pixels to world points, onto the model (a ray test: the point, the entity hit and what one pixel spans there) or onto a plane. Pixels are the scene photo's, u right and v down from its top left. Read-only.",
+            "description": "Read SketchUp Match Photo scenes. list: every scene with a Match Photo camera (2D, with the photo's aspect ratio), and the record match_photo_edit keeps on its own. camera: one scene's camera as a pinhole on its photo (eye, target, up, vertical field of view, focal in pixels, principal point at the photo's middle) and in pe_camera_fit.py's cam.json format (save_path), with the photo's size from the record, photo or width_px: so a Match Photo Adam aligned by hand can be measured with. project: world points to photo pixels through a scene's camera (expect_px gives the misses). measure: photo pixels to world points, onto the model (a ray test: the point, the entity hit and what one pixel spans there) or onto a plane. Pixels are the scene photo's, u right and v down from its top left. Read-only. wireframe: extract visible world-space hard edges for persistent ids (used by match_photo_bundle for multi-angle overlays).",
             "input_schema": {
                 "type": "object",
                 "properties": {
@@ -9271,7 +9276,8 @@
                             "list",
                             "camera",
                             "project",
-                            "measure"
+                            "measure",
+                            "wireframe"
                         ]
                     },
                     "scene": {
@@ -9360,6 +9366,27 @@
                     },
                     "units": {
                         "$use": "units"
+                    },
+                    "ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "minItems": 1,
+                        "maxItems": 30,
+                        "description": "wireframe: persistent ids of groups/components whose visible hard edges to extract."
+                    },
+                    "max_edges_per_group": {
+                        "type": "integer",
+                        "minimum": 10,
+                        "maximum": 20000,
+                        "default": 4000,
+                        "description": "wireframe: maximum edges returned per requested id (default 4000)."
+                    },
+                    "include_soft": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "wireframe: include soft/smooth edges too (default false)."
                     }
                 },
                 "required": [
@@ -11162,9 +11189,10 @@
             "api": [
                 "Sketchup::View#write_image",
                 "Sketchup::Camera#set",
-                "Geom::BoundingBox#corner"
+                "Geom::BoundingBox#corner",
+                "Sketchup::Camera#height="
             ],
-            "description": "Read-only close-up visual audit contact sheet for key architectural junctions (chimney-verges, dormers, roof Veluxes, RWP plinth elbows, lanterns, parapets, eaves corbels). Pass explicit junctions (with ids or target [x,y,z] and optional photo_path PNG to stitch side-by-side beside the 3D close-up without modifying/deleting the photo) OR omit junctions to auto-detect up to max_auto key junctions across the model. Restores camera and hidden tags cleanly with zero undo steps and returns one labelled PNG inline (and optionally saved to save_path).",
+            "description": "Read-only close-up visual audit contact sheet for key architectural junctions (chimney-verges, dormers, roof Veluxes, RWP plinth elbows, lanterns, parapets, eaves corbels). Pass explicit junctions (with ids or target [x,y,z] and optional photo_path PNG to stitch side-by-side beside the 3D close-up without modifying/deleting the photo) OR omit junctions to auto-detect up to max_auto key junctions across the model. Restores camera and hidden tags cleanly with zero undo steps and returns one labelled PNG inline (and optionally saved to save_path). Pass include_top_down_plan: true (globally or per junction) to pair an orthographic Top-Down Plan panel beside each 3D close-up so chimney plan forms (e.g. H-section vs staggered Z-plan) and patio radii are unmistakable.",
             "input_schema": {
                 "type": "object",
                 "additionalProperties": false,
@@ -11246,6 +11274,10 @@
                                 },
                                 "photo_label": {
                                     "type": "string"
+                                },
+                                "include_top_down_plan": {
+                                    "type": "boolean",
+                                    "description": "Optional per-junction override to add an orthographic Top-Down Plan panel beside this close-up."
                                 }
                             }
                         }
@@ -11272,7 +11304,7 @@
                         "type": "integer",
                         "minimum": 1,
                         "maximum": 4,
-                        "description": "Grid columns (defaults to 2 when photo_path pairs are present, else 3)."
+                        "description": "Grid columns (auto-picks 3 when both plan and photo pairs are present, 2 for plan or photo pairs, else 3)."
                     },
                     "fov": {
                         "type": "number",
@@ -11305,6 +11337,533 @@
                     },
                     "units": {
                         "$use": "units"
+                    },
+                    "include_top_down_plan": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "When true, adds an orthographic Top-Down Plan panel beside each 3D close-up (also overridable per junction item)."
+                    }
+                }
+            }
+        },
+        {
+            "name": "terrain_ground_lines",
+            "title": "Generate Terrain Wall-Ground Intersection Lines",
+            "runs_on": "bridge",
+            "handler_key": "terrain_ground_lines",
+            "mutates": true,
+            "operation": true,
+            "timeout_s": 120,
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "api": [
+                "Sketchup::Entities#intersect_with",
+                "Sketchup::Entities#clear!",
+                "Sketchup::Entities#add_group",
+                "Sketchup::Entities#add_face",
+                "Sketchup::Entities#add_line",
+                "Sketchup::Face#mesh",
+                "Geom::PolygonMesh#count_polygons",
+                "Geom::PolygonMesh#polygon_at",
+                "Geom::PolygonMesh#point_at",
+                "Sketchup::Drawingelement#casts_shadows="
+            ],
+            "description": "Generate crisp, non-sticking, exterior-only wall-ground intersection edges (default group Terrain__WallGroundIntersections__, edge material MTE102__LineColour__SoftBlack__L20, casts_shadows false) against upward-facing top surfaces of terrain_id without modifying a single vertex or face of the terrain. Intersects target_ids against a temporary world-space copy of visible upward terrain faces, optionally clips buried interior seams via +Z odd-even raycast occlusion, merges overlapping/touching collinear segments, replaces any old group of the same name under parent_id, and runs in one undo step (or dry_run: true).",
+            "input_schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "terrain_id",
+                    "target_ids"
+                ],
+                "properties": {
+                    "terrain_id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Persistent id of the terrain ground mass (e.g. SUB__Terrain__GroundMass) or terrain root container."
+                    },
+                    "target_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer",
+                            "minimum": 1
+                        },
+                        "minItems": 1,
+                        "description": "Persistent ids of building, site and boundary groups/roots to intersect against terrain top surfaces."
+                    },
+                    "parent_id": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Container for the generated edge group (defaults to terrain_id parent when nested, else terrain_id itself; 0 = model root)."
+                    },
+                    "group_name": {
+                        "type": "string",
+                        "default": "Terrain__WallGroundIntersections__",
+                        "description": "Name of the edges-only group (default Terrain__WallGroundIntersections__)."
+                    },
+                    "replace_existing": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "Erase existing group(s) named group_name inside parent_id before generating fresh lines (default true)."
+                    },
+                    "edge_material": {
+                        "type": "string",
+                        "default": "MTE102__LineColour__SoftBlack__L20",
+                        "description": "Edge material name or #RRGGBB (default MTE102__LineColour__SoftBlack__L20; created as #333333 if absent when omitted)."
+                    },
+                    "tag": {
+                        "type": "string",
+                        "default": "Untagged",
+                        "description": "Tag for the output group and edges (default Untagged / Layer0)."
+                    },
+                    "min_upward_nz": {
+                        "type": "number",
+                        "minimum": 0.01,
+                        "maximum": 0.99,
+                        "default": 0.2,
+                        "description": "Minimum world normal Z to count a terrain face as an upward-facing top surface (default 0.2, skips skirts and slab bottom)."
+                    },
+                    "min_z": {
+                        "type": "number",
+                        "description": "Optional elevation floor (in call units) below which deep recessed foundation faces/edges are ignored."
+                    },
+                    "use_default_excludes": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "Skip elevated trim/roof/glass/linework child names (roof, chimney, glass, balustrade, window, etc.) by default."
+                    },
+                    "exclude_names": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "maxItems": 100,
+                        "description": "Additional case-insensitive group name substrings to exclude from intersection."
+                    },
+                    "clip_occluded": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "Clip out buried interior intersection spans via +Z odd-even occlusion probing against closed target solids (default true)."
+                    },
+                    "probe_offset_mm": {
+                        "type": "number",
+                        "minimum": 2.0,
+                        "maximum": 100.0,
+                        "default": 14.0,
+                        "description": "Lateral probe offset in mm on each side of an edge when clip_occluded is true (default 14.0)."
+                    },
+                    "dedupe_tol_mm": {
+                        "type": "number",
+                        "minimum": 0.1,
+                        "maximum": 20.0,
+                        "default": 0.8,
+                        "description": "Collinear segment deduplication/merge tolerance in mm (default 0.8)."
+                    },
+                    "min_edge_mm": {
+                        "type": "number",
+                        "minimum": 0.5,
+                        "maximum": 50.0,
+                        "default": 2.0,
+                        "description": "Minimum kept segment length in mm (default 2.0)."
+                    },
+                    "casts_shadows": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Whether generated ground lines cast shadows (default false)."
+                    },
+                    "dry_run": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Compute intersection counts without replacing or creating the output group (default false)."
+                    },
+                    "units": {
+                        "$use": "units"
+                    }
+                }
+            }
+        },
+        {
+            "name": "match_photo_bundle",
+            "title": "Multi-View Photogrammetry Bundle & Wireframe Overlays",
+            "runs_on": "server",
+            "mutates": false,
+            "timeout_s": 200,
+            "annotations": {
+                "readOnlyHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "api": [],
+            "description": "Joint multi-camera photogrammetry bundle adjustment, multi-view 3D triangulation and simultaneous multi-angle wireframe overlay contact sheets. Combines existing SketchUp Match Photo scenes (existing_scenes: PM01..PMnn) with additional EXIF-upright site photos (cameras with 2D-3D point/line anchors), shares physical 35mm-equivalent focal length per focal_group across landscape and portrait shots, optionally triangulates unknown 3D corners from 2+ views (triangulate), and projects 3D wireframe edges (from live SketchUp overlay_group_ids or raw wireframe_groups) onto every camera at once. Writes bundle JSON, per-camera overlays and contact sheet to <job>/01__ReferenceFiles/20__AgentProduction/12__Photos__MatchPhoto by default, returning ready-to-use scene_arguments for match_photo_edit.",
+            "input_schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "cameras": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 24,
+                        "description": "Additional site photos to calibrate jointly (world coordinates in mm, pixels [u, v] from EXIF-upright top-left).",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                                "id",
+                                "photo"
+                            ],
+                            "properties": {
+                                "id": {
+                                    "type": "string",
+                                    "description": "Unique camera label (e.g. C05_GarageSteps)."
+                                },
+                                "photo": {
+                                    "type": "string",
+                                    "description": "Absolute path to JPEG or PNG photo."
+                                },
+                                "focal_group": {
+                                    "type": "string",
+                                    "default": "default",
+                                    "description": "Cameras sharing a focal_group share one 35mm-equiv focal length when shared_focal is true."
+                                },
+                                "focal_px": {
+                                    "type": "number",
+                                    "minimum": 50
+                                },
+                                "focal_equiv_mm": {
+                                    "type": "number",
+                                    "minimum": 10,
+                                    "maximum": 250
+                                },
+                                "fix_focal": {
+                                    "type": "boolean",
+                                    "default": false
+                                },
+                                "fix_pose": {
+                                    "type": "boolean",
+                                    "default": false
+                                },
+                                "initial_camera": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "properties": {
+                                        "p": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "number"
+                                            },
+                                            "minItems": 7,
+                                            "maxItems": 7
+                                        },
+                                        "W": {
+                                            "type": "number"
+                                        },
+                                        "H": {
+                                            "type": "number"
+                                        },
+                                        "eye": {
+                                            "$use": "point"
+                                        },
+                                        "target": {
+                                            "$use": "point"
+                                        },
+                                        "up": {
+                                            "$use": "direction"
+                                        },
+                                        "fov_v_deg": {
+                                            "type": "number",
+                                            "minimum": 1,
+                                            "maximum": 150
+                                        },
+                                        "f_px": {
+                                            "type": "number",
+                                            "minimum": 50
+                                        }
+                                    }
+                                },
+                                "points": {
+                                    "type": "array",
+                                    "maxItems": 200,
+                                    "items": {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "px",
+                                            "world"
+                                        ],
+                                        "properties": {
+                                            "id": {
+                                                "type": "string"
+                                            },
+                                            "px": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "number"
+                                                },
+                                                "minItems": 2,
+                                                "maxItems": 2
+                                            },
+                                            "world": {
+                                                "$use": "point"
+                                            },
+                                            "weight": {
+                                                "type": "number",
+                                                "minimum": 0.01,
+                                                "default": 1.0
+                                            }
+                                        }
+                                    }
+                                },
+                                "lines": {
+                                    "type": "array",
+                                    "maxItems": 100,
+                                    "items": {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "axis",
+                                            "px_a",
+                                            "px_b"
+                                        ],
+                                        "properties": {
+                                            "id": {
+                                                "type": "string"
+                                            },
+                                            "axis": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "x",
+                                                    "y",
+                                                    "z"
+                                                ]
+                                            },
+                                            "px_a": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "number"
+                                                },
+                                                "minItems": 2,
+                                                "maxItems": 2
+                                            },
+                                            "px_b": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "number"
+                                                },
+                                                "minItems": 2,
+                                                "maxItems": 2
+                                            },
+                                            "through": {
+                                                "$use": "point"
+                                            },
+                                            "weight": {
+                                                "type": "number",
+                                                "minimum": 0.01,
+                                                "default": 1.0
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "existing_scenes": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 24,
+                        "description": "Existing SketchUp Match Photo scenes {scene, photo?, id?, focal_group?, fix_pose?, fix_focal?} read from SketchUp as focal anchors and overlay panels.",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                                "scene"
+                            ],
+                            "properties": {
+                                "scene": {
+                                    "type": "string",
+                                    "description": "Existing Match Photo scene name (e.g. PM01__FrontRight__)."
+                                },
+                                "photo": {
+                                    "type": "string",
+                                    "description": "Optional photo override if the scene was not made by match_photo_edit."
+                                },
+                                "id": {
+                                    "type": "string"
+                                },
+                                "focal_group": {
+                                    "type": "string",
+                                    "default": "default"
+                                },
+                                "fix_pose": {
+                                    "type": "boolean",
+                                    "default": true
+                                },
+                                "fix_focal": {
+                                    "type": "boolean",
+                                    "default": true
+                                }
+                            }
+                        }
+                    },
+                    "overlay_group_ids": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 30,
+                        "description": "SketchUp persistent ids whose visible hard edges are read from SketchUp and projected onto every camera.",
+                        "items": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    "overlay_groups": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 30,
+                        "description": "Optional labelled/coloured SketchUp persistent ids {id, name?, color?} for wireframe projection onto every camera.",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                                "id"
+                            ],
+                            "properties": {
+                                "id": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                },
+                                "name": {
+                                    "type": "string"
+                                },
+                                "color": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "wireframe_groups": {
+                        "type": "array",
+                        "maxItems": 30,
+                        "description": "Raw 3D wireframe groups {name, color?, edges: [[[x1,y1,z1],[x2,y2,z2]], ...]} in mm to project onto every camera (works offline without SketchUp).",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                                "edges"
+                            ],
+                            "properties": {
+                                "name": {
+                                    "type": "string"
+                                },
+                                "color": {
+                                    "type": "string"
+                                },
+                                "edges": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "array",
+                                        "minItems": 2,
+                                        "maxItems": 2,
+                                        "items": {
+                                            "$use": "point"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "triangulate": {
+                        "type": "array",
+                        "maxItems": 100,
+                        "description": "Unknown 3D site features to triangulate from 2+ pixel observations across calibrated cameras.",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                                "id",
+                                "observations"
+                            ],
+                            "properties": {
+                                "id": {
+                                    "type": "string"
+                                },
+                                "observations": {
+                                    "type": "array",
+                                    "minItems": 2,
+                                    "items": {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "camera_id",
+                                            "px"
+                                        ],
+                                        "properties": {
+                                            "camera_id": {
+                                                "type": "string"
+                                            },
+                                            "px": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "number"
+                                                },
+                                                "minItems": 2,
+                                                "maxItems": 2
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "shared_focal": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "Share one 35mm-equivalent focal length per focal_group across cameras (default true)."
+                    },
+                    "max_edges_per_group": {
+                        "type": "integer",
+                        "minimum": 10,
+                        "maximum": 20000,
+                        "default": 4000
+                    },
+                    "bundle_name": {
+                        "type": "string",
+                        "default": "MultiView__Bundle"
+                    },
+                    "out_dir": {
+                        "type": "string",
+                        "description": "Output folder (default <job>/01__ReferenceFiles/20__AgentProduction/12__Photos__MatchPhoto)."
+                    },
+                    "render_overlays": {
+                        "type": "boolean",
+                        "default": true
+                    },
+                    "render_contact_sheet": {
+                        "type": "boolean",
+                        "default": true
+                    },
+                    "contact_sheet_width_px": {
+                        "type": "integer",
+                        "minimum": 640,
+                        "maximum": 3600,
+                        "default": 1920
+                    },
+                    "return_contact_sheet": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "Return the stitched multi-angle overlay contact sheet inline as an image (default true)."
+                    },
+                    "pid": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Optional SketchUp window PID for existing_scenes and overlay_group_ids reads (does not change selected_pid)."
+                    },
+                    "timeout_s": {
+                        "type": "number",
+                        "minimum": 10,
+                        "maximum": 600
                     }
                 }
             }

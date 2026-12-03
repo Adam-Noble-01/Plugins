@@ -136,7 +136,8 @@ module Na__SketchUpMcp
             'bridge_claim'          => [:Na__Handlers__Claim,          :Na__Handlers__Claim__Manage],
             'pattern_texture_bake'  => [:Na__Handlers__PatternBake,    :Na__Handlers__PatternBake__Run],
             'collision_audit'       => [:Na__Handlers__CollisionAudit, :Na__Handlers__CollisionAudit__Audit],
-            'whitecard_detail_audit' => [:Na__Handlers__WhitecardAudit, :Na__Handlers__WhitecardAudit__Audit]
+            'whitecard_detail_audit' => [:Na__Handlers__WhitecardAudit, :Na__Handlers__WhitecardAudit__Audit],
+            'terrain_ground_lines'  => [:Na__Handlers__TerrainGroundLines, :Na__Handlers__TerrainGroundLines__Generate]
         }.freeze
 
         # Bridge commands that are not MCP tools in the registry.

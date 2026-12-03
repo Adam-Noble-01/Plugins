@@ -47,6 +47,7 @@ import Na__SketchUpMcp__Server__CadOverlay__ as Na__CadOverlay
 import Na__SketchUpMcp__Server__ContactSheet__ as Na__ContactSheet
 import Na__SketchUpMcp__Server__HeadlessSkp__ as Na__HeadlessSkp
 import Na__SketchUpMcp__Server__MatchPhoto__ as Na__MatchPhotoModule
+import Na__SketchUpMcp__Server__MatchPhotoBundle__ as Na__MatchPhotoBundleModule
 import Na__SketchUpMcp__Server__PlanOverlay__ as Na__PlanOverlay
 import Na__SketchUpMcp__Server__ScratchWindow__ as Na__ScratchWindow
 import Na__SketchUpMcp__Server__SchemaValidator__ as Na__SchemaValidator
@@ -127,6 +128,14 @@ class Na__ToolRunner:
                 try:
                     return na_success_result(Na__MatchPhotoModule.Na__MatchPhoto__Solve(arguments, tool.get('timeout_s', 200) - 10))
                 except Na__MatchPhotoModule.Na__MatchPhotoError as error:
+                    return na_error_result(error.na_code, error.na_message, error.na_hint)
+            if name == 'match_photo_bundle':                         # 1.0.54: multi-view bundle adjustment, 3D triangulation & wireframe overlays
+                try:
+                    bundle_pid = arguments.get('pid')
+                    return na_success_result(Na__MatchPhotoBundleModule.Na__MatchPhotoBundle__Run(
+                        arguments, bridge=self.na_bridge, timeout_s=tool.get('timeout_s', 200) - 10, pid=bundle_pid
+                    ))
+                except Na__MatchPhotoBundleModule.Na__MatchPhotoBundleError as error:
                     return na_error_result(error.na_code, error.na_message, error.na_hint)
             if name == 'skp_inspect_headless':                       # 1.0.49: standalone SketchUpAPI.dll C API inspector
                 try:
@@ -340,9 +349,12 @@ class Na__ToolRunner:
             panel_size = result.get('panel_size') or [arguments.get('panel_width', 640), arguments.get('panel_height', 440)]
             target_size = (int(panel_size[0]), int(panel_size[1]))
 
-            # Interleave site photo panels right beside their matching 3D close-up (keep_source=True so site photos are NEVER deleted).
+            # Interleave optional Top-Down Plan panel and site photo right beside each 3D close-up
+            # (keep_source=True on user site photos so they are NEVER deleted; temp 3D & plan renders ARE deleted).
             stitched_panels = []
             has_photos = False
+            has_plans = False
+            plan_count = 0
             for entry in raw_panels:
                 stitched_panels.append({
                     'label': entry.get('label', 'JUNCTION'),
@@ -351,6 +363,17 @@ class Na__ToolRunner:
                     'height': entry.get('height', target_size[1]),
                     'keep_source': False
                 })
+                plan_path = entry.get('plan_path')
+                if plan_path and os.path.isfile(plan_path):
+                    has_plans = True
+                    plan_count += 1
+                    stitched_panels.append({
+                        'label': entry.get('plan_label') or ('TOP-DOWN PLAN: ' + str(entry.get('label', ''))),
+                        'path': os.path.abspath(plan_path),
+                        'width': entry.get('width', target_size[0]),
+                        'height': entry.get('height', target_size[1]),
+                        'keep_source': False
+                    })
                 photo_path = entry.get('photo_path')
                 if photo_path and os.path.isfile(photo_path):
                     has_photos = True
@@ -362,13 +385,21 @@ class Na__ToolRunner:
                         'keep_source': True
                     })
 
-            eff_columns = int(columns) if columns else (2 if has_photos else 3)
+            if columns:
+                eff_columns = int(columns)
+            elif has_photos and has_plans:
+                eff_columns = 3
+            elif has_photos or has_plans:
+                eff_columns = 2
+            else:
+                eff_columns = 3
             sheet = Na__ContactSheet.Na__ContactSheet__Stitch(
                 stitched_panels, columns=eff_columns, output_path=save_path, cell_size=target_size
             )
             if sheet:
                 result.update(sheet)
                 result['photo_pairs'] = sum(1 for p in stitched_panels if p.get('keep_source'))
+                result['top_down_plan_panels'] = plan_count
             patched = dict(response)
             patched['result'] = result
             return na_result_from_response(patched)

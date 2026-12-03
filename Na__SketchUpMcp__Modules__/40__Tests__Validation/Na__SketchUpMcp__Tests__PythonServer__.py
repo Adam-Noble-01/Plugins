@@ -186,12 +186,20 @@ class NaFakeBridge:
             }}
         if command == 'junction_closeup_audit':
             juncs = params.get('junctions') or [{'label': 'AUTO CHIMNEY'}]
+            global_plan = bool(params.get('include_top_down_plan', False))
             panels = []
             for idx, j in enumerate(juncs):
                 p = os.path.join(self.connections_dir, 'junc_%d.png' % idx)
                 with open(p, 'wb') as handle:
                     handle.write(NA_PNG_1X1)
                 entry = {'label': j.get('label', 'J%d' % idx), 'path': p, 'width': 1, 'height': 1}
+                want_plan = j['include_top_down_plan'] if 'include_top_down_plan' in j and j['include_top_down_plan'] is not None else global_plan
+                if want_plan:
+                    pp = os.path.join(self.connections_dir, 'junc_plan_%d.png' % idx)
+                    with open(pp, 'wb') as handle:
+                        handle.write(NA_PNG_1X1)
+                    entry['plan_path'] = pp
+                    entry['plan_label'] = 'TOP-DOWN PLAN: ' + entry['label']
                 if j.get('photo_path'):
                     entry['photo_path'] = j['photo_path']
                 if j.get('photo_label'):
@@ -202,8 +210,21 @@ class NaFakeBridge:
                 '_junction_columns': params.get('columns'),
                 '_junction_save_path': params.get('save_path'),
                 'panel_size': [params.get('panel_width', 160), params.get('panel_height', 120)],
-                'junctions': [{'label': e['label'], 'has_photo': 'photo_path' in e} for e in panels],
+                'junctions': [{'label': e['label'], 'has_top_down_plan': 'plan_path' in e, 'has_photo': 'photo_path' in e} for e in panels],
                 'summary': 'Captured %d junction close-up(s)' % len(panels)
+            }}
+        if command == 'match_photo' and params.get('action') == 'wireframe':
+            ids = params.get('ids') or []
+            return {'id': rid, 'ok': True, 'result': {
+                'groups': [{
+                    'id': int(gid),
+                    'name': 'FakeGroup_%d' % int(gid),
+                    'edge_count': 2,
+                    'truncated': False,
+                    'edges': [[[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]], [[4000.0, 0.0, 0.0], [4000.0, 0.0, 3000.0]]]
+                } for gid in ids],
+                'units': params.get('units', 'mm'),
+                'summary': 'Extracted %d fake wireframe group(s)' % len(ids)
             }}
         return {'id': rid, 'ok': True, 'result': {'echo_command': command, 'echo_params': params}, 'warnings': ['fake warning'], 'undo': 'MCP: Fake'}
 
@@ -300,7 +321,7 @@ class NaMcpServerTests(unittest.TestCase):
 
     def test_tools_list(self):
         tools = self.session.request('tools/list')['result']['tools']
-        self.assertEqual(len(tools), 102)
+        self.assertEqual(len(tools), 104)
         for tool in tools:
             self.assertEqual(tool['inputSchema']['type'], 'object')
             self.assertNotIn('$use', json.dumps(tool['inputSchema']))
@@ -1675,6 +1696,95 @@ class NaWindowChoiceTests(unittest.TestCase):
         self.assertTrue(os.path.isfile(out_junc))
         self.assertTrue(os.path.isfile(photo_file))  # CRITICAL: user site photo must NEVER be deleted
         self.assertFalse(os.path.exists(os.path.join(self.first.connections_dir, 'junc_0.png')))  # temp 3D panel IS deleted
+
+    def test_1054_folder_defaults_top_down_plan_terrain_ground_lines_and_match_photo_bundle(self):
+        import Na__SketchUpMcp__Server__ContactSheet__ as Na__ContactSheet
+        import Na__SketchUpMcp__Server__MatchPhoto__ as Na__MatchPhoto
+        session = self.session()
+        tools = {tool['name']: tool for tool in session.request('tools/list')['result']['tools']}
+
+        # 1. New tools present, schema hygiene & per-call pid
+        for name in ('terrain_ground_lines', 'match_photo_bundle'):
+            self.assertIn(name, tools)
+            self.assertLessEqual(len(tools[name]['description']), 2048)
+            self.assertIn('pid', tools[name]['inputSchema']['properties'])
+        self.assertEqual(tools['terrain_ground_lines']['inputSchema']['required'], ['terrain_id', 'target_ids'])
+        self.assertIn('include_top_down_plan', tools['junction_closeup_audit']['inputSchema']['properties'])
+        self.assertIn('wireframe', tools['match_photo']['inputSchema']['properties']['action']['enum'])
+
+        # 2. Server-side default folder policing: 20__AgentProduction/12__Photos__MatchPhoto
+        job_photo = os.path.join(self.temp_dir, '64260__TestJob', '01__ReferenceFiles', '04__Photos', 'IMG01.jpg')
+        resolved_out = Na__MatchPhoto.na_out_dir(job_photo, None)
+        self.assertTrue(
+            resolved_out.replace('\\', '/').endswith('64260__TestJob/01__ReferenceFiles/20__AgentProduction/12__Photos__MatchPhoto'),
+            resolved_out
+        )
+
+        # 3. junction_closeup_audit with include_top_down_plan + site photo -> 3-column [3D | TOP-DOWN PLAN | PHOTO]
+        photo_file = os.path.join(self.temp_dir, 'chimney_photo_keep.png')
+        Na__ContactSheet.Na__ContactSheet__WritePngRgb(photo_file, 16, 12, bytearray([90, 140, 200]) * (16 * 12))
+        out_sheet = os.path.join(self.temp_dir, 'junction_with_plan.png')
+        jc = session.call('junction_closeup_audit', {
+            'panel_width': 160, 'panel_height': 120, 'include_top_down_plan': True,
+            'save_path': out_sheet, 'overwrite': True,
+            'junctions': [{'label': 'CH1 Z-PLAN', 'target': [1000, 0, 5000], 'photo_path': photo_file}]
+        })['result']
+        self.assertFalse(jc['isError'], jc['content'][0]['text'])
+        jc_payload = json.loads(jc['content'][0]['text'])
+        self.assertEqual(jc_payload['panels'], 3)
+        self.assertEqual(jc_payload['columns'], 3)
+        self.assertEqual(jc_payload['top_down_plan_panels'], 1)
+        self.assertEqual(jc_payload['photo_pairs'], 1)
+        self.assertTrue(os.path.isfile(out_sheet))
+        self.assertTrue(os.path.isfile(photo_file))
+        self.assertFalse(os.path.exists(os.path.join(self.first.connections_dir, 'junc_plan_0.png')))
+
+        # 4. terrain_ground_lines forwarding (including per-call pid)
+        tg = session.call('terrain_ground_lines', {
+            'terrain_id': 1001, 'target_ids': [2001, 2002], 'dry_run': True, 'clip_occluded': True
+        })['result']
+        self.assertFalse(tg['isError'], tg['content'][0]['text'])
+        tg_payload = json.loads(tg['content'][0]['text'])
+        self.assertEqual(tg_payload['echo_command'], 'terrain_ground_lines')
+        self.assertEqual(tg_payload['echo_params']['terrain_id'], 1001)
+        self.assertEqual(tg_payload['echo_params']['target_ids'], [2001, 2002])
+
+        # 5. match_photo_bundle refuses missing photo without touching SketchUp
+        missing_b = session.call('match_photo_bundle', {
+            'cameras': [{'id': 'C1', 'photo': os.path.join(self.temp_dir, 'does_not_exist.jpg')}]
+        })['result']
+        self.assertTrue(missing_b['isError'])
+        self.assertIn('file_error', missing_b['content'][0]['text'])
+
+        # 6. VisionWorker__Bundle__.py --selftest + live fake-bridge overlay_group_ids path when cv2/scipy/numpy are installed
+        worker = os.path.join(NA_MODULES_ROOT_FOR_TESTS, '35__VisionWorker__Python', 'Na__SketchUpMcp__VisionWorker__Bundle__.py')
+        deps = json.loads(subprocess.check_output([sys.executable, worker, '--deps'], text=True))
+        if deps.get('numpy') and deps.get('cv2') and deps.get('scipy'):
+            ran = subprocess.run([sys.executable, worker, '--selftest'], capture_output=True, text=True, timeout=60)
+            self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+            # Also verify MCP match_photo_bundle with fake-bridge overlay_group_ids + fixed camera!
+            cam_photo = os.path.join(self.temp_dir, 'bundle_cam.png')
+            Na__ContactSheet.Na__ContactSheet__WritePngRgb(cam_photo, 320, 240, bytearray([210, 220, 230]) * (320 * 240))
+            bundle_out = os.path.join(self.temp_dir, 'bundle_out')
+            br = session.call('match_photo_bundle', {
+                'cameras': [{
+                    'id': 'C01_Test', 'photo': cam_photo, 'fix_pose': True, 'fix_focal': True,
+                    'initial_camera': {'eye': [2000, -8000, 1500], 'target': [2000, 0, 1500], 'up': [0, 0, 1], 'fov_v_deg': 45.0}
+                }],
+                'overlay_group_ids': [555],
+                'out_dir': bundle_out,
+                'bundle_name': 'TestBundle',
+                'return_contact_sheet': True
+            })['result']
+            self.assertFalse(br['isError'], br['content'][0]['text'])
+            bp = json.loads(br['content'][0]['text'])
+            self.assertEqual(len(bp['cameras']), 1)
+            self.assertEqual(len(bp['wireframe_groups_drawn']), 1)
+            self.assertEqual(bp['wireframe_groups_drawn'][0]['name'], 'FakeGroup_555')
+            self.assertEqual(len(br['content']), 2)
+            self.assertEqual(br['content'][1]['type'], 'image')
+            self.assertTrue(os.path.isfile(bp['files']['contact_sheet']))
+            self.assertTrue(os.path.isfile(bp['files']['bundle_json']))
 
 # endregion -------------------------------------------------------------------
 

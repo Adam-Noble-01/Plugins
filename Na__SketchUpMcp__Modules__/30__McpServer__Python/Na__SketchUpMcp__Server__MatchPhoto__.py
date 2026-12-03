@@ -15,10 +15,11 @@
 # AppConfig's defaults.vision_python names another, and says exactly what is
 # missing when a module is.
 #
-# WHERE THE FILES GO: out_dir, or the job's own folder beside the photo
-# (<job>/01__ReferenceFiles/12__Photos__MatchPhoto, as image_flatten uses
-# 11__Photos__Flattened), else a MatchPhoto folder beside the photo. Nothing is
-# ever written over: the worker adds __2, __3 to a name that exists.
+# WHERE THE FILES GO: out_dir, or the job's agent production folder beside the
+# photo (<job>/01__ReferenceFiles/20__AgentProduction/12__Photos__MatchPhoto,
+# as image_flatten uses 20__AgentProduction/11__Photos__Flattened), else a
+# MatchPhoto folder beside the photo. Nothing is ever written over: the worker
+# adds __2, __3 to a name that exists.
 #
 # =============================================================================
 
@@ -35,7 +36,7 @@ NA_MODULES_ROOT = os.path.abspath(os.path.join(NA_SERVER_DIR, '..'))
 NA_WORKER_PATH = os.path.join(NA_MODULES_ROOT, '35__VisionWorker__Python', 'Na__SketchUpMcp__VisionWorker__MatchPhoto__.py')
 NA_APPCONFIG_PATH = os.path.join(NA_MODULES_ROOT, '02__Plugin__CoreAppData', 'Na__SketchUpMcp__CoreAppData__AppConfig__.json')
 NA_FORMATS = ('.jpg', '.jpeg', '.png', '.bmp', '.tif', '.tiff')
-NA_SUBFOLDER = os.path.join('01__ReferenceFiles', '12__Photos__MatchPhoto')
+NA_SUBFOLDER = os.path.join('01__ReferenceFiles', '20__AgentProduction', '12__Photos__MatchPhoto')
 NA_SERVER_ONLY = ('out_dir', 'name', 'timeout_s')
 
 
@@ -139,7 +140,7 @@ def Na__MatchPhoto__Solve(arguments, timeout_s=170):
     started = time.time()
     try:
         flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
-        done = subprocess.run([python, NA_WORKER_PATH, job_path], capture_output=True, text=True, timeout=limit, creationflags=flags)
+        done = subprocess.run([python, NA_WORKER_PATH, job_path], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=limit, creationflags=flags)
     except FileNotFoundError:
         raise Na__MatchPhotoError('unsupported', 'The vision worker\'s Python was not found: %s.' % python,
                                   'Set defaults.vision_python in the AppConfig to a Python with numpy, scipy and OpenCV.')

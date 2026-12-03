@@ -269,7 +269,7 @@ module Na__SketchUpMcp
         NA_FLAT_DICTIONARY   = 'Na__SketchUpMcp__PhotoPlane'.freeze
         NA_FLAT_MAX_PIXELS   = 4_000_000
         NA_FLAT_LIMIT_PIXELS = 16_000_000
-        NA_FLAT_SUBFOLDER    = File.join('01__ReferenceFiles', '11__Photos__Flattened').freeze
+        NA_FLAT_SUBFOLDER    = File.join('01__ReferenceFiles', '20__AgentProduction', '11__Photos__Flattened').freeze
         # What Sketchup::ImageRep#load_file reads. It refuses WebP (SketchUp 2027, 12-Nov-2026).
         NA_FLAT_FORMATS      = %w[.png .jpg .jpeg .bmp .tif .tiff .tga .gif .psd].freeze
 
@@ -678,9 +678,9 @@ module Na__SketchUpMcp
         end
 
         # Where the flattened PNG goes, never over a file: save_path; else the job
-        # folder's 01__ReferenceFiles/11__Photos__Flattened (the first NNNNN__ folder
-        # above the saved model, where Adam files a job's reference images); else
-        # this plugin's PhotoPlanes folder. Named <name>__<dd-Mon-yyyy>.png.
+        # folder's 01__ReferenceFiles/20__AgentProduction/11__Photos__Flattened (the
+        # first NNNNN__ folder above the saved model, keeping agent outputs inside
+        # 20__AgentProduction); else this plugin's PhotoPlanes folder. Named <name>__<dd-Mon-yyyy>.png.
         def self.na_flat_output_path(params, model, name)
             if Na__Params.Na__Params__Has(params, 'save_path')
                 out = File.expand_path(Na__Params.Na__Params__String(params, 'save_path', nil, required: true))
