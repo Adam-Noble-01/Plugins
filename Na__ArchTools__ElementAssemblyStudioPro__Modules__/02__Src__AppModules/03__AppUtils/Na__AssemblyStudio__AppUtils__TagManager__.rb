@@ -48,7 +48,7 @@ module Na__AssemblyStudio
                 :door_handle      => 'Na__DoorHandle'.freeze,
                 :door_helpers     => '02__DoorHelpers__RotationPivots'.freeze,
                 :proposed_doors   => '25__ProposedBuilding__Doors'.freeze,
-                :proposed_windows => '25__ProposedBuilding__Windows'.freeze,
+                :proposed_windows => '24__ProposedBuilding__Windows'.freeze,      # <-- V2.7.21: was '25__...Windows', a key the Tags SSOT never had (Windows are 24, Doors 25)
                 :proposed_fixtures=> '27__ProposedBuilding__Fixtures'.freeze      # <-- Fitted kitchens and wardrobes (ACB cabinets)
             }.freeze
 
@@ -161,14 +161,25 @@ module Na__AssemblyStudio
             end
             private_class_method :na_load_tags_data
 
+            # V2.7.21: every role with a Tags SSOT entry is looked up by its SSOT
+            # key (Adam, 04-Dec-2026: "YES ALWAYS USE THE SKETCHUP PLUGINS SSOT
+            # NAMING"). :door_lining has no SSOT entry yet, so it keeps its
+            # fallback name until the DataLib gains one.
+            NA_ROLE_DATALIB_KEYS = {
+                :door_swing        => ['02__Linetype__DoorSwings'].freeze,
+                :door_helpers      => ['02__DoorHelpers__RotationPivots'].freeze,
+                :door_closed       => ['Na__Door__Closed'].freeze,
+                :door_open         => ['Na__Door__Open'].freeze,
+                :door_panel        => ['Na__DoorPanel'].freeze,
+                :door_handle       => ['Na__DoorHandle'].freeze,
+                :architrave        => ['Na__Architrave'].freeze,
+                :proposed_doors    => ['25__ProposedBuilding__Doors'].freeze,
+                :proposed_windows  => ['24__ProposedBuilding__Windows'].freeze,
+                :proposed_fixtures => ['27__ProposedBuilding__Fixtures'].freeze
+            }.freeze
+
             def self.na_role_to_datalib_keys(role)
-                case role
-                when :door_swing       then ['02__Linetype__DoorSwings']
-                when :proposed_doors   then ['25__ProposedBuilding__Doors']
-                when :proposed_windows then ['25__ProposedBuilding__Windows']
-                when :proposed_fixtures then ['27__ProposedBuilding__Fixtures']
-                else                        []
-                end
+                NA_ROLE_DATALIB_KEYS[role] || []
             end
             private_class_method :na_role_to_datalib_keys
 

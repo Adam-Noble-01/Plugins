@@ -62,7 +62,7 @@ module Na__InteriorDoorSystem
 # REGION | Module Variables (Cache)
 # -----------------------------------------------------------------------------
 
-        @na_handle_def_cache = {}                                              # <-- AssetKey -> Sketchup::ComponentDefinition
+        @na_handle_def_cache = {}                                              # <-- "AssetKey|MaterialName" -> Sketchup::ComponentDefinition
         NA_HANDLE_DEF_SIGNATURE_DICT = "Na__InteriorDoor__HandleBuilder3D".freeze
         NA_HANDLE_DEF_SIGNATURE_KEY  = "Na__MeshSignature".freeze
 
@@ -105,7 +105,7 @@ module Na__InteriorDoorSystem
                 return { :interior => nil, :exterior => nil }
             end
 
-            handle_def = na_get_or_build_handle_definition(asset_key, validation[:mesh_block])
+            handle_def = na_get_or_build_handle_definition(asset_key, validation[:mesh_block], material)
             return { :interior => nil, :exterior => nil } unless handle_def
 
             interior_inst = na_place_handle_instance(entities, handle_def, asset, config, :interior, material, leaf)
@@ -288,8 +288,7 @@ module Na__InteriorDoorSystem
 
             faces = loops.map { |verts| gents.add_face(verts) }.compact
             if material
-                group.material = material
-                faces.each do |face|
+                faces.each do |face|                                           # <-- V2.7.21: faces only, the group stays nil
                     next unless face.valid?
                     face.material      = material
                     face.back_material = material
@@ -454,26 +453,34 @@ module Na__InteriorDoorSystem
         # Returns a cached definition if one was built earlier in the
         # session. Otherwise builds a fresh definition from the asset's
         # Na__Asset__Mesh3D block and caches it.
-        def self.na_get_or_build_handle_definition(asset_key, mesh_block)
-            mesh_signature = na_build_mesh_signature(mesh_block)
-            cached = @na_handle_def_cache[asset_key]
+        #
+        # V2.7.21: one shared definition per (asset, finish), with the finish
+        # painted on the FACES (front and back), never on the instance. The
+        # GLB Builder reads face materials only (Adam, 04-Dec-2026: "FACES,
+        # ALWAYS FACES NEVER INSTANCE"); the cabinet handles did the same in
+        # 2.7.18. A nil material keeps the plain name and plain faces.
+        def self.na_get_or_build_handle_definition(asset_key, mesh_block, material = nil)
+            mat_name       = (material && material.respond_to?(:name)) ? material.name.to_s : ""
+            cache_key      = "#{asset_key}|#{mat_name}"
+            mesh_signature = na_build_mesh_signature(mesh_block, mat_name)
+            cached = @na_handle_def_cache[cache_key]
             if cached && cached.valid?
                 if na_definition_has_mesh_faces?(cached) && na_definition_matches_mesh_signature?(cached, mesh_signature)
                     return cached
                 end
-                DebugTools.na_debug_warn("Handle definition cache for '#{asset_key}' is stale or empty - rebuilding from JSON mesh")
-                @na_handle_def_cache.delete(asset_key)
+                DebugTools.na_debug_warn("Handle definition cache for '#{cache_key}' is stale or empty - rebuilding from JSON mesh")
+                @na_handle_def_cache.delete(cache_key)
             end
 
             model       = Sketchup.active_model
             return nil unless model
 
-            def_name    = "Na__InteriorDoor__Handle__#{asset_key}"
+            def_name    = mat_name.empty? ? "Na__InteriorDoor__Handle__#{asset_key}" : "Na__InteriorDoor__Handle__#{asset_key}__#{mat_name}"
             existing    = model.definitions[def_name]
             if existing && existing.valid? &&
                na_definition_has_mesh_faces?(existing) &&
                na_definition_matches_mesh_signature?(existing, mesh_signature)
-                @na_handle_def_cache[asset_key] = existing
+                @na_handle_def_cache[cache_key] = existing
                 return existing
             end
 
@@ -491,13 +498,31 @@ module Na__InteriorDoorSystem
             end
 
             applied_edges = na_apply_edge_flags_to_definition(definition, mesh_block)
+            na_paint_definition_faces(definition, material)
 
             na_write_definition_mesh_signature(definition, mesh_signature)
-            @na_handle_def_cache[asset_key] = definition
+            @na_handle_def_cache[cache_key] = definition
             DebugTools.na_debug_geometry("Built handle definition '#{def_name}' with #{built_faces} faces, applied edge flags to #{applied_edges} edges")
             definition
         end
         private_class_method :na_get_or_build_handle_definition
+        # ---------------------------------------------------------------
+
+        # HELPER FUNCTION | Paint Every Face of a Handle Definition (V2.7.21)
+        # ------------------------------------------------------------
+        # Front and back, so the finish survives a reversed face and the GLB
+        # Builder (face materials only) exports it. Nil leaves faces Default.
+        def self.na_paint_definition_faces(definition, material)
+            return 0 unless material && definition && definition.valid?
+            painted = 0
+            definition.entities.grep(Sketchup::Face).each do |face|
+                face.material      = material
+                face.back_material = material
+                painted += 1
+            end
+            painted
+        end
+        private_class_method :na_paint_definition_faces
         # ---------------------------------------------------------------
 
         # HELPER FUNCTION | Populate a ComponentDefinition from Mesh3D Data
@@ -649,13 +674,12 @@ module Na__InteriorDoorSystem
 
         # HELPER FUNCTION | Build Stable Mesh Signature for Definition Reuse
         # ------------------------------------------------------------
-        # Signature prefix "v3|" marks the material-neutral definition
-        # generation change. Earlier cached definitions may contain baked
-        # face materials from the first swatch chosen, so bumping this token
-        # forces a one-time rebuild where handle finish is driven only by
-        # instance material assignment.
-        def self.na_build_mesh_signature(mesh_block)
-            Digest::SHA256.hexdigest("v3|#{JSON.generate(mesh_block || {})}")
+        # Signature prefix "v4|" (V2.7.21) marks the face-painted generation:
+        # one definition per (asset, finish) with the finish on its faces.
+        # The finish name is part of the signature, so a v3 definition (plain
+        # faces, finish on the instance) is rebuilt once when next used.
+        def self.na_build_mesh_signature(mesh_block, material_name = "")
+            Digest::SHA256.hexdigest("v4|#{material_name}|#{JSON.generate(mesh_block || {})}")
         rescue StandardError
             nil
         end
@@ -709,10 +733,7 @@ module Na__InteriorDoorSystem
 
             instance.name = (face == :interior) ? "Na__DoorHandle__Interior" : "Na__DoorHandle__Exterior"
             TagManager.na_apply_tag_to_entity(instance, :door_handle)
-
-            if material
-                instance.material = material
-            end
+            instance.material = nil                                            # <-- V2.7.21: the finish is on the definition's faces, never the container
 
             DebugTools.na_debug_geometry("Placed #{face} handle instance")
             instance

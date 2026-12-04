@@ -3,6 +3,44 @@
 
 
 # =============================================================================
+## Element Assembly Studio Pro | V2.7.21 - 04-Dec-2026 - Tags From the SSOT (Windows on 24) and Handle Finishes on Faces
+
+### Context
+Adam, 04-Dec-2026, ruling on two faults the MANAGER's skill-restructure job found (research: the 3D skill's `learning/research/vale_max_models/entity_studio_pro_panels/01__EntityStudioPro__Report.md`, sections 6 to 8):
+- "YES ALWAYS USE THE SKETCHUP PLUGINS SSOT NAMING"
+- "FACES, ALWAYS FACES NEVER INSTANCE"
+
+### Fixed: Tags Follow the Tags SSOT (`Na__DataLib__CoreIndex__Tags__.json` 2.13.0)
+- **`:proposed_windows` resolved to a tag the SSOT never had.** `TagManager` looked up the DataLib key `25__ProposedBuilding__Windows`; the SSOT has `24__ProposedBuilding__Windows` (Doors are 25). The lookup missed and the fallback, the same wrong name, was created. Assembly Run Frames runs (`RunPipelines__`) put their windows on it, a non-standard tag numbered 25 that exports with the DOORS. Role, DataLib key and fallback now all say `24__ProposedBuilding__Windows`.
+- **Every role now resolves through the SSOT.** `na_role_to_datalib_keys` became the table `NA_ROLE_DATALIB_KEYS`: besides the four it had, `:door_helpers`, `:door_closed`, `:door_open`, `:door_panel`, `:door_handle` and `:architrave` are looked up by their SSOT keys too (the names already matched; now the SSOT is read, not assumed). `:door_lining` (`Na__DoorLining`) has no SSOT entry and keeps its fallback name: the one remaining mismatch, for Adam to rule on (add it to the DataLib, or map lining to an existing tag).
+- **Built windows (AWN) were left Untagged.** `WindowSystem__GeometryEngine.na_create_window_geometry` now puts every new window on `:proposed_windows` (`24__ProposedBuilding__Windows`). An update of a window that sits Untagged (built before 2.7.21) moves it to 24; a window the user has put on any other tag keeps it.
+- **Doors unchanged:** every ADR still lands on `25__ProposedBuilding__Doors` (present in the SSOT), the tag the TrueVision and ValeVision door scan reads.
+
+### Fixed: Handle Finishes Painted on Faces, Never on the Instance
+- The shared handle builder (`InteriorDoorSystem__HandleBuilder3D__`, used by the interior doors and, through `ExtDoorCommon__HandleBuilder__`, by every exterior door) painted the finish on the handle COMPONENT INSTANCE and left the faces nil. The GLB Builder reads face materials only, so `Na__ExteriorDoor__Handle__Scroll` and `__LeverOnLongPlate` in `MAT615__Metal__Ironmongery__Chrome` would export white.
+- Now, as the cabinet handles did in 2.7.18: one shared definition per (asset, finish), `Na__InteriorDoor__Handle__<asset>__<material>`, with the finish painted on every face, front and back. The instance material is set to nil. A handle with no finish keeps the plain definition name and Default faces.
+- The mesh signature moved from `v3|` to `v4|<finish>|`, so a v3 definition (plain faces, finish on the instance) in an older model is rebuilt once, the next time a door using it is built or updated.
+- Pocket door recessed flush pulls already painted their faces; their group no longer carries the finish as well.
+
+### Verified (Live, Blank Scratch Window, Nothing Saved)
+- Reloaded with `entity_studio_edit reload`: "Element Assembly Studio Pro 2.7.21".
+- Built EAS003 (ADR001, double) and a casement (AWN001), then an Assembly Run in Frames mode (ARN001, two casement spans, AWN002).
+- Tags: ADR001 on `25__ProposedBuilding__Doors`; AWN001 and both AWN002 spans on `24__ProposedBuilding__Windows` (`entity_query`); the model's tags hold no `25__ProposedBuilding__Windows`. AWN001 set back to Untagged and updated returned to 24.
+- `truevision_structure`: ADR001 exports in ProposedDoors; AWN001 and the run ARN001 in ProposedWindows; nothing in never exported.
+- Every role resolved, `na_resolve_tag_name` against `na_resolve_from_datalib`: ten from the SSOT, `:door_lining` from the fallback.
+- Handles: every `Na__DoorHandle__Interior` / `__Exterior` in ADR001 (closed and open leaves) has container material nil, definition `Na__InteriorDoor__Handle__Na__ExteriorDoor__Handle__Scroll__MAT615__Metal__Ironmongery__Chrome`, 103 faces with `MAT615__Metal__Ironmongery__Chrome` on all 103 fronts and backs. `entity_studio inspect`: 4 MOD groups, 4 fielded panels, all solid.
+- `su_ruby.py syntax` (3/3 compile) and `su_lint.py` (0 errors, 0 warnings) on the three changed Ruby files.
+- Not checked here: a sandbox GLB export reading the chrome, and the `__LeverOnLongPlate` asset (EAS012) built live. It uses the same code path.
+
+### Files Changed
+- `03__AppUtils/`: `Na__AssemblyStudio__AppUtils__TagManager__.rb` (window key 24, `NA_ROLE_DATALIB_KEYS`)
+- `20__System__WindowSystem/`: `Na__AssemblyStudio__WindowSystem__GeometryEngine__.rb` (new windows tagged, Untagged windows tagged on update)
+- `40__System__InteriorDoorSystem/`: `Na__AssemblyStudio__InteriorDoorSystem__HandleBuilder3D__.rb` (definition per finish, faces painted, instance nil)
+- `02__AppData/`: `Na__AssemblyStudio__AppConfig__Main.json` (`2.7.21`)
+- `85__Docs__AppDocumentation/`: `Na__AssemblyStudio__DEVLOG__.md`
+
+
+# =============================================================================
 ## Element Assembly Studio Pro | V2.7.20 - 01-Dec-2026 - Openable Fronts: Cabinet Doors and Drawers That Open in TrueVision 3D and ValeVision 3D
 
 ### Context

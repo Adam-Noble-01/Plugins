@@ -27,6 +27,7 @@
 
 require 'sketchup.rb'
 require_relative '../03__AppUtils/Na__AssemblyStudio__AppUtils__DebugTools__'
+require_relative '../03__AppUtils/Na__AssemblyStudio__AppUtils__TagManager__'
 require_relative '../02__AppData/Na__AssemblyStudio__AppData__MaterialManager__'
 require_relative 'Na__AssemblyStudio__WindowSystem__DataSerializer__'
 require_relative 'Na__AssemblyStudio__WindowSystem__GeometryBuilders__'
@@ -44,6 +45,7 @@ module Na__WindowSystem
 # -----------------------------------------------------------------------------
 
         DebugTools = Na__AssemblyStudio::Na__AppUtils::Na__DebugTools
+        TagManager = Na__AssemblyStudio::Na__AppUtils::Na__TagManager            # <-- V2.7.21: AWN windows on the SSOT window tag
         MaterialManager = Na__AssemblyStudio::Na__AppData::Na__MaterialManager
         DataSerializer = Na__AssemblyStudio::Na__WindowSystem::Na__DataSerializer
         GeometryHelpers = Na__AssemblyStudio::Na__WindowSystem::Na__GeometryHelpers
@@ -202,6 +204,7 @@ module Na__WindowSystem
                 insertion_transform = na_resolve_window_insertion_transform(insertion_frame)
                 instance = entities.add_instance(component_def, insertion_transform)
                 instance.name = component_name
+                TagManager.na_apply_tag_to_entity(instance, :proposed_windows)    # <-- V2.7.21: 24__ProposedBuilding__Windows (was left Untagged)
 
                 DebugTools.na_debug_geometry("Created window component: #{component_name}")
                 return instance
@@ -269,13 +272,31 @@ module Na__WindowSystem
                 
                 # Build window geometry
                 na_build_window_elements(window_entities, params, frame_material, glass_material, cill_material)
-                
+
+                # V2.7.21: a window built before 2.7.21 sits Untagged; an update
+                # moves it to the SSOT window tag. A tag the user chose is kept.
+                na_tag_untagged_window(instance)
+
                 DebugTools.na_debug_geometry("Updated window geometry (casements_per_opening: #{params[:casements_per_opening]}, frame_depth: #{params[:frame_depth].to_mm.round}mm, wall_inset: #{params[:frame_wall_inset].to_mm.round}mm)")
                 
             rescue => e
                 DebugTools.na_debug_error("Error in na_update_window_geometry", e)
             end
         end
+        # ---------------------------------------------------------------
+
+        # HELPER FUNCTION | Put an Untagged Window on the SSOT Window Tag
+        # ------------------------------------------------------------
+        # V2.7.21. Only the default tag (Layer0, "Untagged") is replaced.
+        def self.na_tag_untagged_window(instance)
+            return unless instance && instance.valid?
+            default_layer = Sketchup.active_model.layers[0]
+            return unless instance.layer.nil? || instance.layer == default_layer
+            TagManager.na_apply_tag_to_entity(instance, :proposed_windows)
+        rescue StandardError => e
+            DebugTools.na_debug_warn("na_tag_untagged_window failed: #{e.message}")
+        end
+        private_class_method :na_tag_untagged_window
         # ---------------------------------------------------------------
 
         # FUNCTION | Find Target for Live Update
