@@ -29,14 +29,16 @@ module Na__ComponentEditorTools
 # REGION | Module Constants
 # -----------------------------------------------------------------------------
 
-        NA_INCH_TO_MM          = 25.4
-        NA_MM_TO_INCH          = 1.0 / 25.4
-        NA_DEG_TO_RAD          = Math::PI / 180.0
-        NA_RAD_TO_DEG          = 180.0 / Math::PI
-        NA_ORIGIN_MARKER_NAME  = '00__OriginPoint'.freeze
-        NA_DETAIL_ATTR_DICT    = 'Na__DetailLibrary'.freeze
-        NA_DEFAULT_LIB_ROOT    = 'D:/10_CoreLib__ValeCodebase/WebApps/Vale__VirtualServer/Vale__ValeVision__DetailLibrary/10__ObjectLibrary__ValeStandards'.freeze
-        NA_MONTH_NAMES         = %w[Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec].freeze
+        unless const_defined?(:NA_INCH_TO_MM, false)
+            NA_INCH_TO_MM          = 25.4
+            NA_MM_TO_INCH          = 1.0 / 25.4
+            NA_DEG_TO_RAD          = Math::PI / 180.0
+            NA_RAD_TO_DEG          = 180.0 / Math::PI
+            NA_ORIGIN_MARKER_NAME  = '00__OriginPoint'.freeze
+            NA_DETAIL_ATTR_DICT    = 'Na__DetailLibrary'.freeze
+            NA_DEFAULT_LIB_ROOT    = 'D:/10_CoreLib__ValeCodebase/WebApps/Vale__VirtualServer/Vale__ValeVision__DetailLibrary/10__ObjectLibrary__ValeStandards'.freeze
+            NA_MONTH_NAMES         = %w[Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec].freeze
+        end
 
 # endregion -------------------------------------------------------------------
 
@@ -229,22 +231,27 @@ module Na__ComponentEditorTools
                                !!(existing_doc && existing_doc.dig('DetailAsset__Record__Identity', 'Identity__IsSubPart'))
                            end
 
+            cls_def    = self.Na__ComponentEditorTools__DefaultClassification(vale_id, tier)
+            shelf_val  = self.Na__ComponentEditorTools__NormaliseShelf(args['shelf'] || cls_def['shelf'])
+
             identity_block = {
                 'Identity__ValeId'       => vale_id,
                 'Identity__Tier'         => tier,
                 'Identity__Name'         => title,
                 'Identity__Slug'         => slug,
-                'Identity__Shelf'        => (args['shelf'] || self.Na__ComponentEditorTools__DefaultClassification(vale_id, tier)['shelf']).to_s,
-                'Identity__Collection'   => (args['collection'] || self.Na__ComponentEditorTools__DefaultClassification(vale_id, tier)['collection']).to_s,
-                'Identity__Range'        => (args['range'] || self.Na__ComponentEditorTools__DefaultClassification(vale_id, tier)['range']).to_s,
-                'Identity__Status'       => (args['status'] || 'Approved Standard').to_s,
+                'Identity__Shelf'        => shelf_val,
+                'Identity__Collection'   => (args['collection'] || cls_def['collection']).to_s,
+                'Identity__Range'        => (args['range'] || cls_def['range']).to_s,
+                'Identity__Status'       => (args['status'] || 'Under Review').to_s,
                 'Identity__ApprovedBy'   => (args['approved_by'] || 'USR00000001').to_s,
                 'Identity__ApprovedOn'   => today,
                 'Identity__ThumbnailUrl' => args['thumbnail_url']
             }
+            identity_block['Identity__Keywords']  = Array(args['keywords']) if args['keywords']
             identity_block['Identity__IsSubPart'] = true if is_sub_part
 
             doc = {
+                'DetailAsset__Record__Schema' => 'ObjectLibrary__Schema__UnifiedAsset__0.0.2',
                 'DetailAsset__Record__Meta' => {
                     'Meta__FileName'      => file_name,
                     'Meta__SchemaVersion' => 1,
@@ -331,6 +338,208 @@ module Na__ComponentEditorTools
         # ------------------------------------------------------------
 
 
+        # FUNCTION | Export 2D Cross-Section Profile (Flat Z=0 or +Z Stub) to 06__Profiles
+        # ------------------------------------------------------------
+        def self.Na__ComponentEditorTools__ExportDetailProfile(params = {})
+            args       = self.Na__ComponentEditorTools__StringKeys(params)
+            model      = Sketchup.active_model
+            raise Na__McpOperationsError.new('context_error', 'No active SketchUp model.') unless model
+
+            lib_root   = self.Na__ComponentEditorTools__ResolveLibraryRoot(args['library_root'])
+            target_ent = self.Na__ComponentEditorTools__ResolveEntityOrDefinition(model, args)
+            definition = target_ent.is_a?(Sketchup::ComponentDefinition) ? target_ent : target_ent.definition
+
+            raw_name   = self.Na__ComponentEditorTools__EntityLabel(target_ent, definition)
+            vale_id    = (args['vale_id'] || self.Na__ComponentEditorTools__ExtractCode(raw_name)).to_s.strip
+            if vale_id.empty?
+                raise Na__McpOperationsError.new('invalid_params',
+                                                 "No Profile Vale__Id found on '#{raw_name}'.",
+                                                 'Pass vale_id (for example 44_2001 or 45_2011) or prefix the profile container with NN_NNNN__.')
+            end
+
+            tier       = 'profile'
+            slug       = (args['slug'] || self.Na__ComponentEditorTools__ExtractSlug(raw_name, vale_id)).to_s
+            title      = (args['name'] || self.Na__ComponentEditorTools__HumanizeSlug(slug)).to_s
+            series_dir = (args['series_folder'] || self.Na__ComponentEditorTools__DefaultSeriesFolder(vale_id, tier)).to_s
+
+            folder_name = "#{vale_id}__#{slug}"
+            file_name   = "#{folder_name}__ProfileData__.json"
+            record_dir  = File.join(lib_root, '06__Profiles', series_dir, folder_name)
+            json_path   = File.join(record_dir, file_name)
+            cad_rel     = "ServerData__SourceCadFiles/#{folder_name}__.skp"
+            cad_abs     = File.join(record_dir, cad_rel)
+
+            origin_pt, warnings = self.Na__ComponentEditorTools__ResolveDefinitionOrigin(definition)
+            profile_2d, lantern_plan_top, default_mat, default_edge, prof_warns = self.Na__ComponentEditorTools__ExtractProfile2d(definition, origin_pt, args)
+            warnings.concat(prof_warns)
+
+            stub_len_mm = (args['reference_stub_mm'] || profile_2d['Profile__ReferenceStubLengthMm'] || 300.0).to_f
+            stub_len_mm = 300.0 if stub_len_mm < 1.0
+            profile_2d['Profile__ReferenceStubLengthMm'] = stub_len_mm.round(2)
+
+            temp_doc_for_stub = {
+                'DetailAsset__Record__Specification' => {
+                    'Spec__DefaultFaceMat' => (args['default_face_mat'] || default_mat).to_s,
+                    'Spec__DefaultEdgeMat' => (args['default_edge_mat'] || default_edge).to_s
+                },
+                'DetailAsset__Record__Profile2d' => profile_2d
+            }
+            geom_block = self.Na__ComponentEditorTools__BuildGeometry3dFromProfileSweep(
+                temp_doc_for_stub,
+                {
+                    'Sweep__StartSuMm'         => [0.0, 0.0, 0.0],
+                    'Sweep__EndSuMm'           => [0.0, 0.0, stub_len_mm],
+                    'Sweep__UpSuVector'        => [0.0, 1.0, 0.0],
+                    'Sweep__ShowStartCapEdges' => true,
+                    'Sweep__ShowEndCapEdges'   => true
+                }
+            )
+
+            p_bounds  = profile_2d['Profile__BoundsMm'] || {}
+            min_xy    = Array(p_bounds['MinMm'] || [0.0, 0.0])
+            max_xy    = Array(p_bounds['MaxMm'] || [0.0, 0.0])
+            width_mm  = (p_bounds['WidthAcrossMm']  || (max_xy[0].to_f - min_xy[0].to_f)).to_f.round(2)
+            depth_mm  = (p_bounds['DepthOutwardMm'] || (max_xy[1].to_f - min_xy[1].to_f)).to_f.round(2)
+            height_mm = stub_len_mm.round(2)
+            bounds_min = [min_xy[0].to_f.round(3), min_xy[1].to_f.round(3), 0.0]
+            bounds_max = [max_xy[0].to_f.round(3), max_xy[1].to_f.round(3), height_mm]
+
+            top_segs   = Array(profile_2d['Profile__PerimeterEdges']).reject { |pe| pe['Edge__IsHidden'] }.map { |pe| [pe['Edge__StartMm'], pe['Edge__EndMm']] }
+            front_segs = []
+            right_segs = []
+            Array(geom_block['Geometry__Edges']).each do |ed|
+                next unless ed['Edge__IsDisplayed']
+                s3 = ed['Edge__StartMm']
+                e3 = ed['Edge__EndMm']
+                front_segs << [[s3[0].round(2), s3[2].round(2)], [e3[0].round(2), e3[2].round(2)]] unless (s3[0] - e3[0]).abs < 1.0e-4 && (s3[2] - e3[2]).abs < 1.0e-4
+                right_segs << [[s3[1].round(2), s3[2].round(2)], [e3[1].round(2), e3[2].round(2)]] unless (s3[1] - e3[1]).abs < 1.0e-4 && (s3[2] - e3[2]).abs < 1.0e-4
+            end
+            views_2d = {
+                'Views2d__FrontElevation' => self.Na__ComponentEditorTools__BuildView2dEntry('Front Elevation', 'Screen X = +X, Screen Y = +Z', front_segs),
+                'Views2d__RightElevation' => self.Na__ComponentEditorTools__BuildView2dEntry('Right Elevation', 'Screen X = +Y, Screen Y = +Z', right_segs),
+                'Views2d__TopPlan'        => self.Na__ComponentEditorTools__BuildView2dEntry('Top Plan (1:1 Section)', 'Screen X = +X (Across), Screen Y = +Y (Outward)', top_segs)
+            }
+
+            today        = self.Na__ComponentEditorTools__TodayUk
+            existing_doc = self.Na__ComponentEditorTools__ReadJsonSafe(json_path)
+            is_sub_part  = if args.key?('is_sub_part')
+                               !!args['is_sub_part']
+                           else
+                               !!(existing_doc && existing_doc.dig('DetailAsset__Record__Identity', 'Identity__IsSubPart'))
+                           end
+
+            cls_def   = self.Na__ComponentEditorTools__DefaultClassification(vale_id, tier)
+            shelf_val = self.Na__ComponentEditorTools__NormaliseShelf(args['shelf'] || cls_def['shelf'])
+            summary_txt = (args['summary'] || "#{title} 2D cross-section profile anchored to 00__OriginPoint (03 - Datum).").to_s
+
+            identity_block = {
+                'Identity__ValeId'       => vale_id,
+                'Identity__Tier'         => tier,
+                'Identity__Name'         => title,
+                'Identity__Slug'         => slug,
+                'Identity__Summary'      => summary_txt,
+                'Identity__Shelf'        => shelf_val,
+                'Identity__Collection'   => (args['collection'] || cls_def['collection']).to_s,
+                'Identity__Range'        => (args['range'] || cls_def['range']).to_s,
+                'Identity__Status'       => (args['status'] || 'Under Review').to_s,
+                'Identity__Version'      => (args['version'] || '1.0.0').to_s,
+                'Identity__ApprovedBy'   => (args['approved_by'] || 'USR00000001').to_s,
+                'Identity__ApprovedOn'   => today,
+                'Identity__ThumbnailUrl' => args['thumbnail_url']
+            }
+            identity_block['Identity__Keywords']  = Array(args['keywords']) if args['keywords']
+            identity_block['Identity__IsSubPart'] = true if is_sub_part
+
+            doc = {
+                'DetailAsset__Record__Schema' => 'ObjectLibrary__Schema__UnifiedAsset__0.0.2',
+                'DetailAsset__Record__Meta' => {
+                    'Meta__FileName'      => file_name,
+                    'Meta__SchemaVersion' => 2,
+                    'Meta__Version'       => (args['version'] || '1.0.0').to_s,
+                    'Meta__Created'       => today,
+                    'Meta__Author'        => (args['author'] || 'Adam Noble - Noble Architecture').to_s
+                },
+                'DetailAsset__Record__Identity' => identity_block,
+                'DetailAsset__Record__Specification' => {
+                    'Spec__Summary'          => summary_txt,
+                    'Spec__GeometryNote'     => (args['geometry_note'] || '2D cross-section profile anchored to 03 - Datum with deterministic 300 mm +Z reference extrusion.').to_s,
+                    'Spec__ResourceIds'      => Array(args['resource_ids'] || []),
+                    'Spec__DefaultFaceMat'   => (args['default_face_mat'] || default_mat).to_s,
+                    'Spec__DefaultEdgeMat'   => (args['default_edge_mat'] || default_edge).to_s,
+                    'Spec__WidthMm'          => width_mm,
+                    'Spec__DepthMm'          => depth_mm,
+                    'Spec__HeightMm'         => height_mm,
+                    'Spec__Parameters'       => Array(args['parameters'] || []),
+                    'Spec__SectionProfileMm' => "#{width_mm.round(1)} x #{depth_mm.round(1)}"
+                },
+                'DetailAsset__Record__OriginAndBounds' => {
+                    'Origin__MarkerName' => NA_ORIGIN_MARKER_NAME,
+                    'Origin__Frame'      => 'SketchUpMm_ZUp',
+                    'Bounds__MinMm'      => bounds_min,
+                    'Bounds__MaxMm'      => bounds_max
+                },
+                'DetailAsset__Record__Profile2d'  => profile_2d,
+                'DetailAsset__Record__Views2d'    => views_2d,
+                'DetailAsset__Record__Geometry3d' => geom_block,
+                'Na__Asset__Plan2D__Top'          => lantern_plan_top,
+                'DetailAsset__Record__SourceFiles' => {
+                    'Source__FolderNote'   => 'ServerData__SourceCadFiles is 404-shielded from direct public URLs and Client Share Links; downloadable by signed-in Employees via API X-Accel-Redirect.',
+                    'Source__SketchUpFile' => cad_rel,
+                    'Source__Cad2dFile'    => "ServerData__SourceCadFiles/#{folder_name}__.dxf"
+                }
+            }
+
+            self.Na__ComponentEditorTools__EnsureDir(File.dirname(cad_abs))
+            File.write(self.Na__ComponentEditorTools__IoPath(json_path), self.Na__ComponentEditorTools__FormatHouseJson(doc) + "\n", mode: 'w:UTF-8')
+
+            skp_saved = false
+            if args.fetch('save_skp', true) && definition.respond_to?(:save_as) && !definition.group?
+                skp_saved = self.Na__ComponentEditorTools__SaveSkpSafe(definition, cad_abs)
+            end
+
+            rel_record_path = "06__Profiles/#{series_dir}/#{folder_name}/#{file_name}"
+            has_skp         = skp_saved || self.Na__ComponentEditorTools__DirHasExt?(File.dirname(cad_abs), %w[.skp], [folder_name])
+            has_cad         = self.Na__ComponentEditorTools__DirHasExt?(File.dirname(cad_abs), %w[.dxf .dwg], [folder_name])
+            thumb_rel       = args['thumbnail_url'] || self.Na__ComponentEditorTools__DetectThumbnailRel(record_dir, lib_root, vale_id)
+
+            self.Na__ComponentEditorTools__UpsertMasterIndex(lib_root, {
+                'Item__ValeId'       => vale_id,
+                'Item__Tier'         => tier,
+                'Item__Name'         => title,
+                'Item__Subtitle'     => summary_txt,
+                'Item__Shelf'        => shelf_val,
+                'Item__Collection'   => identity_block['Identity__Collection'],
+                'Item__Range'        => identity_block['Identity__Range'],
+                'Item__Status'       => identity_block['Identity__Status'],
+                'Item__ApprovedOn'   => today,
+                'Item__DataPath'     => rel_record_path,
+                'Item__ThumbnailUrl' => thumb_rel,
+                'Item__SizeMm'       => [width_mm, depth_mm, height_mm],
+                'Item__ResourceIds'  => Array(doc['DetailAsset__Record__Specification']['Spec__ResourceIds'] || []),
+                'Item__PartCount'    => 1,
+                'Item__JointCount'   => 0,
+                'Item__IsSubPart'    => is_sub_part,
+                'Item__HasSkpSource' => has_skp,
+                'Item__HasCadSource' => has_cad,
+                'Item__Keywords'     => Array(args['keywords'] || [vale_id.downcase, slug.downcase, 'profile'])
+            })
+
+            {
+                'ok'           => true,
+                'vale_id'      => vale_id,
+                'tier'         => tier,
+                'json_path'    => json_path,
+                'record_path'  => rel_record_path,
+                'skp_saved'    => skp_saved,
+                'skp_path'     => skp_saved ? cad_abs : nil,
+                'region_count' => profile_2d['Profile__Regions'].length,
+                'edge_count'   => profile_2d['Profile__PerimeterEdges'].length,
+                'warnings'     => warnings
+            }
+        end
+        # ------------------------------------------------------------
+
+
         # FUNCTION | Export Nested SketchUp Assembly to Object Library 2.1
         # ------------------------------------------------------------
         def self.Na__ComponentEditorTools__ExportDetailAssembly(params = {})
@@ -390,10 +599,27 @@ module Na__ComponentEditorTools
                                existing_doc['DetailAssembly__Record__Configurator']
                            end
 
+            cls_def   = self.Na__ComponentEditorTools__DefaultClassification(vale_id, 'assembly')
+            shelf_val = self.Na__ComponentEditorTools__NormaliseShelf(args['shelf'] || cls_def['shelf'])
+            mechs     = if args['mechanisms'].is_a?(Array)
+                            args['mechanisms']
+                        elsif existing_doc && existing_doc.dig('DetailAssembly__Record__Kinematics', 'Kinematics__Mechanisms').is_a?(Array)
+                            existing_doc.dig('DetailAssembly__Record__Kinematics', 'Kinematics__Mechanisms')
+                        end
+
+            kin_block = {
+                'Kinematics__HoverPromptsEnabled' => true,
+                'Kinematics__ExplodeEnabled'      => true,
+                'Kinematics__ExplodeLabel'        => (args['explode_label'] || 'Explode Detail Assembly').to_s,
+                'Kinematics__Joints'              => joints
+            }
+            kin_block['Kinematics__Mechanisms'] = mechs if mechs
+
             doc = {
+                'DetailAssembly__Record__Schema' => 'ObjectLibrary__Schema__AssemblyDetail__0.0.2',
                 'DetailAssembly__Record__Meta' => {
                     'Meta__FileName'      => file_name,
-                    'Meta__SchemaVersion' => 1,
+                    'Meta__SchemaVersion' => 2,
                     'Meta__Version'       => (args['version'] || '0.0.1').to_s,
                     'Meta__Created'       => today,
                     'Meta__Author'        => (args['author'] || 'Adam Noble - Noble Architecture').to_s
@@ -403,25 +629,20 @@ module Na__ComponentEditorTools
                     'Identity__Tier'         => 'assembly',
                     'Identity__Name'         => title,
                     'Identity__Subtitle'     => (args['subtitle'] || "#{title} authored in SketchUp 2027.").to_s,
-                    'Identity__Shelf'        => (args['shelf'] || self.Na__ComponentEditorTools__DefaultClassification(vale_id, 'assembly')['shelf']).to_s,
-                    'Identity__Collection'   => (args['collection'] || self.Na__ComponentEditorTools__DefaultClassification(vale_id, 'assembly')['collection']).to_s,
-                    'Identity__Range'        => (args['range'] || self.Na__ComponentEditorTools__DefaultClassification(vale_id, 'assembly')['range']).to_s,
+                    'Identity__Shelf'        => shelf_val,
+                    'Identity__Collection'   => (args['collection'] || cls_def['collection']).to_s,
+                    'Identity__Range'        => (args['range'] || cls_def['range']).to_s,
                     'Identity__Departments'  => Array(args['departments'] || %w[Concept Technical Production Sales]),
-                    'Identity__Status'       => (args['status'] || 'Approved Standard').to_s,
+                    'Identity__Status'       => (args['status'] || 'Under Review').to_s,
                     'Identity__ApprovedBy'   => (args['approved_by'] || 'USR00000001').to_s,
                     'Identity__ApprovedOn'   => today,
                     'Identity__Keywords'     => Array(args['keywords'] || [vale_id.downcase, slug.downcase, 'detail']),
                     'Identity__ThumbnailUrl' => args['thumbnail_url']
                 },
-                'DetailAssembly__Record__Nodes' => nodes,
-                'DetailAssembly__Record__Kinematics' => {
-                    'Kinematics__HoverPromptsEnabled' => true,
-                    'Kinematics__ExplodeEnabled'      => true,
-                    'Kinematics__ExplodeLabel'        => (args['explode_label'] || 'Explode Detail Assembly').to_s,
-                    'Kinematics__Joints'              => joints
-                },
-                'DetailAssembly__Record__Callouts' => Array(args['callouts'] || []),
-                'DetailAssembly__Record__Scenes'   => Array(args['scenes'] || []),
+                'DetailAssembly__Record__Nodes'      => nodes,
+                'DetailAssembly__Record__Kinematics' => kin_block,
+                'DetailAssembly__Record__Callouts'   => Array(args['callouts'] || []),
+                'DetailAssembly__Record__Scenes'     => Array(args['scenes'] || []),
                 'DetailAssembly__Record__SourceFiles' => {
                     'Source__SketchUpFile' => cad_rel,
                     'Source__Cad2dFile'    => "ServerData__SourceCadFiles/#{folder_name}__.dxf"
@@ -440,7 +661,8 @@ module Na__ComponentEditorTools
             rel_record_path = "04__Assemblies/#{series_dir}/#{folder_name}/#{file_name}"
             part_nodes      = nodes.select { |n| n.is_a?(Hash) && !n['Node__RefValeId'].to_s.strip.empty? }
             cfg_refs        = if cfg_blk
-                                  %w[Configurator__VerticalBarRefId Configurator__HorizontalBarRefId].map { |k| cfg_blk[k].to_s.strip }.reject(&:empty?)
+                                  (%w[Configurator__VerticalBarRefId Configurator__HorizontalBarRefId].map { |k| cfg_blk[k].to_s.strip } +
+                                   Array(cfg_blk['Configurator__ExtraAssetRefs']).map { |r| r.to_s.strip }).reject(&:empty?)
                               else
                                   []
                               end
@@ -535,15 +757,23 @@ module Na__ComponentEditorTools
                 op_started = true
 
                 if is_assembly
+                    discrete_refs = {}
+                    Array(doc['DetailAssembly__Record__Nodes']).each do |node|
+                        next if node['Node__Kind'].to_s == 'ProfileSweepInstance'
+                        r_id = node['Node__RefValeId'].to_s.strip
+                        discrete_refs[r_id] = true unless r_id.empty?
+                    end
                     built_defs_by_id = {}
                     part_docs.each do |ref_id, entry|
-                        built_defs_by_id[ref_id] = self.Na__ComponentEditorTools__BuildAssetDefinitionInModel(
-                            model, entry[:doc], palette, args.fetch('rebuild_existing', false)
-                        )
+                        if discrete_refs[ref_id]
+                            built_defs_by_id[ref_id] = self.Na__ComponentEditorTools__BuildAssetDefinitionInModel(
+                                model, entry[:doc], palette, args.fetch('rebuild_existing', false)
+                            )
+                        end
                         rebuilt_parts << ref_id
                     end
                     built_def = self.Na__ComponentEditorTools__BuildAssemblyDefinitionInModel(
-                        model, doc, built_defs_by_id, palette
+                        model, doc, built_defs_by_id, palette, part_docs
                     )
                 else
                     built_def = self.Na__ComponentEditorTools__BuildAssetDefinitionInModel(
@@ -899,22 +1129,85 @@ module Na__ComponentEditorTools
                     next
                 end
 
-                pos_mm, rot_deg, scale_xyz = self.Na__ComponentEditorTools__DecomposeTransformSu(ent.transformation, parent_uid.nil? ? origin_pt : Geom::Point3d.new(0, 0, 0))
-                part_code = self.Na__ComponentEditorTools__ExtractCode(dname)
+                local_ref_pt = parent_uid.nil? ? origin_pt : Geom::Point3d.new(0, 0, 0)
+                pos_mm, rot_deg, scale_xyz = self.Na__ComponentEditorTools__DecomposeTransformSu(ent.transformation, local_ref_pt)
+                attr_ref  = ent.respond_to?(:get_attribute) ? ent.get_attribute(NA_DETAIL_ATTR_DICT, 'RefValeId').to_s.strip : ''
+                part_code = attr_ref
+                part_code = self.Na__ComponentEditorTools__ExtractCode(dname) if part_code.empty?
                 part_code = self.Na__ComponentEditorTools__ExtractCode(ename) if part_code.empty?
 
-                if !part_code.empty? && ent.is_a?(Sketchup::ComponentInstance)
+                raw_swp_attr = ent.respond_to?(:get_attribute) ? ent.get_attribute(NA_DETAIL_ATTR_DICT, 'Node__Sweep') : nil
+                is_profile_sweep = (!raw_swp_attr.to_s.strip.empty?) ||
+                                   (!part_code.empty? && self.Na__ComponentEditorTools__ProfileCodeOrIndexed?(lib_root, part_code))
+
+                if is_profile_sweep && !part_code.empty?
                     if args.fetch('export_child_parts', true) && !exported_defs[part_code]
-                        res = self.Na__ComponentEditorTools__ExportDetailAsset(
+                        existing_prf = self.Na__ComponentEditorTools__FindRecordPath(lib_root, part_code)
+                        if existing_prf
+                            exported_defs[part_code] = existing_prf
+                        elsif ent.is_a?(Sketchup::ComponentInstance)
+                            prf_opts = {
+                                'library_root'      => lib_root,
+                                'definition_object' => ent.definition,
+                                'vale_id'           => part_code,
+                                'status'            => args['status'] || 'Under Review',
+                                'save_skp'          => args.fetch('save_skp', true)
+                            }
+                            prf_opts['shelf']      = args['shelf']      if args['shelf']
+                            prf_opts['collection'] = args['collection'] if args['collection']
+                            prf_opts['range']      = args['range']      if args['range']
+                            res = self.Na__ComponentEditorTools__ExportDetailProfile(prf_opts)
+                            exported_defs[part_code] = res['record_path']
+                        end
+                    end
+
+                    sweep_spec = self.Na__ComponentEditorTools__ResolveOrExtractSweep(ent, raw_swp_attr, local_ref_pt)
+                    saved_uid  = ent.respond_to?(:get_attribute) ? ent.get_attribute(NA_DETAIL_ATTR_DICT, 'NodeUid').to_s.strip : ''
+                    if !saved_uid.empty? && !saved_uid.start_with?('CFG-') && nodes.none? { |n| n['Node__Uid'] == saved_uid }
+                        uid = saved_uid
+                    else
+                        uid_counts[part_code] += 1
+                        uid = "SWP-#{part_code}-#{format('%02d', uid_counts[part_code])}"
+                    end
+
+                    c_pt = ent.bounds.center
+                    c_mm = [
+                        (c_pt.x - origin_pt.x) * NA_INCH_TO_MM,
+                        (c_pt.y - origin_pt.y) * NA_INCH_TO_MM,
+                        (c_pt.z - origin_pt.z) * NA_INCH_TO_MM
+                    ]
+                    ex_mm = [
+                        ((c_mm[0] - asm_centre_mm[0]) * 0.35).round(1),
+                        ((c_mm[1] - asm_centre_mm[1]) * 0.35).round(1),
+                        ((c_mm[2] - asm_centre_mm[2]) * 0.35).round(1)
+                    ]
+
+                    nodes << {
+                        'Node__Uid'             => uid,
+                        'Node__ParentUid'       => parent_uid,
+                        'Node__Kind'            => 'ProfileSweepInstance',
+                        'Node__RefValeId'       => part_code,
+                        'Node__Label'           => self.Na__ComponentEditorTools__HumanizeSlug(self.Na__ComponentEditorTools__ExtractSlug(label_raw, part_code)),
+                        'Node__Quantity'        => 1,
+                        'Node__PositionSuMm'    => [0.0, 0.0, 0.0],
+                        'Node__RotationSuDeg'   => [0.0, 0.0, 0.0],
+                        'Node__Scale'           => [1.0, 1.0, 1.0],
+                        'Node__ExplodeOffsetMm' => ex_mm,
+                        'Node__Sweep'           => sweep_spec
+                    }
+                elsif !part_code.empty? && ent.is_a?(Sketchup::ComponentInstance)
+                    if args.fetch('export_child_parts', true) && !exported_defs[part_code]
+                        child_opts = {
                             'library_root'      => lib_root,
                             'definition_object' => ent.definition,
                             'vale_id'           => part_code,
-                            'shelf'             => args['shelf'] || 'Openings',
-                            'collection'        => args['collection'] || 'Doors and Windows',
-                            'range'             => args['range'] || 'Casement Window Details',
-                            'status'            => args['status'] || 'Approved Standard',
+                            'status'            => args['status'] || 'Under Review',
                             'save_skp'          => args.fetch('save_skp', true)
-                        )
+                        }
+                        child_opts['shelf']      = args['shelf']      if args['shelf']
+                        child_opts['collection'] = args['collection'] if args['collection']
+                        child_opts['range']      = args['range']      if args['range']
+                        res = self.Na__ComponentEditorTools__ExportDetailAsset(child_opts)
                         exported_defs[part_code] = res['record_path']
                     end
 
@@ -977,6 +1270,845 @@ module Na__ComponentEditorTools
         end
 
 
+        # ---------------------------------------------------------------------
+        # REGION | 2D Profile Extraction, Ear-Clipping & 3D Manifold Sweep (Ruby)
+        # ---------------------------------------------------------------------
+
+        def self.Na__ComponentEditorTools__ProfileCodeOrIndexed?(lib_root, part_code)
+            vid = part_code.to_s.strip
+            return false if vid.empty?
+            return true if vid.start_with?('PRF-', '44_2', '45_2', '46_1', '47_2', '48_2', '49_1')
+            rec = self.Na__ComponentEditorTools__FindRecordPath(lib_root, vid)
+            return true if rec && rec.to_s.end_with?('__ProfileData__.json')
+            false
+        end
+
+
+        def self.Na__ComponentEditorTools__ResolveOrExtractSweep(ent, raw_swp_attr, ref_origin_pt)
+            xf = ent.transformation
+            if raw_swp_attr && !raw_swp_attr.to_s.strip.empty?
+                parsed = JSON.parse(raw_swp_attr.to_s) rescue nil
+                if parsed.is_a?(Hash) && parsed['Sweep__StartSuMm'].is_a?(Array) && parsed['Sweep__EndSuMm'].is_a?(Array)
+                    return self.Na__ComponentEditorTools__TransformSweepSpec(parsed, xf, ref_origin_pt)
+                end
+            end
+            self.Na__ComponentEditorTools__ExtractSweepFromEntity(ent, ref_origin_pt)
+        end
+
+
+        def self.Na__ComponentEditorTools__TransformSweepSpec(swp, xf, ref_origin_pt)
+            a = xf.to_a
+            is_ident_rot = (a[0] - 1.0).abs < 1e-6 && (a[5] - 1.0).abs < 1e-6 && (a[10] - 1.0).abs < 1e-6 &&
+                           a[1].abs < 1e-6 && a[2].abs < 1e-6 && a[4].abs < 1e-6 && a[6].abs < 1e-6 && a[8].abs < 1e-6 && a[9].abs < 1e-6
+            dx_mm = ((a[12] - ref_origin_pt.x) * NA_INCH_TO_MM)
+            dy_mm = ((a[13] - ref_origin_pt.y) * NA_INCH_TO_MM)
+            dz_mm = ((a[14] - ref_origin_pt.z) * NA_INCH_TO_MM)
+            return swp if is_ident_rot && dx_mm.abs < 1e-4 && dy_mm.abs < 1e-4 && dz_mm.abs < 1e-4
+
+            xform_pt = lambda do |pt_mm|
+                pt_in = Geom::Point3d.new(pt_mm[0].to_f * NA_MM_TO_INCH, pt_mm[1].to_f * NA_MM_TO_INCH, pt_mm[2].to_f * NA_MM_TO_INCH).transform(xf)
+                [
+                    ((pt_in.x - ref_origin_pt.x) * NA_INCH_TO_MM).round(3),
+                    ((pt_in.y - ref_origin_pt.y) * NA_INCH_TO_MM).round(3),
+                    ((pt_in.z - ref_origin_pt.z) * NA_INCH_TO_MM).round(3)
+                ]
+            end
+            xform_vec = lambda do |vec|
+                v = Geom::Vector3d.new(vec[0].to_f, vec[1].to_f, vec[2].to_f).transform(xf)
+                v.normalize! if v.length > 1e-8
+                [v.x.round(6), v.y.round(6), v.z.round(6)]
+            end
+
+            out = Marshal.load(Marshal.dump(swp))
+            out['Sweep__StartSuMm']  = xform_pt.call(out['Sweep__StartSuMm'])
+            out['Sweep__EndSuMm']    = xform_pt.call(out['Sweep__EndSuMm'])
+            out['Sweep__UpSuVector'] = xform_vec.call(out['Sweep__UpSuVector']) if out['Sweep__UpSuVector'].is_a?(Array)
+            %w[Sweep__StartCutPlane Sweep__EndCutPlane].each do |pk|
+                next unless out[pk].is_a?(Hash)
+                out[pk]['PointSuMm']      = xform_pt.call(out[pk]['PointSuMm']) if out[pk]['PointSuMm'].is_a?(Array)
+                out[pk]['NormalSuVector'] = xform_vec.call(out[pk]['NormalSuVector']) if out[pk]['NormalSuVector'].is_a?(Array)
+            end
+            out
+        end
+
+
+        def self.Na__ComponentEditorTools__ExtractSweepFromEntity(ent, ref_origin_pt)
+            xf       = ent.transformation
+            sub_ents = ent.is_a?(Sketchup::Group) ? ent.entities : ent.definition.entities
+            along_v  = Geom::Vector3d.new(0, 0, 1).transform(xf)
+            along_v.normalize! if along_v.length > 1e-8
+            up_v     = Geom::Vector3d.new(0, 1, 0).transform(xf)
+            up_v.normalize! if up_v.length > 1e-8
+
+            local_o_w = Geom::Point3d.new(0, 0, 0).transform(xf)
+            base_mm   = [
+                (local_o_w.x - ref_origin_pt.x) * NA_INCH_TO_MM,
+                (local_o_w.y - ref_origin_pt.y) * NA_INCH_TO_MM,
+                (local_o_w.z - ref_origin_pt.z) * NA_INCH_TO_MM
+            ]
+            ax = [along_v.x.to_f, along_v.y.to_f, along_v.z.to_f]
+
+            t_vals    = []
+            cap_faces = []
+            sub_ents.each do |child|
+                next unless child.is_a?(Sketchup::Face)
+                pm = child.mesh(0)
+                next unless pm && pm.count_points > 0
+                ft = []
+                (1..pm.count_points).each do |pi|
+                    pw = pm.point_at(pi).transform(xf)
+                    pmm = [
+                        (pw.x - ref_origin_pt.x) * NA_INCH_TO_MM,
+                        (pw.y - ref_origin_pt.y) * NA_INCH_TO_MM,
+                        (pw.z - ref_origin_pt.z) * NA_INCH_TO_MM
+                    ]
+                    d = (pmm[0] - base_mm[0]) * ax[0] + (pmm[1] - base_mm[1]) * ax[1] + (pmm[2] - base_mm[2]) * ax[2]
+                    t_vals << d
+                    ft << [d, pmm]
+                end
+                fn = child.normal.transform(xf)
+                fn.normalize! if fn.length > 1e-8
+                dot_a = fn.x * ax[0] + fn.y * ax[1] + fn.z * ax[2]
+                if dot_a.abs >= 0.20 && !ft.empty?
+                    avg_t = ft.sum { |pair| pair[0] } / ft.length.to_f
+                    cap_faces << { :t => avg_t, :pt => ft[0][1], :n => [fn.x.round(6), fn.y.round(6), fn.z.round(6)], :dot => dot_a }
+                end
+            end
+
+            t_min = t_vals.empty? ? 0.0   : t_vals.min
+            t_max = t_vals.empty? ? 300.0 : t_vals.max
+            t_max = t_min + 300.0 if (t_max - t_min) < 0.5
+
+            start_mm = [(base_mm[0] + ax[0] * t_min).round(3), (base_mm[1] + ax[1] * t_min).round(3), (base_mm[2] + ax[2] * t_min).round(3)]
+            end_mm   = [(base_mm[0] + ax[0] * t_max).round(3), (base_mm[1] + ax[1] * t_max).round(3), (base_mm[2] + ax[2] * t_max).round(3)]
+
+            swp = {
+                'Sweep__StartSuMm'         => start_mm,
+                'Sweep__EndSuMm'           => end_mm,
+                'Sweep__UpSuVector'        => [up_v.x.round(6), up_v.y.round(6), up_v.z.round(6)],
+                'Sweep__DatumOffsetMm'     => [0.0, 0.0],
+                'Sweep__FlipAcrossX'       => false,
+                'Sweep__ShowStartCapEdges' => true,
+                'Sweep__ShowEndCapEdges'   => true
+            }
+
+            if cap_faces.length >= 2
+                f_start = cap_faces.min_by { |cf| cf[:t] }
+                f_end   = cap_faces.max_by { |cf| cf[:t] }
+                if f_start && f_start[:dot].abs < 0.9995
+                    swp['Sweep__StartCutPlane'] = { 'PointSuMm' => f_start[:pt].map { |v| v.round(3) }, 'NormalSuVector' => f_start[:n] }
+                end
+                if f_end && f_end[:dot].abs < 0.9995
+                    swp['Sweep__EndCutPlane']   = { 'PointSuMm' => f_end[:pt].map { |v| v.round(3) }, 'NormalSuVector' => f_end[:n] }
+                end
+            end
+            swp
+        end
+
+
+        def self.Na__ComponentEditorTools__SignedArea2d(ring)
+            return 0.0 if ring.length < 3
+            sum = 0.0
+            ring.each_with_index do |p0, idx|
+                p1 = ring[(idx + 1) % ring.length]
+                sum += p0[0] * p1[1] - p1[0] * p0[1]
+            end
+            sum * 0.5
+        end
+
+
+        def self.Na__ComponentEditorTools__CleanRing2d(raw_pts, want_ccw)
+            pts = []
+            Array(raw_pts).each do |p|
+                x = p[0].to_f.round(3)
+                y = p[1].to_f.round(3)
+                if !pts.empty? && Math.hypot(x - pts.last[0], y - pts.last[1]) <= 0.005
+                    next
+                end
+                pts << [x, y]
+            end
+            if pts.length > 2 && Math.hypot(pts.first[0] - pts.last[0], pts.first[1] - pts.last[1]) <= 0.005
+                pts.pop
+            end
+            return [] if pts.length < 3
+            area = self.Na__ComponentEditorTools__SignedArea2d(pts)
+            pts.reverse! if (want_ccw && area < 0.0) || (!want_ccw && area > 0.0)
+            pts
+        end
+
+
+        def self.Na__ComponentEditorTools__TriangulateProfileRegion2d(outer_ring, hole_rings)
+            outer = self.Na__ComponentEditorTools__CleanRing2d(outer_ring, true)
+            return [[], []] if outer.length < 3
+
+            verts_2d = outer.map { |p| [p[0], p[1]] }
+            poly_ix  = (0...outer.length).to_a
+
+            holes = []
+            Array(hole_rings).each do |hr|
+                ch = self.Na__ComponentEditorTools__CleanRing2d(hr, false)
+                next if ch.length < 3
+                start_ix = verts_2d.length
+                max_x    = -1.0e18
+                rm_local = 0
+                ch.each_with_index do |pt, k|
+                    verts_2d << [pt[0], pt[1]]
+                    if pt[0] > max_x
+                        max_x    = pt[0]
+                        rm_local = k
+                    end
+                end
+                holes << { :start => start_ix, :count => ch.length, :max_x => max_x, :rm => rm_local }
+            end
+
+            orient_2d = lambda do |pa, pb, pc|
+                (pb[0] - pa[0]) * (pc[1] - pa[1]) - (pb[1] - pa[1]) * (pc[0] - pa[0])
+            end
+            proper_isect = lambda do |a, b, c, d|
+                o1 = orient_2d.call(a, b, c)
+                o2 = orient_2d.call(a, b, d)
+                o3 = orient_2d.call(c, d, a)
+                o4 = orient_2d.call(c, d, b)
+                (o1 * o2 < -1.0e-9) && (o3 * o4 < -1.0e-9)
+            end
+            pt_in_tri = lambda do |p, a, b, c|
+                orient_2d.call(a, b, p) >= -1.0e-8 &&
+                    orient_2d.call(b, c, p) >= -1.0e-8 &&
+                    orient_2d.call(c, a, p) >= -1.0e-8
+            end
+
+            holes.sort_by { |h| -h[:max_x] }.each do |hole|
+                hv_ix = hole[:start] + hole[:rm]
+                hp    = verts_2d[hv_ix]
+                best_pos  = 0
+                best_dist = 1.0e18
+                poly_ix.each_with_index do |cand_ix, pos_i|
+                    cp   = verts_2d[cand_ix]
+                    dist = Math.hypot(cp[0] - hp[0], cp[1] - hp[1])
+                    blocked = false
+                    poly_ix.each_with_index do |e0, j|
+                        e1 = poly_ix[(j + 1) % poly_ix.length]
+                        next if e0 == cand_ix || e1 == cand_ix
+                        if proper_isect.call(hp, cp, verts_2d[e0], verts_2d[e1])
+                            blocked = true
+                            break
+                        end
+                    end
+                    if !blocked && dist < best_dist
+                        best_dist = dist
+                        best_pos  = pos_i
+                    end
+                end
+
+                bridged = poly_ix[0..best_pos]
+                (0..hole[:count]).each do |k|
+                    bridged << (hole[:start] + ((hole[:rm] + k) % hole[:count]))
+                end
+                bridged << poly_ix[best_pos]
+                bridged.concat(poly_ix[(best_pos + 1)..] || [])
+                poly_ix = bridged
+            end
+
+            tris  = []
+            work  = poly_ix.dup
+            guard = work.length * work.length + 32
+
+            while work.length >= 3 && (guard -= 1) > 0
+                if work.length == 3
+                    a = verts_2d[work[0]]; b = verts_2d[work[1]]; c = verts_2d[work[2]]
+                    tris.concat([work[0], work[1], work[2]]) if orient_2d.call(a, b, c).abs > 1.0e-7
+                    break
+                end
+
+                clipped = false
+                work.each_index do |i|
+                    ia = work[(i - 1) % work.length]
+                    ib = work[i]
+                    ic = work[(i + 1) % work.length]
+                    a  = verts_2d[ia]; b = verts_2d[ib]; c = verts_2d[ic]
+                    next if orient_2d.call(a, b, c) <= 1.0e-7
+
+                    inside = work.any? do |ij|
+                        next false if ij == ia || ij == ib || ij == ic
+                        p = verts_2d[ij]
+                        next false if Math.hypot(p[0] - a[0], p[1] - a[1]) < 1.0e-5 ||
+                                      Math.hypot(p[0] - b[0], p[1] - b[1]) < 1.0e-5 ||
+                                      Math.hypot(p[0] - c[0], p[1] - c[1]) < 1.0e-5
+                        pt_in_tri.call(p, a, b, c)
+                    end
+                    next if inside
+
+                    tris.concat([ia, ib, ic])
+                    work.delete_at(i)
+                    clipped = true
+                    break
+                end
+
+                unless clipped
+                    drop_i = work.each_index.find do |i|
+                        a = verts_2d[work[(i - 1) % work.length]]
+                        b = verts_2d[work[i]]
+                        c = verts_2d[work[(i + 1) % work.length]]
+                        orient_2d.call(a, b, c).abs <= 1.0e-7
+                    end
+                    break unless drop_i
+                    work.delete_at(drop_i)
+                end
+            end
+
+            [verts_2d, tris]
+        end
+
+
+        def self.Na__ComponentEditorTools__ExtractProfile2d(definition, origin_pt, args = {})
+            warnings      = []
+            horiz_faces   = []
+            chord_2d_meta = {}
+            vert_edge_meta = {}
+            mat_counts    = Hash.new(0)
+            edge_counts   = Hash.new(0)
+
+            pt2_key  = lambda { |x, y| "#{(x * 50.0).round}:#{(y * 50.0).round}" }
+            seg2_key = lambda do |p0, p1|
+                k0 = pt2_key.call(p0[0], p0[1])
+                k1 = pt2_key.call(p1[0], p1[1])
+                k0 < k1 ? "#{k0}|#{k1}" : "#{k1}|#{k0}"
+            end
+
+            walk = lambda do |ents, xf|
+                ents.each do |ent|
+                    if ent.is_a?(Sketchup::Group) || ent.is_a?(Sketchup::ComponentInstance)
+                        next if self.Na__ComponentEditorTools__HelperContainer?(ent)
+                        sub = ent.is_a?(Sketchup::Group) ? ent.entities : ent.definition.entities
+                        walk.call(sub, xf * ent.transformation)
+                    elsif ent.is_a?(Sketchup::Face)
+                        next if ent.hidden?
+                        nw = ent.normal.transform(xf)
+                        nw.normalize! if nw.length > 1.0e-8
+                        next unless nw.z.abs >= 0.92
+
+                        raw_outer = if ent.respond_to?(:outer_loop) && ent.outer_loop
+                                        ent.outer_loop.vertices.map do |v|
+                                            pw = v.position.transform(xf)
+                                            [
+                                                ((pw.x - origin_pt.x) * NA_INCH_TO_MM).round(3),
+                                                ((pw.y - origin_pt.y) * NA_INCH_TO_MM).round(3),
+                                                ((pw.z - origin_pt.z) * NA_INCH_TO_MM).round(3)
+                                            ]
+                                        end
+                                    else
+                                        pm = ent.mesh(0)
+                                        (1..(pm ? pm.count_points : 0)).map do |pi|
+                                            pw = pm.point_at(pi).transform(xf)
+                                            [
+                                                ((pw.x - origin_pt.x) * NA_INCH_TO_MM).round(3),
+                                                ((pw.y - origin_pt.y) * NA_INCH_TO_MM).round(3),
+                                                ((pw.z - origin_pt.z) * NA_INCH_TO_MM).round(3)
+                                            ]
+                                        end
+                                    end
+                        next if raw_outer.length < 3
+                        avg_z = raw_outer.sum { |p| p[2] } / raw_outer.length.to_f
+
+                        raw_holes = []
+                        if ent.respond_to?(:loops) && ent.loops && ent.loops.length > 1
+                            (ent.loops - [ent.outer_loop]).each do |hlp|
+                                hpts = hlp.vertices.map do |v|
+                                    pw = v.position.transform(xf)
+                                    [
+                                        ((pw.x - origin_pt.x) * NA_INCH_TO_MM).round(3),
+                                        ((pw.y - origin_pt.y) * NA_INCH_TO_MM).round(3)
+                                    ]
+                                end
+                                raw_holes << hpts if hpts.length >= 3
+                            end
+                        end
+
+                        horiz_faces << {
+                            :face  => ent,
+                            :z_mm  => avg_z,
+                            :outer => raw_outer.map { |p| [p[0], p[1]] },
+                            :holes => raw_holes
+                        }
+                    elsif ent.is_a?(Sketchup::Edge)
+                        p1 = ent.start.position.transform(xf)
+                        p2 = ent.end.position.transform(xf)
+                        x1 = ((p1.x - origin_pt.x) * NA_INCH_TO_MM).round(3)
+                        y1 = ((p1.y - origin_pt.y) * NA_INCH_TO_MM).round(3)
+                        z1 = ((p1.z - origin_pt.z) * NA_INCH_TO_MM).round(3)
+                        x2 = ((p2.x - origin_pt.x) * NA_INCH_TO_MM).round(3)
+                        y2 = ((p2.y - origin_pt.y) * NA_INCH_TO_MM).round(3)
+                        z2 = ((p2.z - origin_pt.z) * NA_INCH_TO_MM).round(3)
+
+                        emat = ent.material ? ent.material.name.to_s : 'MTE102__LineColour__SoftBlack__L20'
+                        edge_counts[emat] += 1 unless emat.empty?
+                        chex = if ent.material && ent.material.color
+                                   c = ent.material.color
+                                   format('#%02x%02x%02x', c.red.to_i, c.green.to_i, c.blue.to_i)
+                               else
+                                   '#333333'
+                               end
+                        info = {
+                            :mat    => emat,
+                            :hex    => chex,
+                            :soft   => ent.soft?,
+                            :smooth => ent.smooth?,
+                            :hidden => ent.hidden?
+                        }
+
+                        if Math.hypot(x2 - x1, y2 - y1) <= 0.15 && (z2 - z1).abs >= 0.5
+                            vert_edge_meta[pt2_key.call(x1, y1)] = info
+                        elsif (z2 - z1).abs <= 0.25 && Math.hypot(x2 - x1, y2 - y1) > 0.01
+                            chord_2d_meta[seg2_key.call([x1, y1], [x2, y2])] ||= info
+                        end
+                    end
+                end
+            end
+
+            walk.call(definition.entities, Geom::Transformation.new)
+
+            if horiz_faces.empty?
+                raise Na__McpOperationsError.new(
+                    'invalid_params',
+                    'No horizontal XY cross-section face found in profile definition.',
+                    'Author a flat Z=0 cross-section face or a vertical +Z extruded reference stub anchored at 00__OriginPoint.'
+                )
+            end
+
+            z_min = horiz_faces.map { |f| f[:z_mm] }.min
+            z_max = horiz_faces.map { |f| f[:z_mm] }.max
+            stub_detected = (z_max - z_min) >= 0.5 ? (z_max - z_min).round(2) : 300.0
+
+            selected_faces = if (z_max - z_min) >= 0.5
+                                 low_grp  = horiz_faces.select { |f| (f[:z_mm] - z_min).abs <= 0.5 }
+                                 high_grp = horiz_faces.select { |f| (f[:z_mm] - z_max).abs <= 0.5 }
+                                 low_area  = low_grp.sum  { |f| self.Na__ComponentEditorTools__SignedArea2d(f[:outer]).abs }
+                                 high_area = high_grp.sum { |f| self.Na__ComponentEditorTools__SignedArea2d(f[:outer]).abs }
+                                 if (low_area - high_area).abs <= 1.0e-2
+                                     z_min.abs <= z_max.abs ? low_grp : high_grp
+                                 else
+                                     low_area >= high_area ? low_grp : high_grp
+                                 end
+                             else
+                                 horiz_faces
+                             end
+
+            slot_map = args['slot_tags'].is_a?(Hash) ? self.Na__ComponentEditorTools__StringKeys(args['slot_tags']) : {}
+            regions         = []
+            perim_edges     = []
+            seen_perim      = {}
+            lantern_paths   = []
+            all_xs          = []
+            all_ys          = []
+
+            selected_faces.each_with_index do |f_entry, idx|
+                outer_ccw = self.Na__ComponentEditorTools__CleanRing2d(f_entry[:outer], true)
+                next if outer_ccw.length < 3
+                holes_cw = f_entry[:holes].map { |hr| self.Na__ComponentEditorTools__CleanRing2d(hr, false) }.reject { |hr| hr.length < 3 }
+
+                verts_2d, tris = self.Na__ComponentEditorTools__TriangulateProfileRegion2d(outer_ccw, holes_cw)
+                area_sq_mm = (self.Na__ComponentEditorTools__SignedArea2d(outer_ccw) +
+                              holes_cw.sum { |hr| self.Na__ComponentEditorTools__SignedArea2d(hr) }).round(3)
+
+                su_face  = f_entry[:face]
+                reg_id   = "REG-#{format('%02d', idx + 1)}"
+                mat_name = su_face.material ? su_face.material.name.to_s : (args['default_face_mat'] || 'MAT622__Metal__Extrusion__MillAluminium').to_s
+                mat_counts[mat_name] += 1 unless mat_name.empty?
+
+                face_slot = su_face.respond_to?(:get_attribute) ? su_face.get_attribute(NA_DETAIL_ATTR_DICT, 'SlotTag') : nil
+                slot_tag  = slot_map[reg_id] || slot_map[mat_name] || face_slot || args['slot_tag']
+
+                reg_hash = {
+                    'Region__Id'          => reg_id,
+                    'Region__Material'    => mat_name,
+                    'Region__SlotTag'     => slot_tag ? slot_tag.to_s : nil,
+                    'Region__OuterRingMm' => outer_ccw,
+                    'Region__HoleRingsMm' => holes_cw,
+                    'Region__VerticesMm'  => verts_2d,
+                    'Region__Triangles'   => tris,
+                    'Region__AreaSqMm'    => area_sq_mm
+                }
+                regions << reg_hash
+
+                ([outer_ccw] + holes_cw).each do |ring|
+                    ring.each_with_index do |p0, k|
+                        p1 = ring[(k + 1) % ring.length]
+                        all_xs << p0[0]
+                        all_ys << p0[1]
+
+                        lantern_paths << {
+                            'PathType'   => 'Line',
+                            'VertexName' => '',
+                            'Start_mm'   => { 'X' => p0[0], 'Y' => p0[1] },
+                            'End_mm'     => { 'X' => p1[0], 'Y' => p1[1] }
+                        }
+
+                        skey = seg2_key.call(p0, p1)
+                        next if seen_perim[skey]
+                        seen_perim[skey] = true
+
+                        c_info = chord_2d_meta[skey] || {}
+                        v_info = vert_edge_meta[pt2_key.call(p0[0], p0[1])]
+                        is_soft   = v_info ? v_info[:soft]   : !!c_info[:soft]
+                        is_smooth = v_info ? v_info[:smooth] : !!c_info[:smooth]
+                        is_hidden = !!c_info[:hidden]
+
+                        pe = {
+                            'Edge__StartMm'     => p0,
+                            'Edge__EndMm'       => p1,
+                            'Edge__Material'    => (c_info[:mat] || (v_info && v_info[:mat]) || 'MTE102__LineColour__SoftBlack__L20').to_s,
+                            'Edge__ColourHex'   => (c_info[:hex] || (v_info && v_info[:hex]) || '#333333').to_s,
+                            'Edge__IsDisplayed' => !is_hidden,
+                            'Edge__IsSoft'      => is_soft,
+                            'Edge__IsSmooth'    => is_smooth,
+                            'Edge__IsHidden'    => is_hidden
+                        }
+                        if v_info
+                            pe['Edge__StartVertexIsSoft']    = !!v_info[:soft]
+                            pe['Edge__StartVertexIsSmooth']  = !!v_info[:smooth]
+                            pe['Edge__StartVertexIsHidden']  = !!v_info[:hidden]
+                            pe['Edge__StartVertexMaterial']  = v_info[:mat].to_s
+                            pe['Edge__StartVertexColourHex'] = v_info[:hex].to_s
+                        end
+                        perim_edges << pe
+                    end
+                end
+            end
+
+            min_x = all_xs.empty? ? 0.0 : all_xs.min.round(3)
+            max_x = all_xs.empty? ? 0.0 : all_xs.max.round(3)
+            min_y = all_ys.empty? ? 0.0 : all_ys.min.round(3)
+            max_y = all_ys.empty? ? 0.0 : all_ys.max.round(3)
+            w_mm  = (max_x - min_x).round(3)
+            d_mm  = (max_y - min_y).round(3)
+
+            default_mat  = mat_counts.empty?  ? 'MAT622__Metal__Extrusion__MillAluminium' : mat_counts.max_by { |_, c| c }[0]
+            default_edge = edge_counts.empty? ? 'MTE102__LineColour__SoftBlack__L20'      : edge_counts.max_by { |_, c| c }[0]
+
+            profile_2d = {
+                'Profile__SectionFrame'          => 'AcrossX_OutwardY_DatumOrigin',
+                'Profile__Units'                 => 'mm',
+                'Profile__OriginPointMm'         => [0.0, 0.0],
+                'Profile__ReferenceStubLengthMm' => stub_detected,
+                'Profile__BoundsMm'              => {
+                    'MinMm'          => [min_x, min_y],
+                    'MaxMm'          => [max_x, max_y],
+                    'WidthAcrossMm'  => w_mm,
+                    'DepthOutwardMm' => d_mm
+                },
+                'Profile__Regions'               => regions,
+                'Profile__PerimeterEdges'        => perim_edges,
+                'LanternCompat__Plan2dPaths'     => lantern_paths
+            }
+
+            lantern_plan_top = {
+                'Na__View__SourceSceneName' => 'FixedAxis__TopPlan',
+                'Na__View__ViewDirection'   => '-Z',
+                'Na__Geometry__OriginNote'  => 'Local 0,0 = 00__OriginPoint centre on shared Vale 03 - Datum.',
+                'Na__Geometry__CoordSystem' => 'View plane | X=Across, Y=Outward | Units=mm',
+                'Na__Geometry__BoundingBox' => {
+                    'Na__Geometry__MinX_mm'   => min_x,
+                    'Na__Geometry__MaxX_mm'   => max_x,
+                    'Na__Geometry__MinY_mm'   => min_y,
+                    'Na__Geometry__MaxY_mm'   => max_y,
+                    'Na__Geometry__Width_mm'  => w_mm,
+                    'Na__Geometry__Height_mm' => d_mm
+                },
+                'Na__Geometry__Counts' => {
+                    'Na__Geometry__EdgeCount'    => lantern_paths.length,
+                    'Na__Geometry__ArcCount'     => 0,
+                    'Na__Geometry__LineCount'    => lantern_paths.length,
+                    'Na__Geometry__PolygonCount' => regions.length,
+                    'Na__Geometry__CircleCount'  => 0
+                },
+                'Na__Geometry__Paths' => lantern_paths
+            }
+
+            [profile_2d, lantern_plan_top, default_mat, default_edge, warnings]
+        end
+
+
+        def self.Na__ComponentEditorTools__BuildGeometry3dFromProfileSweep(profile_doc, sweep_spec, slot_overrides = nil)
+            empty_geom = {
+                'Geometry__Mode'        => 'InlineMesh3d',
+                'Geometry__GlbMeshUrl'  => nil,
+                'Geometry__GlbLinesUrl' => nil,
+                'Geometry__VerticesMm'  => [],
+                'Geometry__Normals'     => [],
+                'Geometry__Uvs'         => [],
+                'Geometry__Faces'       => [],
+                'Geometry__Edges'       => []
+            }
+            return empty_geom unless profile_doc.is_a?(Hash)
+
+            prof = profile_doc['DetailAsset__Record__Profile2d']
+            return empty_geom unless prof.is_a?(Hash) && prof['Profile__Regions'].is_a?(Array) && !prof['Profile__Regions'].empty?
+
+            spec       = profile_doc['DetailAsset__Record__Specification'] || {}
+            swp        = sweep_spec.is_a?(Hash) ? self.Na__ComponentEditorTools__StringKeys(sweep_spec) : {}
+            stub_len   = (prof['Profile__ReferenceStubLengthMm'] || 300.0).to_f
+            start_mm   = Array(swp['Sweep__StartSuMm'] || [0.0, 0.0, 0.0]).map(&:to_f)
+            end_mm     = Array(swp['Sweep__EndSuMm']   || [0.0, 0.0, stub_len]).map(&:to_f)
+            dx         = end_mm[0] - start_mm[0]
+            dy         = end_mm[1] - start_mm[1]
+            dz         = end_mm[2] - start_mm[2]
+            len_mm     = Math.sqrt(dx * dx + dy * dy + dz * dz)
+            return empty_geom if len_mm < 0.5
+
+            vec_cross = lambda { |a, b| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] }
+            vec_dot   = lambda { |a, b| a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
+            vec_norm  = lambda do |v, fb|
+                l = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+                l < 1.0e-9 ? fb.dup : [v[0] / l, v[1] / l, v[2] / l]
+            end
+
+            along   = [dx / len_mm, dy / len_mm, dz / len_mm]
+            raw_up  = swp['Sweep__UpSuVector'].is_a?(Array) && swp['Sweep__UpSuVector'].length == 3 ? swp['Sweep__UpSuVector'].map(&:to_f) : [0.0, 0.0, 1.0]
+            up_unit = vec_norm.call(raw_up, [0.0, 0.0, 1.0])
+            up_ref  = vec_dot.call(along, up_unit).abs > 0.999 ? (along[1].abs > 0.9 ? [0.0, 0.0, 1.0] : [0.0, 1.0, 0.0]) : up_unit
+            across0 = vec_norm.call(vec_cross.call(up_ref, along), [1.0, 0.0, 0.0])
+            outward = vec_norm.call(vec_cross.call(along, across0), [0.0, 1.0, 0.0])
+            flipped = !!swp['Sweep__FlipAcrossX']
+            across  = flipped ? [-across0[0], -across0[1], -across0[2]] : across0
+
+            off_raw = swp['Sweep__DatumOffsetMm']
+            off_x   = off_raw.is_a?(Array) ? off_raw[0].to_f : 0.0
+            off_y   = off_raw.is_a?(Array) ? off_raw[1].to_f : off_raw.to_f
+
+            parse_plane = lambda do |pl, is_end|
+                next nil unless pl.is_a?(Hash)
+                pl_s = self.Na__ComponentEditorTools__StringKeys(pl)
+                pt   = pl_s['PointSuMm'] || pl_s['Point']
+                nv   = pl_s['NormalSuVector'] || pl_s['Normal']
+                next nil unless pt.is_a?(Array) && pt.length == 3 && nv.is_a?(Array) && nv.length == 3
+                un    = vec_norm.call(nv.map(&:to_f), along)
+                denom = vec_dot.call(along, un)
+                next nil if denom.abs < 0.05
+                out_n = ((denom > 0.0) == is_end) ? un : [-un[0], -un[1], -un[2]]
+                { :pt => pt.map(&:to_f), :un => un, :denom => denom, :out_n => out_n }
+            end
+
+            start_pl    = parse_plane.call(swp['Sweep__StartCutPlane'], false)
+            end_pl      = parse_plane.call(swp['Sweep__EndCutPlane'],   true)
+            n_start_out = start_pl ? start_pl[:out_n] : [-along[0], -along[1], -along[2]]
+            n_end_out   = end_pl   ? end_pl[:out_n]   : [along[0],  along[1],  along[2]]
+
+            proj_pt = lambda do |orig, sx, sy, pl|
+                px = orig[0] + across[0] * sx + outward[0] * sy
+                py = orig[1] + across[1] * sx + outward[1] * sy
+                pz = orig[2] + across[2] * sx + outward[2] * sy
+                if pl
+                    num   = (pl[:pt][0] - px) * pl[:un][0] + (pl[:pt][1] - py) * pl[:un][1] + (pl[:pt][2] - pz) * pl[:un][2]
+                    slide = num / pl[:denom]
+                    px += along[0] * slide
+                    py += along[1] * slide
+                    pz += along[2] * slide
+                end
+                [px, py, pz]
+            end
+
+            pt2_key  = lambda { |pt| "#{(pt[0].to_f * 50.0).round}:#{(pt[1].to_f * 50.0).round}" }
+            seg2_key = lambda do |a, b|
+                ka = pt2_key.call(a); kb = pt2_key.call(b)
+                ka < kb ? "#{ka}|#{kb}" : "#{kb}|#{ka}"
+            end
+            seg3_key = lambda do |a, b|
+                ka = "#{(a[0] * 20).round},#{(a[1] * 20).round},#{(a[2] * 20).round}"
+                kb = "#{(b[0] * 20).round},#{(b[1] * 20).round},#{(b[2] * 20).round}"
+                ka < kb ? "#{ka}|#{kb}" : "#{kb}|#{ka}"
+            end
+
+            perim_by_chord = {}
+            perim_by_start = {}
+            Array(prof['Profile__PerimeterEdges']).each do |pe|
+                next unless pe.is_a?(Hash) && pe['Edge__StartMm'].is_a?(Array) && pe['Edge__EndMm'].is_a?(Array)
+                perim_by_chord[seg2_key.call(pe['Edge__StartMm'], pe['Edge__EndMm'])] = pe
+                perim_by_start[pt2_key.call(pe['Edge__StartMm'])] = pe
+            end
+
+            slot_map = {}
+            slot_map.merge!(self.Na__ComponentEditorTools__StringKeys(swp['Sweep__SlotMaterials'])) if swp['Sweep__SlotMaterials'].is_a?(Hash)
+            slot_map.merge!(self.Na__ComponentEditorTools__StringKeys(slot_overrides)) if slot_overrides.is_a?(Hash)
+
+            def_face_mat = (spec['Spec__DefaultFaceMat'] || 'MAT310__Paint__ValeCard__ValeWhite').to_s
+            def_edge_mat = (spec['Spec__DefaultEdgeMat'] || 'MTE102__LineColour__SoftBlack__L20').to_s
+            show_start_e = swp.fetch('Sweep__ShowStartCapEdges', true) != false
+            show_end_e   = swp.fetch('Sweep__ShowEndCapEdges',   true) != false
+
+            verts_mm     = []
+            norms_out    = []
+            uvs_out      = []
+            faces_by_mat = Hash.new { |h, k| h[k] = [] }
+            edges_out    = []
+            seen_edges3  = {}
+
+            push_v = lambda do |pt, nrm, u, v|
+                idx = verts_mm.length
+                verts_mm  << [pt[0].round(3), pt[1].round(3), pt[2].round(3)]
+                norms_out << [nrm[0].round(6), nrm[1].round(6), nrm[2].round(6)]
+                uvs_out   << [u.round(4), v.round(4)]
+                idx
+            end
+
+            push_e3 = lambda do |ps, pe, emat, ehex, soft, smooth, hid, disp|
+                next if Math.sqrt((pe[0] - ps[0])**2 + (pe[1] - ps[1])**2 + (pe[2] - ps[2])**2) < 0.05
+                k3 = seg3_key.call(ps, pe)
+                next if seen_edges3[k3]
+                seen_edges3[k3] = true
+                edges_out << {
+                    'Edge__StartMm'     => [ps[0].round(3), ps[1].round(3), ps[2].round(3)],
+                    'Edge__EndMm'       => [pe[0].round(3), pe[1].round(3), pe[2].round(3)],
+                    'Edge__Material'    => (emat || def_edge_mat).to_s,
+                    'Edge__ColourHex'   => (ehex || '#333333').to_s,
+                    'Edge__IsSoft'      => !!soft,
+                    'Edge__IsSmooth'    => !!smooth,
+                    'Edge__IsHidden'    => !!hid,
+                    'Edge__IsDisplayed' => !!disp
+                }
+            end
+
+            axial_m = lambda do |pt|
+                ((pt[0] - start_mm[0]) * along[0] + (pt[1] - start_mm[1]) * along[1] + (pt[2] - start_mm[2]) * along[2]) * 0.001
+            end
+
+            Array(prof['Profile__Regions']).each do |reg|
+                next unless reg.is_a?(Hash)
+                stag     = reg['Region__SlotTag'].to_s
+                mat_name = (!stag.empty? && slot_map[stag]) || reg['Region__Material'] || def_face_mat
+                outer_r  = self.Na__ComponentEditorTools__CleanRing2d(reg['Region__OuterRingMm'], true)
+                next if outer_r.length < 3
+                holes_r  = Array(reg['Region__HoleRingsMm']).map { |hr| self.Na__ComponentEditorTools__CleanRing2d(hr, false) }.reject { |hr| hr.length < 3 }
+
+                cap_v2 = reg['Region__VerticesMm']
+                cap_tr = reg['Region__Triangles']
+                if !cap_v2.is_a?(Array) || !cap_tr.is_a?(Array) || cap_v2.length < 3 || cap_tr.length < 3
+                    cap_v2, cap_tr = self.Na__ComponentEditorTools__TriangulateProfileRegion2d(outer_r, holes_r)
+                end
+
+                if cap_v2.length >= 3 && cap_tr.length >= 3
+                    s_cap_ix = []
+                    e_cap_ix = []
+                    cap_v2.each do |cv|
+                        sx = cv[0].to_f + off_x
+                        sy = cv[1].to_f + off_y
+                        pn = proj_pt.call(start_mm, sx, sy, start_pl)
+                        pf = proj_pt.call(end_mm,   sx, sy, end_pl)
+                        s_cap_ix << push_v.call(pn, n_start_out, sx * 0.001, sy * 0.001)
+                        e_cap_ix << push_v.call(pf, n_end_out,   sx * 0.001, sy * 0.001)
+                    end
+                    t = 0
+                    while t + 2 < cap_tr.length
+                        ia = cap_tr[t].to_i; ib = cap_tr[t + 1].to_i; ic = cap_tr[t + 2].to_i
+                        if ia < cap_v2.length && ib < cap_v2.length && ic < cap_v2.length
+                            if flipped
+                                faces_by_mat[mat_name].concat([s_cap_ix[ia], s_cap_ix[ib], s_cap_ix[ic]])
+                                faces_by_mat[mat_name].concat([e_cap_ix[ic], e_cap_ix[ib], e_cap_ix[ia]])
+                            else
+                                faces_by_mat[mat_name].concat([s_cap_ix[ic], s_cap_ix[ib], s_cap_ix[ia]])
+                                faces_by_mat[mat_name].concat([e_cap_ix[ia], e_cap_ix[ib], e_cap_ix[ic]])
+                            end
+                        end
+                        t += 3
+                    end
+                end
+
+                ([outer_r] + holes_r).each do |ring|
+                    m = ring.length
+                    next if m < 3
+                    near_pts    = Array.new(m)
+                    far_pts     = Array.new(m)
+                    perim_u     = Array.new(m + 1, 0.0)
+                    chord_edges = Array.new(m)
+
+                    m.times do |k|
+                        p2 = ring[k]; pn2 = ring[(k + 1) % m]
+                        sx = p2[0] + off_x; sy = p2[1] + off_y
+                        near_pts[k]    = proj_pt.call(start_mm, sx, sy, start_pl)
+                        far_pts[k]     = proj_pt.call(end_mm,   sx, sy, end_pl)
+                        perim_u[k + 1] = perim_u[k] + Math.hypot(pn2[0] - p2[0], pn2[1] - p2[1]) * 0.001
+                        chord_edges[k] = perim_by_chord[seg2_key.call(p2, pn2)]
+                    end
+
+                    quad_norms = Array.new(m)
+                    m.times do |k|
+                        kn   = (k + 1) % m
+                        eseg = [near_pts[kn][0] - near_pts[k][0], near_pts[kn][1] - near_pts[k][1], near_pts[kn][2] - near_pts[k][2]]
+                        eax  = [far_pts[k][0]   - near_pts[k][0], far_pts[k][1]   - near_pts[k][1], far_pts[k][2]   - near_pts[k][2]]
+                        rn   = flipped ? vec_cross.call(eax, eseg) : vec_cross.call(eseg, eax)
+                        quad_norms[k] = vec_norm.call(rn, outward)
+                    end
+
+                    v_smooth = Array.new(m, false)
+                    v_meta   = Array.new(m)
+                    m.times do |k|
+                        kp      = (k - 1) % m
+                        ep      = chord_edges[kp]
+                        ec      = chord_edges[k]
+                        bystart = perim_by_start[pt2_key.call(ring[k])] || ec || ep
+                        v_meta[k] = bystart
+                        v_smooth[k] = if bystart && (bystart['Edge__StartVertexIsSmooth'] == true || bystart['Edge__StartVertexIsSmooth'] == false)
+                                          bystart['Edge__StartVertexIsSmooth']
+                                      else
+                                          !!(ep && ep['Edge__IsSmooth'] && ec && ec['Edge__IsSmooth'])
+                                      end
+                    end
+
+                    m.times do |k|
+                        kp = (k - 1) % m
+                        kn = (k + 1) % m
+                        nl = v_smooth[k]  ? vec_norm.call([quad_norms[kp][0] + quad_norms[k][0],  quad_norms[kp][1] + quad_norms[k][1],  quad_norms[kp][2] + quad_norms[k][2]],  quad_norms[k]) : quad_norms[k]
+                        nr = v_smooth[kn] ? vec_norm.call([quad_norms[k][0]  + quad_norms[kn][0], quad_norms[k][1]  + quad_norms[kn][1], quad_norms[k][2]  + quad_norms[kn][2]], quad_norms[k]) : quad_norms[k]
+
+                        in0 = push_v.call(near_pts[k],  nl, perim_u[k],     axial_m.call(near_pts[k]))
+                        in1 = push_v.call(near_pts[kn], nr, perim_u[k + 1], axial_m.call(near_pts[kn]))
+                        if1 = push_v.call(far_pts[kn],  nr, perim_u[k + 1], axial_m.call(far_pts[kn]))
+                        if0 = push_v.call(far_pts[k],   nl, perim_u[k],     axial_m.call(far_pts[k]))
+
+                        if flipped
+                            faces_by_mat[mat_name].concat([in0, if1, in1, in0, if0, if1])
+                        else
+                            faces_by_mat[mat_name].concat([in0, in1, if1, in0, if1, if0])
+                        end
+
+                        vm       = v_meta[k]
+                        ep       = chord_edges[kp]
+                        both_sft = !!(ep && ep['Edge__IsSoft'] && vm && vm['Edge__IsSoft'])
+                        l_soft   = (vm && (vm['Edge__StartVertexIsSoft'] == true || vm['Edge__StartVertexIsSoft'] == false)) ? vm['Edge__StartVertexIsSoft'] : (v_smooth[k] || both_sft)
+                        l_hid    = (vm && (vm['Edge__StartVertexIsHidden'] == true || vm['Edge__StartVertexIsHidden'] == false)) ? vm['Edge__StartVertexIsHidden'] : !!(vm && vm['Edge__IsHidden'])
+                        l_disp   = !l_soft && !l_hid && (!vm || vm['Edge__IsDisplayed'] != false)
+                        l_mat    = vm && (vm['Edge__StartVertexMaterial'] || vm['Edge__Material'])
+                        l_hex    = vm && (vm['Edge__StartVertexColourHex'] || vm['Edge__ColourHex'])
+                        push_e3.call(near_pts[k], far_pts[k], l_mat, l_hex, l_soft, v_smooth[k], l_hid, l_disp)
+
+                        ce      = chord_edges[k]
+                        cap_hid = !!(ce && ce['Edge__IsHidden'])
+                        c_mat   = ce && ce['Edge__Material']
+                        c_hex   = ce && ce['Edge__ColourHex']
+                        push_e3.call(near_pts[k], near_pts[kn], c_mat, c_hex, false, false, false, true) if show_start_e && !cap_hid
+                        push_e3.call(far_pts[k],  far_pts[kn],  c_mat, c_hex, false, false, false, true) if show_end_e   && !cap_hid
+                    end
+                end
+            end
+
+            faces_out = faces_by_mat.map do |mname, idxs|
+                { 'Face__Indices' => idxs, 'Face__Material' => mname, 'Face__IsHidden' => false }
+            end
+
+            {
+                'Geometry__Mode'        => 'InlineMesh3d',
+                'Geometry__GlbMeshUrl'  => nil,
+                'Geometry__GlbLinesUrl' => nil,
+                'Geometry__VerticesMm'  => verts_mm,
+                'Geometry__Normals'     => norms_out,
+                'Geometry__Uvs'         => uvs_out,
+                'Geometry__Faces'       => faces_out,
+                'Geometry__Edges'       => edges_out
+            }
+        end
+
+        # endregion -------------------------------------------------------------------
+
+
         def self.Na__ComponentEditorTools__ExtractRotJoint(rot_ent, origin_pt, target_uid, index_num)
             sub = rot_ent.is_a?(Sketchup::Group) ? rot_ent.entities : rot_ent.definition.entities
             longest = sub.grep(Sketchup::Edge).max_by(&:length)
@@ -1022,22 +2154,7 @@ module Na__ComponentEditorTools
 # REGION | Reverse Reconstruction Helpers (Detail Library JSON -> SketchUp)
 # -----------------------------------------------------------------------------
 
-        def self.Na__ComponentEditorTools__BuildAssetDefinitionInModel(model, doc, palette, rebuild_existing = false)
-            ident    = doc['DetailAsset__Record__Identity'] || {}
-            spec     = doc['DetailAsset__Record__Specification'] || {}
-            geom     = doc['DetailAsset__Record__Geometry3d'] || {}
-            vale_id  = ident['Identity__ValeId'].to_s
-            slug     = ident['Identity__Slug'].to_s
-            def_name = slug.empty? ? vale_id : "#{vale_id}__#{slug}__"
-
-            existing = model.definitions[def_name]
-            if existing && !rebuild_existing && existing.entities.length > 0
-                return existing
-            end
-
-            definition = existing || model.definitions.add(def_name)
-            definition.entities.clear! if existing
-
+        def self.Na__ComponentEditorTools__PopulateMeshEntities(entities, model, geom, spec, palette)
             verts = Array(geom['Geometry__VerticesMm'])
             faces = Array(geom['Geometry__Faces'])
             edges = Array(geom['Geometry__Edges'])
@@ -1057,7 +2174,7 @@ module Na__ComponentEditorTools
                 loops.each do |pt_loop|
                     next if pt_loop.length < 3
                     begin
-                        su_face = definition.entities.add_face(pt_loop)
+                        su_face = entities.add_face(pt_loop)
                         if su_face && su_face.valid?
                             su_face.material      = su_mat if su_mat
                             su_face.back_material = su_mat if su_mat
@@ -1071,12 +2188,11 @@ module Na__ComponentEditorTools
 
             # 2. Style real edges and add any loose edges from Geometry__Edges
             edge_lookup = {}
-            definition.entities.grep(Sketchup::Edge).each do |su_edge|
+            entities.grep(Sketchup::Edge).each do |su_edge|
                 k = self.Na__ComponentEditorTools__EdgeEndsKey(su_edge.start.position, su_edge.end.position)
                 edge_lookup[k] = su_edge
             end
 
-            # Soften internal triangulation diagonals created between coplanar triangle pairs if not in Geometry__Edges
             authored_keys = {}
             edges.each do |e_rec|
                 s = Array(e_rec['Edge__StartMm'])
@@ -1090,7 +2206,7 @@ module Na__ComponentEditorTools
                 authored_keys[k] = true
                 su_edge = edge_lookup[k]
                 if su_edge.nil? && e_rec.fetch('Edge__IsDisplayed', true)
-                    su_edge = definition.entities.add_line(p1, p2)
+                    su_edge = entities.add_line(p1, p2)
                     edge_lookup[k] = su_edge if su_edge
                 end
                 next unless su_edge && su_edge.valid?
@@ -1103,9 +2219,8 @@ module Na__ComponentEditorTools
                 su_edge.material = su_emat if su_emat
             end
 
-            # Hide pure triangulation diagonals that were not in the authored edge table
             unless authored_keys.empty?
-                definition.entities.grep(Sketchup::Edge).each do |su_edge|
+                entities.grep(Sketchup::Edge).each do |su_edge|
                     k = self.Na__ComponentEditorTools__EdgeEndsKey(su_edge.start.position, su_edge.end.position)
                     next if authored_keys[k]
                     if su_edge.faces.length == 2 && su_edge.faces[0].normal.parallel?(su_edge.faces[1].normal)
@@ -1114,6 +2229,34 @@ module Na__ComponentEditorTools
                     end
                 end
             end
+        end
+
+
+        def self.Na__ComponentEditorTools__BuildAssetDefinitionInModel(model, doc, palette, rebuild_existing = false)
+            ident    = doc['DetailAsset__Record__Identity'] || {}
+            spec     = doc['DetailAsset__Record__Specification'] || {}
+            geom     = doc['DetailAsset__Record__Geometry3d'] || {}
+            if Array(geom['Geometry__VerticesMm']).empty? && doc['DetailAsset__Record__Profile2d'].is_a?(Hash)
+                stub_l = (doc.dig('DetailAsset__Record__Profile2d', 'Profile__ReferenceStubLengthMm') || 300.0).to_f
+                geom   = self.Na__ComponentEditorTools__BuildGeometry3dFromProfileSweep(doc, {
+                    'Sweep__StartSuMm'  => [0.0, 0.0, 0.0],
+                    'Sweep__EndSuMm'    => [0.0, 0.0, stub_l],
+                    'Sweep__UpSuVector' => [0.0, 1.0, 0.0]
+                })
+            end
+            vale_id  = ident['Identity__ValeId'].to_s
+            slug     = ident['Identity__Slug'].to_s
+            def_name = slug.empty? ? vale_id : "#{vale_id}__#{slug}__"
+
+            existing = model.definitions[def_name]
+            if existing && !rebuild_existing && existing.entities.length > 0
+                return existing
+            end
+
+            definition = existing || model.definitions.add(def_name)
+            definition.entities.clear! if existing
+
+            self.Na__ComponentEditorTools__PopulateMeshEntities(definition.entities, model, geom, spec, palette)
 
             # 3. Add 00__OriginPoint marker group and stamp string attributes (Trap 43)
             self.Na__ComponentEditorTools__AddOriginMarker(definition.entities)
@@ -1124,7 +2267,7 @@ module Na__ComponentEditorTools
         end
 
 
-        def self.Na__ComponentEditorTools__BuildAssemblyDefinitionInModel(model, doc, built_defs_by_id, palette)
+        def self.Na__ComponentEditorTools__BuildAssemblyDefinitionInModel(model, doc, built_defs_by_id, palette, part_docs = {})
             ident    = doc['DetailAssembly__Record__Identity'] || {}
             vale_id  = ident['Identity__ValeId'].to_s
             raw_name = ident['Identity__Name'].to_s.gsub(/[^A-Za-z0-9]+/, '')
@@ -1154,14 +2297,11 @@ module Na__ComponentEditorTools
                 group_entities_by_uid[uid] = grp.entities
             end
 
-            # Pass 2: Place ComponentInstance & ProductInstance nodes
+            # Pass 2: Place ComponentInstance, ProductInstance & ProfileSweepInstance nodes
             Array(doc['DetailAssembly__Record__Nodes']).each do |node|
                 kind = node['Node__Kind'].to_s
                 next if %w[SubAssemblyGroup AnimatedSubAssembly].include?(kind)
-                ref_id    = node['Node__RefValeId'].to_s
-                child_def = built_defs_by_id[ref_id]
-                next unless child_def
-
+                ref_id     = node['Node__RefValeId'].to_s
                 parent_uid = node['Node__ParentUid']
                 host_ents  = group_entities_by_uid[parent_uid] || definition.entities
                 xf         = self.Na__ComponentEditorTools__ComposeTransformSu(
@@ -1169,10 +2309,38 @@ module Na__ComponentEditorTools
                     node['Node__RotationSuDeg'],
                     node['Node__Scale']
                 )
-                inst      = host_ents.add_instance(child_def, xf)
-                inst.name = "#{node['Node__Uid']}__#{node['Node__Label'].to_s.gsub(/\s+/, '_')}"
-                inst.set_attribute(NA_DETAIL_ATTR_DICT, 'NodeUid',   node['Node__Uid'].to_s)
-                inst.set_attribute(NA_DETAIL_ATTR_DICT, 'RefValeId', ref_id)
+
+                if kind == 'ProfileSweepInstance' && node['Node__Sweep'].is_a?(Hash)
+                    p_entry = part_docs[ref_id]
+                    p_doc   = p_entry && p_entry[:doc]
+                    next unless p_doc.is_a?(Hash)
+
+                    swept_geom = self.Na__ComponentEditorTools__BuildGeometry3dFromProfileSweep(
+                        p_doc, node['Node__Sweep'], node['Node__SlotMaterials']
+                    )
+                    next if Array(swept_geom['Geometry__VerticesMm']).empty?
+
+                    swp_def_name = "#{ref_id}__#{node['Node__Uid']}__Swept"
+                    swp_def      = model.definitions[swp_def_name] || model.definitions.add(swp_def_name)
+                    swp_def.entities.clear!
+                    p_spec = p_doc['DetailAsset__Record__Specification'] || {}
+                    self.Na__ComponentEditorTools__PopulateMeshEntities(swp_def.entities, model, swept_geom, p_spec, palette)
+
+                    inst      = host_ents.add_instance(swp_def, xf)
+                    inst.name = "#{node['Node__Uid']}__#{node['Node__Label'].to_s.gsub(/\s+/, '_')}"
+                    inst.set_attribute(NA_DETAIL_ATTR_DICT, 'NodeUid',     node['Node__Uid'].to_s)
+                    inst.set_attribute(NA_DETAIL_ATTR_DICT, 'NodeKind',    'ProfileSweepInstance')
+                    inst.set_attribute(NA_DETAIL_ATTR_DICT, 'RefValeId',   ref_id)
+                    inst.set_attribute(NA_DETAIL_ATTR_DICT, 'Node__Sweep', JSON.generate(node['Node__Sweep']))
+                else
+                    child_def = built_defs_by_id[ref_id]
+                    next unless child_def
+                    inst      = host_ents.add_instance(child_def, xf)
+                    inst.name = "#{node['Node__Uid']}__#{node['Node__Label'].to_s.gsub(/\s+/, '_')}"
+                    inst.set_attribute(NA_DETAIL_ATTR_DICT, 'NodeUid',   node['Node__Uid'].to_s)
+                    inst.set_attribute(NA_DETAIL_ATTR_DICT, 'NodeKind',  kind)
+                    inst.set_attribute(NA_DETAIL_ATTR_DICT, 'RefValeId', ref_id)
+                end
             end
 
             # Pass 3: Add ROT### hinge axis helper groups so human SketchUp authors see pivot lines
@@ -1461,7 +2629,7 @@ module Na__ComponentEditorTools
                 if File.directory?(io_child)
                     next if name == 'ServerData__SourceCadFiles' || name == 'Content__Thumbnails'
                     if name.start_with?(prefix)
-                        %w[ComponentData__.json ProductData__.json AssemblyData__.json FamilyData__.json].each do |sfx|
+                        %w[ComponentData__.json ProductData__.json ProfileData__.json AssemblyData__.json FamilyData__.json].each do |sfx|
                             cand = File.join(child, "#{name}__#{sfx}")
                             return cand if File.file?(self.Na__ComponentEditorTools__IoPath(cand))
                         end
@@ -1598,7 +2766,7 @@ module Na__ComponentEditorTools
 
 
         def self.Na__ComponentEditorTools__ExtractCode(text)
-            m = text.to_s.strip.match(/\A(\d{2}_\d{4}|(?:CMP|PRD|ASM|FAM)-[A-Z0-9-]+)/)
+            m = text.to_s.strip.match(/\A(\d{2}_\d{4}|(?:CMP|PRD|PRF|ASM|FAM)-[A-Z0-9-]+)/)
             m ? m[1] : ''
         end
 
@@ -1616,13 +2784,32 @@ module Na__ComponentEditorTools
         end
 
 
+        def self.Na__ComponentEditorTools__NormaliseShelf(raw_shelf)
+            s = raw_shelf.to_s.strip
+            return 'Roof' if s.casecmp('Roofing & Glazing').zero? || s.casecmp('Roof').zero?
+            s.empty? ? 'Openings' : s
+        end
+
+
         def self.Na__ComponentEditorTools__DefaultSeriesFolder(vale_id, tier)
             vid = vale_id.to_s
-            return '52_1000__RainwaterComponents' if vid.start_with?('52_')
-            return '53_1000__RainwaterAssemblies' if vid.start_with?('53_')
-            return '50_1000__RoofFinialsCrestings' if vid.start_with?('50_')
-            return '30_1000__IronmongeryHardware' if tier == 'product' || vid.start_with?('30_')
-            return '21_1000__WindowArrangements'  if tier == 'assembly' || vid.start_with?('21_')
+            t   = tier.to_s.downcase
+            return '44_3000__RoofVentAssemblies'        if vid.start_with?('44_3') || (t == 'assembly' && vid.start_with?('44_'))
+            return '44_2000__RoofVentProfiles'          if vid.start_with?('44_2') || (t == 'profile'  && vid.start_with?('44_', 'PRF-'))
+            return '44_1000__RoofVentComponents'        if vid.start_with?('44_')
+            return '45_2000__LanternGlazeBars'          if vid.start_with?('45_2') || (t == 'profile'  && vid.start_with?('45_'))
+            return '45_1000__LanternGlazeBarComponents' if vid.start_with?('45_')
+            return '46_1000__LanternBaseFrame'          if vid.start_with?('46_')
+            return '47_2000__LanternRidgeProfiles'      if vid.start_with?('47_2') || (t == 'profile'  && vid.start_with?('47_'))
+            return '47_1000__LanternRidgeComponents'    if vid.start_with?('47_')
+            return '48_2000__LanternHipProfiles'        if vid.start_with?('48_')
+            return '49_1000__LanternInternalTrims'      if vid.start_with?('49_')
+            return '50_1000__RoofFinialsCrestings'      if vid.start_with?('50_')
+            return '52_1000__RainwaterComponents'       if vid.start_with?('52_')
+            return '53_1000__RainwaterAssemblies'       if vid.start_with?('53_')
+            return '30_1000__IronmongeryHardware'       if t == 'product' || vid.start_with?('30_', 'PRD-')
+            return '21_1000__WindowArrangements'        if t == 'assembly' || vid.start_with?('21_', 'ASM-')
+            return '44_2000__RoofVentProfiles'          if t == 'profile'
             m = vid.match(/\A(\d{2})_(\d)/)
             m ? "#{m[1]}_#{m[2]}000__WindowComponents" : '20_1000__WindowComponents'
         end
@@ -1630,11 +2817,16 @@ module Na__ComponentEditorTools
 
         def self.Na__ComponentEditorTools__DefaultClassification(vale_id, tier)
             vid = vale_id.to_s
-            if vid.start_with?('52_', '53_')
+            t   = tier.to_s.downcase
+            if vid.start_with?('44_')
+                return { 'shelf' => 'Roof', 'collection' => 'Roof Lantern', 'range' => 'Vale Roof System Opening Vents' }
+            elsif vid.start_with?('45_', '46_', '47_', '48_', '49_') || t == 'profile'
+                return { 'shelf' => 'Roof', 'collection' => 'Roof Lantern', 'range' => 'Lantern & Conservatory Roofs' }
+            elsif vid.start_with?('52_', '53_')
                 return { 'shelf' => 'Roof', 'collection' => 'Rainwater Goods', 'range' => 'Cast Aluminium Rainwater Systems' }
             elsif vid.start_with?('50_')
                 return { 'shelf' => 'Roof', 'collection' => 'Roof Finials', 'range' => 'Roof Ornament & Finials' }
-            elsif tier == 'product' || vid.start_with?('30_')
+            elsif t == 'product' || vid.start_with?('30_', 'PRD-')
                 return { 'shelf' => 'Openings', 'collection' => 'Ironmongery', 'range' => 'ValeSpec Architectural Ironmongery' }
             end
             { 'shelf' => 'Openings', 'collection' => 'Doors and Windows', 'range' => 'Casement Window Details' }

@@ -75,9 +75,21 @@ module Na__ComponentEditorTools
 # REGION | Constants
 # -----------------------------------------------------------------------------
 
-        NA_MCP_OPERATIONS_VERSION = '1.0.0'.freeze
+        remove_const(:NA_MCP_OPERATIONS_VERSION) if const_defined?(:NA_MCP_OPERATIONS_VERSION, false)
+        remove_const(:NA_READ_ACTIONS)           if const_defined?(:NA_READ_ACTIONS, false)
+        remove_const(:NA_EDIT_ACTIONS)           if const_defined?(:NA_EDIT_ACTIONS, false)
+        remove_const(:NA_DETAIL_LIBRARY_ACTIONS) if const_defined?(:NA_DETAIL_LIBRARY_ACTIONS, false)
+
+        NA_MCP_OPERATIONS_VERSION = '1.1.0'.freeze
         NA_READ_ACTIONS = %w[overview browse get next_code check_name audit].freeze
         NA_EDIT_ACTIONS = %w[save rename move update archive create_folder apply_plan revert refresh].freeze
+        NA_DETAIL_LIBRARY_ACTIONS = %w[
+            AuditForDetailLibrary
+            ExportDetailAsset
+            ExportDetailProfile
+            ExportDetailAssembly
+            ImportDetailToSketchUp
+        ].freeze
 
 # endregion -------------------------------------------------------------------
 
@@ -130,12 +142,30 @@ module Na__ComponentEditorTools
                                              'A file may be open in another SketchUp window or read-only. The journal shows what finished.')
         end
 
+        def self.Na__ComponentEditorTools__McpDetailLibrary(action, params)
+            arguments = self.Na__ComponentEditorTools__Arguments(params)
+            case action.to_s
+            when 'AuditForDetailLibrary'  then Na__McpDetailLibrary.Na__ComponentEditorTools__AuditForDetailLibrary(arguments)
+            when 'ExportDetailAsset'      then Na__McpDetailLibrary.Na__ComponentEditorTools__ExportDetailAsset(arguments)
+            when 'ExportDetailProfile'    then Na__McpDetailLibrary.Na__ComponentEditorTools__ExportDetailProfile(arguments)
+            when 'ExportDetailAssembly'   then Na__McpDetailLibrary.Na__ComponentEditorTools__ExportDetailAssembly(arguments)
+            when 'ImportDetailToSketchUp' then Na__McpDetailLibrary.Na__ComponentEditorTools__ImportDetailToSketchUp(arguments)
+            else
+                raise Na__McpOperationsError.new(
+                    'invalid_params',
+                    "Unknown Detail Library action '#{action}'.",
+                    "Use one of: #{NA_DETAIL_LIBRARY_ACTIONS.join(', ')}."
+                )
+            end
+        end
+
         def self.Na__ComponentEditorTools__McpInfo
             {
-                'version'      => NA_MCP_OPERATIONS_VERSION,
-                'read_actions' => NA_READ_ACTIONS,
-                'edit_actions' => NA_EDIT_ACTIONS,
-                'library_root' => Na__UserConfig.Na__ComponentEditorTools__LibraryPath
+                'version'                => NA_MCP_OPERATIONS_VERSION,
+                'read_actions'           => NA_READ_ACTIONS,
+                'edit_actions'           => NA_EDIT_ACTIONS,
+                'detail_library_actions' => NA_DETAIL_LIBRARY_ACTIONS,
+                'library_root'           => Na__UserConfig.Na__ComponentEditorTools__LibraryPath
             }
         end
 

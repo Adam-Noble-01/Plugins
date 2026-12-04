@@ -1,0 +1,4119 @@
+{
+  "meta"  :  {
+    "fileName"  :  "PRF94410__Vale__RoofVent__SashPerimeterExtrusion55x60Ali.json",
+    "description"  :  "Profile drawn in Na__ProfileTools__ProfilePathTracer.",
+    "version"  :  "1.0.0",
+    "lastUpdated"  :  "04-Dec-2026",
+    "namingConvention"  :  "All custom keys use Na__ prefixed three-stage naming.",
+    "fieldPrefixes"  :  {
+      "Na__Asset__"  :  "Top-level asset metadata and content blocks",
+      "Na__Geometry__"  :  "Geometry fields and coordinate metadata",
+      "Na__PanelPlacement__"  :  "Reserved placement metadata"
+    },
+    "Meta_ProfileTimestamp"  :  "04-Dec-2026__16:36",
+    "Meta_ProfileShortName"  :  "Vale RV PRF-10 44_2010",
+    "Meta_ProfileKeywords"  :  [
+      "Vale",
+      "Roof Vent",
+      "Roof Lantern",
+      "44_2010",
+      "PRF94410",
+      "PRF-10"
+    ]
+  },
+  "Na__Asset__Metadata"  :  {
+    "Na__Asset__Name"  :  "Vale__RoofVent__SashPerimeterExtrusion55x60Ali",
+    "Na__Asset__ShortName"  :  "Vale RV PRF-10 44_2010",
+    "Na__Asset__Code"  :  "PRF94410__Vale__RoofVent__SashPerimeterExtrusion55x60Ali",
+    "Na__Asset__Type"  :  "Profile2D",
+    "Na__Asset__Description"  :  "55 x 60 powder-coated aluminium sash head and side stile extrusion | ValeId: 44_2010 (44_2010__RoofVentProfile__Sash__PerimeterExtrusion55x60Ali). Extracted 1:1 from ValeCadDump__RoofVent__2dDetails__.dxf (PRF-10); 0,0 anchored on Red 03 - Datum (v = 0.0 mm).",
+    "Na__Asset__Notes"  :  "Drawn in the Na__ProfileTools__ProfilePathTracer Draw Profile editor.",
+    "Na__Asset__Has2dPlan"  :  false,
+    "Na__Asset__Has2dElevation"  :  false,
+    "Na__Asset__Has2dProfile"  :  true,
+    "Na__Asset__Has3d"  :  true,
+    "Na__Asset__Supplier"  :  "",
+    "Na__Asset__SupplierProductCode"  :  "",
+    "Na__Asset__SupplierPrice_GBP"  :  "",
+    "Na__PanelPlacement__DefaultHeight_mm"  :  null,
+    "Na__PanelPlacement__RightHand"  :  {
+      "Na__PanelPlacement__OffsetX_mm"  :  null,
+      "Na__PanelPlacement__OffsetY_mm"  :  null,
+      "Na__PanelPlacement__ScaleX"  :  null
+    },
+    "Na__PanelPlacement__LeftHand"  :  {
+      "Na__PanelPlacement__OffsetX_mm"  :  null,
+      "Na__PanelPlacement__OffsetY_mm"  :  null,
+      "Na__PanelPlacement__ScaleX"  :  null
+    },
+    "Na__Asset__AvailableFinishes"  :  []
+  },
+  "Na__Asset__Profile2D"  :  {
+    "Na__Geometry__OriginNote"  :  "Local 0,0 = the datum set in the Draw Profile editor.",
+    "Na__Geometry__CoordSystem"  :  "Y=profile horizontal axis, Z=profile vertical axis | Units=mm",
+    "Na__Geometry__Vertices"  :  [
+      {
+        "VertexId"  :  "V001",
+        "PosY_mm"  :  73.9499,
+        "PosZ_mm"  :  91.3385
+      },
+      {
+        "VertexId"  :  "V002",
+        "PosY_mm"  :  74.3882,
+        "PosZ_mm"  :  91.2317
+      },
+      {
+        "VertexId"  :  "V003",
+        "PosY_mm"  :  74.8041,
+        "PosZ_mm"  :  91.0567
+      },
+      {
+        "VertexId"  :  "V004",
+        "PosY_mm"  :  75.3136,
+        "PosZ_mm"  :  90.7459
+      },
+      {
+        "VertexId"  :  "V005",
+        "PosY_mm"  :  75.775,
+        "PosZ_mm"  :  90.3673
+      },
+      {
+        "VertexId"  :  "V006",
+        "PosY_mm"  :  76.1793,
+        "PosZ_mm"  :  89.9283
+      },
+      {
+        "VertexId"  :  "V007",
+        "PosY_mm"  :  76.4729,
+        "PosZ_mm"  :  89.5257
+      },
+      {
+        "VertexId"  :  "V008",
+        "PosY_mm"  :  76.7298,
+        "PosZ_mm"  :  89.0987
+      },
+      {
+        "VertexId"  :  "V009",
+        "PosY_mm"  :  76.9478,
+        "PosZ_mm"  :  88.6507
+      },
+      {
+        "VertexId"  :  "V010",
+        "PosY_mm"  :  77.1253,
+        "PosZ_mm"  :  88.1851
+      },
+      {
+        "VertexId"  :  "V011",
+        "PosY_mm"  :  77.2588,
+        "PosZ_mm"  :  87.7342
+      },
+      {
+        "VertexId"  :  "V012",
+        "PosY_mm"  :  77.3632,
+        "PosZ_mm"  :  87.2756
+      },
+      {
+        "VertexId"  :  "V013",
+        "PosY_mm"  :  77.4381,
+        "PosZ_mm"  :  86.8113
+      },
+      {
+        "VertexId"  :  "V014",
+        "PosY_mm"  :  77.4832,
+        "PosZ_mm"  :  86.3432
+      },
+      {
+        "VertexId"  :  "V015",
+        "PosY_mm"  :  77.4982,
+        "PosZ_mm"  :  85.8731
+      },
+      {
+        "VertexId"  :  "V016",
+        "PosY_mm"  :  77.4982,
+        "PosZ_mm"  :  84.0731
+      },
+      {
+        "VertexId"  :  "V017",
+        "PosY_mm"  :  77.6982,
+        "PosZ_mm"  :  83.8731
+      },
+      {
+        "VertexId"  :  "V018",
+        "PosY_mm"  :  79.3001,
+        "PosZ_mm"  :  83.8731
+      },
+      {
+        "VertexId"  :  "V019",
+        "PosY_mm"  :  79.5001,
+        "PosZ_mm"  :  83.6731
+      },
+      {
+        "VertexId"  :  "V020",
+        "PosY_mm"  :  79.5001,
+        "PosZ_mm"  :  81.5731
+      },
+      {
+        "VertexId"  :  "V021",
+        "PosY_mm"  :  79.3001,
+        "PosZ_mm"  :  81.3731
+      },
+      {
+        "VertexId"  :  "V022",
+        "PosY_mm"  :  65.7001,
+        "PosZ_mm"  :  81.3731
+      },
+      {
+        "VertexId"  :  "V023",
+        "PosY_mm"  :  65.5001,
+        "PosZ_mm"  :  81.5731
+      },
+      {
+        "VertexId"  :  "V024",
+        "PosY_mm"  :  65.5001,
+        "PosZ_mm"  :  84.1731
+      },
+      {
+        "VertexId"  :  "V025",
+        "PosY_mm"  :  65.3001,
+        "PosZ_mm"  :  84.3731
+      },
+      {
+        "VertexId"  :  "V026",
+        "PosY_mm"  :  64.7001,
+        "PosZ_mm"  :  84.3731
+      },
+      {
+        "VertexId"  :  "V027",
+        "PosY_mm"  :  64.5001,
+        "PosZ_mm"  :  84.1731
+      },
+      {
+        "VertexId"  :  "V028",
+        "PosY_mm"  :  64.5001,
+        "PosZ_mm"  :  47.7908
+      },
+      {
+        "VertexId"  :  "V029",
+        "PosY_mm"  :  65.0001,
+        "PosZ_mm"  :  47.2908
+      },
+      {
+        "VertexId"  :  "V030",
+        "PosY_mm"  :  64.5001,
+        "PosZ_mm"  :  46.7908
+      },
+      {
+        "VertexId"  :  "V031",
+        "PosY_mm"  :  64.5001,
+        "PosZ_mm"  :  41.7908
+      },
+      {
+        "VertexId"  :  "V032",
+        "PosY_mm"  :  65.0001,
+        "PosZ_mm"  :  41.2908
+      },
+      {
+        "VertexId"  :  "V033",
+        "PosY_mm"  :  64.5001,
+        "PosZ_mm"  :  40.7908
+      },
+      {
+        "VertexId"  :  "V034",
+        "PosY_mm"  :  64.5001,
+        "PosZ_mm"  :  36.2908
+      },
+      {
+        "VertexId"  :  "V035",
+        "PosY_mm"  :  64.6341,
+        "PosZ_mm"  :  35.7908
+      },
+      {
+        "VertexId"  :  "V036",
+        "PosY_mm"  :  65.0001,
+        "PosZ_mm"  :  35.4248
+      },
+      {
+        "VertexId"  :  "V037",
+        "PosY_mm"  :  65.5001,
+        "PosZ_mm"  :  35.2908
+      },
+      {
+        "VertexId"  :  "V038",
+        "PosY_mm"  :  66.5001,
+        "PosZ_mm"  :  35.2908
+      },
+      {
+        "VertexId"  :  "V039",
+        "PosY_mm"  :  67.0001,
+        "PosZ_mm"  :  35.4248
+      },
+      {
+        "VertexId"  :  "V040",
+        "PosY_mm"  :  67.3661,
+        "PosZ_mm"  :  35.7908
+      },
+      {
+        "VertexId"  :  "V041",
+        "PosY_mm"  :  67.5001,
+        "PosZ_mm"  :  36.2908
+      },
+      {
+        "VertexId"  :  "V042",
+        "PosY_mm"  :  67.5001,
+        "PosZ_mm"  :  79.1731
+      },
+      {
+        "VertexId"  :  "V043",
+        "PosY_mm"  :  67.7001,
+        "PosZ_mm"  :  79.3731
+      },
+      {
+        "VertexId"  :  "V044",
+        "PosY_mm"  :  81.0001,
+        "PosZ_mm"  :  79.3731
+      },
+      {
+        "VertexId"  :  "V045",
+        "PosY_mm"  :  81.5001,
+        "PosZ_mm"  :  79.8731
+      },
+      {
+        "VertexId"  :  "V046",
+        "PosY_mm"  :  81.5001,
+        "PosZ_mm"  :  85.3731
+      },
+      {
+        "VertexId"  :  "V047",
+        "PosY_mm"  :  81.0001,
+        "PosZ_mm"  :  85.8731
+      },
+      {
+        "VertexId"  :  "V048",
+        "PosY_mm"  :  79.4982,
+        "PosZ_mm"  :  85.8731
+      },
+      {
+        "VertexId"  :  "V049",
+        "PosY_mm"  :  79.4849,
+        "PosZ_mm"  :  86.3715
+      },
+      {
+        "VertexId"  :  "V050",
+        "PosY_mm"  :  79.4451,
+        "PosZ_mm"  :  86.8684
+      },
+      {
+        "VertexId"  :  "V051",
+        "PosY_mm"  :  79.3788,
+        "PosZ_mm"  :  87.3625
+      },
+      {
+        "VertexId"  :  "V052",
+        "PosY_mm"  :  79.2863,
+        "PosZ_mm"  :  87.8524
+      },
+      {
+        "VertexId"  :  "V053",
+        "PosY_mm"  :  79.1679,
+        "PosZ_mm"  :  88.3366
+      },
+      {
+        "VertexId"  :  "V054",
+        "PosY_mm"  :  79.0238,
+        "PosZ_mm"  :  88.8139
+      },
+      {
+        "VertexId"  :  "V055",
+        "PosY_mm"  :  78.8696,
+        "PosZ_mm"  :  89.2371
+      },
+      {
+        "VertexId"  :  "V056",
+        "PosY_mm"  :  78.6907,
+        "PosZ_mm"  :  89.6505
+      },
+      {
+        "VertexId"  :  "V057",
+        "PosY_mm"  :  78.4877,
+        "PosZ_mm"  :  90.0526
+      },
+      {
+        "VertexId"  :  "V058",
+        "PosY_mm"  :  78.2612,
+        "PosZ_mm"  :  90.442
+      },
+      {
+        "VertexId"  :  "V059",
+        "PosY_mm"  :  78.0122,
+        "PosZ_mm"  :  90.8173
+      },
+      {
+        "VertexId"  :  "V060",
+        "PosY_mm"  :  77.7414,
+        "PosZ_mm"  :  91.1773
+      },
+      {
+        "VertexId"  :  "V061",
+        "PosY_mm"  :  77.3963,
+        "PosZ_mm"  :  91.5737
+      },
+      {
+        "VertexId"  :  "V062",
+        "PosY_mm"  :  77.0193,
+        "PosZ_mm"  :  91.9398
+      },
+      {
+        "VertexId"  :  "V063",
+        "PosY_mm"  :  76.613,
+        "PosZ_mm"  :  92.2732
+      },
+      {
+        "VertexId"  :  "V064",
+        "PosY_mm"  :  76.1802,
+        "PosZ_mm"  :  92.5715
+      },
+      {
+        "VertexId"  :  "V065",
+        "PosY_mm"  :  75.7241,
+        "PosZ_mm"  :  92.8325
+      },
+      {
+        "VertexId"  :  "V066",
+        "PosY_mm"  :  75.3042,
+        "PosZ_mm"  :  93.0252
+      },
+      {
+        "VertexId"  :  "V067",
+        "PosY_mm"  :  74.8678,
+        "PosZ_mm"  :  93.1769
+      },
+      {
+        "VertexId"  :  "V068",
+        "PosY_mm"  :  74.4189,
+        "PosZ_mm"  :  93.2863
+      },
+      {
+        "VertexId"  :  "V069",
+        "PosY_mm"  :  73.9616,
+        "PosZ_mm"  :  93.3523
+      },
+      {
+        "VertexId"  :  "V070",
+        "PosY_mm"  :  73.5001,
+        "PosZ_mm"  :  93.3744
+      },
+      {
+        "VertexId"  :  "V071",
+        "PosY_mm"  :  73.5001,
+        "PosZ_mm"  :  94.8731
+      },
+      {
+        "VertexId"  :  "V072",
+        "PosY_mm"  :  73.0001,
+        "PosZ_mm"  :  95.3731
+      },
+      {
+        "VertexId"  :  "V073",
+        "PosY_mm"  :  27.5001,
+        "PosZ_mm"  :  95.3731
+      },
+      {
+        "VertexId"  :  "V074",
+        "PosY_mm"  :  27.0001,
+        "PosZ_mm"  :  95.2391
+      },
+      {
+        "VertexId"  :  "V075",
+        "PosY_mm"  :  26.6341,
+        "PosZ_mm"  :  94.8731
+      },
+      {
+        "VertexId"  :  "V076",
+        "PosY_mm"  :  26.5001,
+        "PosZ_mm"  :  94.3731
+      },
+      {
+        "VertexId"  :  "V077",
+        "PosY_mm"  :  26.5001,
+        "PosZ_mm"  :  62.3731
+      },
+      {
+        "VertexId"  :  "V078",
+        "PosY_mm"  :  26.6341,
+        "PosZ_mm"  :  61.8731
+      },
+      {
+        "VertexId"  :  "V079",
+        "PosY_mm"  :  27.0001,
+        "PosZ_mm"  :  61.5071
+      },
+      {
+        "VertexId"  :  "V080",
+        "PosY_mm"  :  27.5001,
+        "PosZ_mm"  :  61.3731
+      },
+      {
+        "VertexId"  :  "V081",
+        "PosY_mm"  :  28.5001,
+        "PosZ_mm"  :  61.3731
+      },
+      {
+        "VertexId"  :  "V082",
+        "PosY_mm"  :  29.0001,
+        "PosZ_mm"  :  61.5071
+      },
+      {
+        "VertexId"  :  "V083",
+        "PosY_mm"  :  29.3661,
+        "PosZ_mm"  :  61.8731
+      },
+      {
+        "VertexId"  :  "V084",
+        "PosY_mm"  :  29.5001,
+        "PosZ_mm"  :  62.3731
+      },
+      {
+        "VertexId"  :  "V085",
+        "PosY_mm"  :  29.5001,
+        "PosZ_mm"  :  63.9589
+      },
+      {
+        "VertexId"  :  "V086",
+        "PosY_mm"  :  29.793,
+        "PosZ_mm"  :  64.666
+      },
+      {
+        "VertexId"  :  "V087",
+        "PosY_mm"  :  31.0356,
+        "PosZ_mm"  :  65.9086
+      },
+      {
+        "VertexId"  :  "V088",
+        "PosY_mm"  :  31.3651,
+        "PosZ_mm"  :  66.2722
+      },
+      {
+        "VertexId"  :  "V089",
+        "PosY_mm"  :  31.6574,
+        "PosZ_mm"  :  66.6663
+      },
+      {
+        "VertexId"  :  "V090",
+        "PosY_mm"  :  31.9097,
+        "PosZ_mm"  :  67.0871
+      },
+      {
+        "VertexId"  :  "V091",
+        "PosY_mm"  :  32.1195,
+        "PosZ_mm"  :  67.5307
+      },
+      {
+        "VertexId"  :  "V092",
+        "PosY_mm"  :  32.2848,
+        "PosZ_mm"  :  67.9927
+      },
+      {
+        "VertexId"  :  "V093",
+        "PosY_mm"  :  32.404,
+        "PosZ_mm"  :  68.4687
+      },
+      {
+        "VertexId"  :  "V094",
+        "PosY_mm"  :  32.476,
+        "PosZ_mm"  :  68.954
+      },
+      {
+        "VertexId"  :  "V095",
+        "PosY_mm"  :  32.5001,
+        "PosZ_mm"  :  69.4441
+      },
+      {
+        "VertexId"  :  "V096",
+        "PosY_mm"  :  32.5001,
+        "PosZ_mm"  :  85.3731
+      },
+      {
+        "VertexId"  :  "V097",
+        "PosY_mm"  :  32.3661,
+        "PosZ_mm"  :  85.8731
+      },
+      {
+        "VertexId"  :  "V098",
+        "PosY_mm"  :  32.0001,
+        "PosZ_mm"  :  86.2391
+      },
+      {
+        "VertexId"  :  "V099",
+        "PosY_mm"  :  31.5001,
+        "PosZ_mm"  :  86.3731
+      },
+      {
+        "VertexId"  :  "V100",
+        "PosY_mm"  :  30.5001,
+        "PosZ_mm"  :  86.3731
+      },
+      {
+        "VertexId"  :  "V101",
+        "PosY_mm"  :  30.0001,
+        "PosZ_mm"  :  86.5071
+      },
+      {
+        "VertexId"  :  "V102",
+        "PosY_mm"  :  29.6341,
+        "PosZ_mm"  :  86.8731
+      },
+      {
+        "VertexId"  :  "V103",
+        "PosY_mm"  :  29.5001,
+        "PosZ_mm"  :  87.3731
+      },
+      {
+        "VertexId"  :  "V104",
+        "PosY_mm"  :  29.5001,
+        "PosZ_mm"  :  93.1731
+      },
+      {
+        "VertexId"  :  "V105",
+        "PosY_mm"  :  29.7001,
+        "PosZ_mm"  :  93.3731
+      },
+      {
+        "VertexId"  :  "V106",
+        "PosY_mm"  :  64.3001,
+        "PosZ_mm"  :  93.3731
+      },
+      {
+        "VertexId"  :  "V107",
+        "PosY_mm"  :  64.5001,
+        "PosZ_mm"  :  93.1731
+      },
+      {
+        "VertexId"  :  "V108",
+        "PosY_mm"  :  64.5001,
+        "PosZ_mm"  :  90.5731
+      },
+      {
+        "VertexId"  :  "V109",
+        "PosY_mm"  :  64.7001,
+        "PosZ_mm"  :  90.3731
+      },
+      {
+        "VertexId"  :  "V110",
+        "PosY_mm"  :  65.3001,
+        "PosZ_mm"  :  90.3731
+      },
+      {
+        "VertexId"  :  "V111",
+        "PosY_mm"  :  65.5001,
+        "PosZ_mm"  :  90.5731
+      },
+      {
+        "VertexId"  :  "V112",
+        "PosY_mm"  :  65.5001,
+        "PosZ_mm"  :  93.1731
+      },
+      {
+        "VertexId"  :  "V113",
+        "PosY_mm"  :  65.7001,
+        "PosZ_mm"  :  93.3731
+      },
+      {
+        "VertexId"  :  "V114",
+        "PosY_mm"  :  71.3001,
+        "PosZ_mm"  :  93.3731
+      },
+      {
+        "VertexId"  :  "V115",
+        "PosY_mm"  :  71.5001,
+        "PosZ_mm"  :  93.1731
+      },
+      {
+        "VertexId"  :  "V116",
+        "PosY_mm"  :  71.5001,
+        "PosZ_mm"  :  91.5746
+      },
+      {
+        "VertexId"  :  "V117",
+        "PosY_mm"  :  71.7001,
+        "PosZ_mm"  :  91.3746
+      },
+      {
+        "VertexId"  :  "V118",
+        "PosY_mm"  :  73.5593,
+        "PosZ_mm"  :  91.3746
+      }
+    ],
+    "Na__Geometry__Edges"  :  [
+      {
+        "EdgeId"  :  "E001",
+        "StartVertex"  :  "V001",
+        "EndVertex"  :  "V002"
+      },
+      {
+        "EdgeId"  :  "E002",
+        "StartVertex"  :  "V002",
+        "EndVertex"  :  "V003"
+      },
+      {
+        "EdgeId"  :  "E003",
+        "StartVertex"  :  "V003",
+        "EndVertex"  :  "V004"
+      },
+      {
+        "EdgeId"  :  "E004",
+        "StartVertex"  :  "V004",
+        "EndVertex"  :  "V005"
+      },
+      {
+        "EdgeId"  :  "E005",
+        "StartVertex"  :  "V005",
+        "EndVertex"  :  "V006"
+      },
+      {
+        "EdgeId"  :  "E006",
+        "StartVertex"  :  "V006",
+        "EndVertex"  :  "V007"
+      },
+      {
+        "EdgeId"  :  "E007",
+        "StartVertex"  :  "V007",
+        "EndVertex"  :  "V008"
+      },
+      {
+        "EdgeId"  :  "E008",
+        "StartVertex"  :  "V008",
+        "EndVertex"  :  "V009"
+      },
+      {
+        "EdgeId"  :  "E009",
+        "StartVertex"  :  "V009",
+        "EndVertex"  :  "V010"
+      },
+      {
+        "EdgeId"  :  "E010",
+        "StartVertex"  :  "V010",
+        "EndVertex"  :  "V011"
+      },
+      {
+        "EdgeId"  :  "E011",
+        "StartVertex"  :  "V011",
+        "EndVertex"  :  "V012"
+      },
+      {
+        "EdgeId"  :  "E012",
+        "StartVertex"  :  "V012",
+        "EndVertex"  :  "V013"
+      },
+      {
+        "EdgeId"  :  "E013",
+        "StartVertex"  :  "V013",
+        "EndVertex"  :  "V014"
+      },
+      {
+        "EdgeId"  :  "E014",
+        "StartVertex"  :  "V014",
+        "EndVertex"  :  "V015"
+      },
+      {
+        "EdgeId"  :  "E015",
+        "StartVertex"  :  "V015",
+        "EndVertex"  :  "V016"
+      },
+      {
+        "EdgeId"  :  "E016",
+        "StartVertex"  :  "V016",
+        "EndVertex"  :  "V017"
+      },
+      {
+        "EdgeId"  :  "E017",
+        "StartVertex"  :  "V017",
+        "EndVertex"  :  "V018"
+      },
+      {
+        "EdgeId"  :  "E018",
+        "StartVertex"  :  "V018",
+        "EndVertex"  :  "V019"
+      },
+      {
+        "EdgeId"  :  "E019",
+        "StartVertex"  :  "V019",
+        "EndVertex"  :  "V020"
+      },
+      {
+        "EdgeId"  :  "E020",
+        "StartVertex"  :  "V020",
+        "EndVertex"  :  "V021"
+      },
+      {
+        "EdgeId"  :  "E021",
+        "StartVertex"  :  "V021",
+        "EndVertex"  :  "V022"
+      },
+      {
+        "EdgeId"  :  "E022",
+        "StartVertex"  :  "V022",
+        "EndVertex"  :  "V023"
+      },
+      {
+        "EdgeId"  :  "E023",
+        "StartVertex"  :  "V023",
+        "EndVertex"  :  "V024"
+      },
+      {
+        "EdgeId"  :  "E024",
+        "StartVertex"  :  "V024",
+        "EndVertex"  :  "V025"
+      },
+      {
+        "EdgeId"  :  "E025",
+        "StartVertex"  :  "V025",
+        "EndVertex"  :  "V026"
+      },
+      {
+        "EdgeId"  :  "E026",
+        "StartVertex"  :  "V026",
+        "EndVertex"  :  "V027"
+      },
+      {
+        "EdgeId"  :  "E027",
+        "StartVertex"  :  "V027",
+        "EndVertex"  :  "V028"
+      },
+      {
+        "EdgeId"  :  "E028",
+        "StartVertex"  :  "V028",
+        "EndVertex"  :  "V029"
+      },
+      {
+        "EdgeId"  :  "E029",
+        "StartVertex"  :  "V029",
+        "EndVertex"  :  "V030"
+      },
+      {
+        "EdgeId"  :  "E030",
+        "StartVertex"  :  "V030",
+        "EndVertex"  :  "V031"
+      },
+      {
+        "EdgeId"  :  "E031",
+        "StartVertex"  :  "V031",
+        "EndVertex"  :  "V032"
+      },
+      {
+        "EdgeId"  :  "E032",
+        "StartVertex"  :  "V032",
+        "EndVertex"  :  "V033"
+      },
+      {
+        "EdgeId"  :  "E033",
+        "StartVertex"  :  "V033",
+        "EndVertex"  :  "V034"
+      },
+      {
+        "EdgeId"  :  "E034",
+        "StartVertex"  :  "V034",
+        "EndVertex"  :  "V035"
+      },
+      {
+        "EdgeId"  :  "E035",
+        "StartVertex"  :  "V035",
+        "EndVertex"  :  "V036"
+      },
+      {
+        "EdgeId"  :  "E036",
+        "StartVertex"  :  "V036",
+        "EndVertex"  :  "V037"
+      },
+      {
+        "EdgeId"  :  "E037",
+        "StartVertex"  :  "V037",
+        "EndVertex"  :  "V038"
+      },
+      {
+        "EdgeId"  :  "E038",
+        "StartVertex"  :  "V038",
+        "EndVertex"  :  "V039"
+      },
+      {
+        "EdgeId"  :  "E039",
+        "StartVertex"  :  "V039",
+        "EndVertex"  :  "V040"
+      },
+      {
+        "EdgeId"  :  "E040",
+        "StartVertex"  :  "V040",
+        "EndVertex"  :  "V041"
+      },
+      {
+        "EdgeId"  :  "E041",
+        "StartVertex"  :  "V041",
+        "EndVertex"  :  "V042"
+      },
+      {
+        "EdgeId"  :  "E042",
+        "StartVertex"  :  "V042",
+        "EndVertex"  :  "V043"
+      },
+      {
+        "EdgeId"  :  "E043",
+        "StartVertex"  :  "V043",
+        "EndVertex"  :  "V044"
+      },
+      {
+        "EdgeId"  :  "E044",
+        "StartVertex"  :  "V044",
+        "EndVertex"  :  "V045"
+      },
+      {
+        "EdgeId"  :  "E045",
+        "StartVertex"  :  "V045",
+        "EndVertex"  :  "V046"
+      },
+      {
+        "EdgeId"  :  "E046",
+        "StartVertex"  :  "V046",
+        "EndVertex"  :  "V047"
+      },
+      {
+        "EdgeId"  :  "E047",
+        "StartVertex"  :  "V047",
+        "EndVertex"  :  "V048"
+      },
+      {
+        "EdgeId"  :  "E048",
+        "StartVertex"  :  "V048",
+        "EndVertex"  :  "V049"
+      },
+      {
+        "EdgeId"  :  "E049",
+        "StartVertex"  :  "V049",
+        "EndVertex"  :  "V050"
+      },
+      {
+        "EdgeId"  :  "E050",
+        "StartVertex"  :  "V050",
+        "EndVertex"  :  "V051"
+      },
+      {
+        "EdgeId"  :  "E051",
+        "StartVertex"  :  "V051",
+        "EndVertex"  :  "V052"
+      },
+      {
+        "EdgeId"  :  "E052",
+        "StartVertex"  :  "V052",
+        "EndVertex"  :  "V053"
+      },
+      {
+        "EdgeId"  :  "E053",
+        "StartVertex"  :  "V053",
+        "EndVertex"  :  "V054"
+      },
+      {
+        "EdgeId"  :  "E054",
+        "StartVertex"  :  "V054",
+        "EndVertex"  :  "V055"
+      },
+      {
+        "EdgeId"  :  "E055",
+        "StartVertex"  :  "V055",
+        "EndVertex"  :  "V056"
+      },
+      {
+        "EdgeId"  :  "E056",
+        "StartVertex"  :  "V056",
+        "EndVertex"  :  "V057"
+      },
+      {
+        "EdgeId"  :  "E057",
+        "StartVertex"  :  "V057",
+        "EndVertex"  :  "V058"
+      },
+      {
+        "EdgeId"  :  "E058",
+        "StartVertex"  :  "V058",
+        "EndVertex"  :  "V059"
+      },
+      {
+        "EdgeId"  :  "E059",
+        "StartVertex"  :  "V059",
+        "EndVertex"  :  "V060"
+      },
+      {
+        "EdgeId"  :  "E060",
+        "StartVertex"  :  "V060",
+        "EndVertex"  :  "V061"
+      },
+      {
+        "EdgeId"  :  "E061",
+        "StartVertex"  :  "V061",
+        "EndVertex"  :  "V062"
+      },
+      {
+        "EdgeId"  :  "E062",
+        "StartVertex"  :  "V062",
+        "EndVertex"  :  "V063"
+      },
+      {
+        "EdgeId"  :  "E063",
+        "StartVertex"  :  "V063",
+        "EndVertex"  :  "V064"
+      },
+      {
+        "EdgeId"  :  "E064",
+        "StartVertex"  :  "V064",
+        "EndVertex"  :  "V065"
+      },
+      {
+        "EdgeId"  :  "E065",
+        "StartVertex"  :  "V065",
+        "EndVertex"  :  "V066"
+      },
+      {
+        "EdgeId"  :  "E066",
+        "StartVertex"  :  "V066",
+        "EndVertex"  :  "V067"
+      },
+      {
+        "EdgeId"  :  "E067",
+        "StartVertex"  :  "V067",
+        "EndVertex"  :  "V068"
+      },
+      {
+        "EdgeId"  :  "E068",
+        "StartVertex"  :  "V068",
+        "EndVertex"  :  "V069"
+      },
+      {
+        "EdgeId"  :  "E069",
+        "StartVertex"  :  "V069",
+        "EndVertex"  :  "V070"
+      },
+      {
+        "EdgeId"  :  "E070",
+        "StartVertex"  :  "V070",
+        "EndVertex"  :  "V071"
+      },
+      {
+        "EdgeId"  :  "E071",
+        "StartVertex"  :  "V071",
+        "EndVertex"  :  "V072"
+      },
+      {
+        "EdgeId"  :  "E072",
+        "StartVertex"  :  "V072",
+        "EndVertex"  :  "V073"
+      },
+      {
+        "EdgeId"  :  "E073",
+        "StartVertex"  :  "V073",
+        "EndVertex"  :  "V074"
+      },
+      {
+        "EdgeId"  :  "E074",
+        "StartVertex"  :  "V074",
+        "EndVertex"  :  "V075"
+      },
+      {
+        "EdgeId"  :  "E075",
+        "StartVertex"  :  "V075",
+        "EndVertex"  :  "V076"
+      },
+      {
+        "EdgeId"  :  "E076",
+        "StartVertex"  :  "V076",
+        "EndVertex"  :  "V077"
+      },
+      {
+        "EdgeId"  :  "E077",
+        "StartVertex"  :  "V077",
+        "EndVertex"  :  "V078"
+      },
+      {
+        "EdgeId"  :  "E078",
+        "StartVertex"  :  "V078",
+        "EndVertex"  :  "V079"
+      },
+      {
+        "EdgeId"  :  "E079",
+        "StartVertex"  :  "V079",
+        "EndVertex"  :  "V080"
+      },
+      {
+        "EdgeId"  :  "E080",
+        "StartVertex"  :  "V080",
+        "EndVertex"  :  "V081"
+      },
+      {
+        "EdgeId"  :  "E081",
+        "StartVertex"  :  "V081",
+        "EndVertex"  :  "V082"
+      },
+      {
+        "EdgeId"  :  "E082",
+        "StartVertex"  :  "V082",
+        "EndVertex"  :  "V083"
+      },
+      {
+        "EdgeId"  :  "E083",
+        "StartVertex"  :  "V083",
+        "EndVertex"  :  "V084"
+      },
+      {
+        "EdgeId"  :  "E084",
+        "StartVertex"  :  "V084",
+        "EndVertex"  :  "V085"
+      },
+      {
+        "EdgeId"  :  "E085",
+        "StartVertex"  :  "V085",
+        "EndVertex"  :  "V086"
+      },
+      {
+        "EdgeId"  :  "E086",
+        "StartVertex"  :  "V086",
+        "EndVertex"  :  "V087"
+      },
+      {
+        "EdgeId"  :  "E087",
+        "StartVertex"  :  "V087",
+        "EndVertex"  :  "V088"
+      },
+      {
+        "EdgeId"  :  "E088",
+        "StartVertex"  :  "V088",
+        "EndVertex"  :  "V089"
+      },
+      {
+        "EdgeId"  :  "E089",
+        "StartVertex"  :  "V089",
+        "EndVertex"  :  "V090"
+      },
+      {
+        "EdgeId"  :  "E090",
+        "StartVertex"  :  "V090",
+        "EndVertex"  :  "V091"
+      },
+      {
+        "EdgeId"  :  "E091",
+        "StartVertex"  :  "V091",
+        "EndVertex"  :  "V092"
+      },
+      {
+        "EdgeId"  :  "E092",
+        "StartVertex"  :  "V092",
+        "EndVertex"  :  "V093"
+      },
+      {
+        "EdgeId"  :  "E093",
+        "StartVertex"  :  "V093",
+        "EndVertex"  :  "V094"
+      },
+      {
+        "EdgeId"  :  "E094",
+        "StartVertex"  :  "V094",
+        "EndVertex"  :  "V095"
+      },
+      {
+        "EdgeId"  :  "E095",
+        "StartVertex"  :  "V095",
+        "EndVertex"  :  "V096"
+      },
+      {
+        "EdgeId"  :  "E096",
+        "StartVertex"  :  "V096",
+        "EndVertex"  :  "V097"
+      },
+      {
+        "EdgeId"  :  "E097",
+        "StartVertex"  :  "V097",
+        "EndVertex"  :  "V098"
+      },
+      {
+        "EdgeId"  :  "E098",
+        "StartVertex"  :  "V098",
+        "EndVertex"  :  "V099"
+      },
+      {
+        "EdgeId"  :  "E099",
+        "StartVertex"  :  "V099",
+        "EndVertex"  :  "V100"
+      },
+      {
+        "EdgeId"  :  "E100",
+        "StartVertex"  :  "V100",
+        "EndVertex"  :  "V101"
+      },
+      {
+        "EdgeId"  :  "E101",
+        "StartVertex"  :  "V101",
+        "EndVertex"  :  "V102"
+      },
+      {
+        "EdgeId"  :  "E102",
+        "StartVertex"  :  "V102",
+        "EndVertex"  :  "V103"
+      },
+      {
+        "EdgeId"  :  "E103",
+        "StartVertex"  :  "V103",
+        "EndVertex"  :  "V104"
+      },
+      {
+        "EdgeId"  :  "E104",
+        "StartVertex"  :  "V104",
+        "EndVertex"  :  "V105"
+      },
+      {
+        "EdgeId"  :  "E105",
+        "StartVertex"  :  "V105",
+        "EndVertex"  :  "V106"
+      },
+      {
+        "EdgeId"  :  "E106",
+        "StartVertex"  :  "V106",
+        "EndVertex"  :  "V107"
+      },
+      {
+        "EdgeId"  :  "E107",
+        "StartVertex"  :  "V107",
+        "EndVertex"  :  "V108"
+      },
+      {
+        "EdgeId"  :  "E108",
+        "StartVertex"  :  "V108",
+        "EndVertex"  :  "V109"
+      },
+      {
+        "EdgeId"  :  "E109",
+        "StartVertex"  :  "V109",
+        "EndVertex"  :  "V110"
+      },
+      {
+        "EdgeId"  :  "E110",
+        "StartVertex"  :  "V110",
+        "EndVertex"  :  "V111"
+      },
+      {
+        "EdgeId"  :  "E111",
+        "StartVertex"  :  "V111",
+        "EndVertex"  :  "V112"
+      },
+      {
+        "EdgeId"  :  "E112",
+        "StartVertex"  :  "V112",
+        "EndVertex"  :  "V113"
+      },
+      {
+        "EdgeId"  :  "E113",
+        "StartVertex"  :  "V113",
+        "EndVertex"  :  "V114"
+      },
+      {
+        "EdgeId"  :  "E114",
+        "StartVertex"  :  "V114",
+        "EndVertex"  :  "V115"
+      },
+      {
+        "EdgeId"  :  "E115",
+        "StartVertex"  :  "V115",
+        "EndVertex"  :  "V116"
+      },
+      {
+        "EdgeId"  :  "E116",
+        "StartVertex"  :  "V116",
+        "EndVertex"  :  "V117"
+      },
+      {
+        "EdgeId"  :  "E117",
+        "StartVertex"  :  "V117",
+        "EndVertex"  :  "V118"
+      },
+      {
+        "EdgeId"  :  "E118",
+        "StartVertex"  :  "V118",
+        "EndVertex"  :  "V001"
+      }
+    ],
+    "Na__Geometry__Faces"  :  [
+      {
+        "FaceId"  :  "F001",
+        "OuterLoopVertices"  :  [
+          "V001",
+          "V002",
+          "V003",
+          "V004",
+          "V005",
+          "V006",
+          "V007",
+          "V008",
+          "V009",
+          "V010",
+          "V011",
+          "V012",
+          "V013",
+          "V014",
+          "V015",
+          "V016",
+          "V017",
+          "V018",
+          "V019",
+          "V020",
+          "V021",
+          "V022",
+          "V023",
+          "V024",
+          "V025",
+          "V026",
+          "V027",
+          "V028",
+          "V029",
+          "V030",
+          "V031",
+          "V032",
+          "V033",
+          "V034",
+          "V035",
+          "V036",
+          "V037",
+          "V038",
+          "V039",
+          "V040",
+          "V041",
+          "V042",
+          "V043",
+          "V044",
+          "V045",
+          "V046",
+          "V047",
+          "V048",
+          "V049",
+          "V050",
+          "V051",
+          "V052",
+          "V053",
+          "V054",
+          "V055",
+          "V056",
+          "V057",
+          "V058",
+          "V059",
+          "V060",
+          "V061",
+          "V062",
+          "V063",
+          "V064",
+          "V065",
+          "V066",
+          "V067",
+          "V068",
+          "V069",
+          "V070",
+          "V071",
+          "V072",
+          "V073",
+          "V074",
+          "V075",
+          "V076",
+          "V077",
+          "V078",
+          "V079",
+          "V080",
+          "V081",
+          "V082",
+          "V083",
+          "V084",
+          "V085",
+          "V086",
+          "V087",
+          "V088",
+          "V089",
+          "V090",
+          "V091",
+          "V092",
+          "V093",
+          "V094",
+          "V095",
+          "V096",
+          "V097",
+          "V098",
+          "V099",
+          "V100",
+          "V101",
+          "V102",
+          "V103",
+          "V104",
+          "V105",
+          "V106",
+          "V107",
+          "V108",
+          "V109",
+          "V110",
+          "V111",
+          "V112",
+          "V113",
+          "V114",
+          "V115",
+          "V116",
+          "V117",
+          "V118"
+        ]
+      }
+    ],
+    "Na__Geometry__Curves"  :  []
+  },
+  "Na__Asset__Mesh3D"  :  {
+    "Na__Geometry__OriginNote"  :  "Local 0,0,0 = clicked 00__OriginPoint helper location.",
+    "Na__Geometry__CoordSystem"  :  "Right-handed | X=profile-width surrogate, Y=profile-height surrogate, Z=0 | Units=mm",
+    "Na__Geometry__BoundingBox"  :  {
+      "Na__Geometry__MinX_mm"  :  26.5001,
+      "Na__Geometry__MaxX_mm"  :  81.5001,
+      "Na__Geometry__MinY_mm"  :  35.2908,
+      "Na__Geometry__MaxY_mm"  :  95.3731,
+      "Na__Geometry__MinZ_mm"  :  0.0,
+      "Na__Geometry__MaxZ_mm"  :  0.0
+    },
+    "Na__Geometry__Counts"  :  {
+      "Na__Geometry__VertexCount"  :  118,
+      "Na__Geometry__FaceCount"  :  1,
+      "Na__Geometry__EdgeCount"  :  118,
+      "Na__Geometry__HardEdgeCount"  :  118,
+      "Na__Geometry__SoftEdgeCount"  :  0,
+      "Na__Geometry__SmoothEdgeCount"  :  0
+    },
+    "Na__Geometry__Vertices"  :  [
+      {
+        "VertexId"  :  "V001",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V001",
+        "PosX_mm"  :  73.9499,
+        "PosY_mm"  :  91.3385,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V002",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V002",
+        "PosX_mm"  :  74.3882,
+        "PosY_mm"  :  91.2317,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V003",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V003",
+        "PosX_mm"  :  74.8041,
+        "PosY_mm"  :  91.0567,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V004",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V004",
+        "PosX_mm"  :  75.3136,
+        "PosY_mm"  :  90.7459,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V005",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V005",
+        "PosX_mm"  :  75.775,
+        "PosY_mm"  :  90.3673,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V006",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V006",
+        "PosX_mm"  :  76.1793,
+        "PosY_mm"  :  89.9283,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V007",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V007",
+        "PosX_mm"  :  76.4729,
+        "PosY_mm"  :  89.5257,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V008",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V008",
+        "PosX_mm"  :  76.7298,
+        "PosY_mm"  :  89.0987,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V009",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V009",
+        "PosX_mm"  :  76.9478,
+        "PosY_mm"  :  88.6507,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V010",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V010",
+        "PosX_mm"  :  77.1253,
+        "PosY_mm"  :  88.1851,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V011",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V011",
+        "PosX_mm"  :  77.2588,
+        "PosY_mm"  :  87.7342,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V012",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V012",
+        "PosX_mm"  :  77.3632,
+        "PosY_mm"  :  87.2756,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V013",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V013",
+        "PosX_mm"  :  77.4381,
+        "PosY_mm"  :  86.8113,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V014",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V014",
+        "PosX_mm"  :  77.4832,
+        "PosY_mm"  :  86.3432,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V015",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V015",
+        "PosX_mm"  :  77.4982,
+        "PosY_mm"  :  85.8731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V016",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V016",
+        "PosX_mm"  :  77.4982,
+        "PosY_mm"  :  84.0731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V017",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V017",
+        "PosX_mm"  :  77.6982,
+        "PosY_mm"  :  83.8731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V018",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V018",
+        "PosX_mm"  :  79.3001,
+        "PosY_mm"  :  83.8731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V019",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V019",
+        "PosX_mm"  :  79.5001,
+        "PosY_mm"  :  83.6731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V020",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V020",
+        "PosX_mm"  :  79.5001,
+        "PosY_mm"  :  81.5731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V021",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V021",
+        "PosX_mm"  :  79.3001,
+        "PosY_mm"  :  81.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V022",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V022",
+        "PosX_mm"  :  65.7001,
+        "PosY_mm"  :  81.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V023",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V023",
+        "PosX_mm"  :  65.5001,
+        "PosY_mm"  :  81.5731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V024",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V024",
+        "PosX_mm"  :  65.5001,
+        "PosY_mm"  :  84.1731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V025",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V025",
+        "PosX_mm"  :  65.3001,
+        "PosY_mm"  :  84.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V026",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V026",
+        "PosX_mm"  :  64.7001,
+        "PosY_mm"  :  84.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V027",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V027",
+        "PosX_mm"  :  64.5001,
+        "PosY_mm"  :  84.1731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V028",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V028",
+        "PosX_mm"  :  64.5001,
+        "PosY_mm"  :  47.7908,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V029",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V029",
+        "PosX_mm"  :  65.0001,
+        "PosY_mm"  :  47.2908,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V030",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V030",
+        "PosX_mm"  :  64.5001,
+        "PosY_mm"  :  46.7908,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V031",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V031",
+        "PosX_mm"  :  64.5001,
+        "PosY_mm"  :  41.7908,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V032",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V032",
+        "PosX_mm"  :  65.0001,
+        "PosY_mm"  :  41.2908,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V033",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V033",
+        "PosX_mm"  :  64.5001,
+        "PosY_mm"  :  40.7908,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V034",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V034",
+        "PosX_mm"  :  64.5001,
+        "PosY_mm"  :  36.2908,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V035",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V035",
+        "PosX_mm"  :  64.6341,
+        "PosY_mm"  :  35.7908,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V036",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V036",
+        "PosX_mm"  :  65.0001,
+        "PosY_mm"  :  35.4248,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V037",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V037",
+        "PosX_mm"  :  65.5001,
+        "PosY_mm"  :  35.2908,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V038",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V038",
+        "PosX_mm"  :  66.5001,
+        "PosY_mm"  :  35.2908,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V039",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V039",
+        "PosX_mm"  :  67.0001,
+        "PosY_mm"  :  35.4248,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V040",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V040",
+        "PosX_mm"  :  67.3661,
+        "PosY_mm"  :  35.7908,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V041",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V041",
+        "PosX_mm"  :  67.5001,
+        "PosY_mm"  :  36.2908,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V042",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V042",
+        "PosX_mm"  :  67.5001,
+        "PosY_mm"  :  79.1731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V043",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V043",
+        "PosX_mm"  :  67.7001,
+        "PosY_mm"  :  79.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V044",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V044",
+        "PosX_mm"  :  81.0001,
+        "PosY_mm"  :  79.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V045",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V045",
+        "PosX_mm"  :  81.5001,
+        "PosY_mm"  :  79.8731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V046",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V046",
+        "PosX_mm"  :  81.5001,
+        "PosY_mm"  :  85.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V047",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V047",
+        "PosX_mm"  :  81.0001,
+        "PosY_mm"  :  85.8731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V048",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V048",
+        "PosX_mm"  :  79.4982,
+        "PosY_mm"  :  85.8731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V049",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V049",
+        "PosX_mm"  :  79.4849,
+        "PosY_mm"  :  86.3715,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V050",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V050",
+        "PosX_mm"  :  79.4451,
+        "PosY_mm"  :  86.8684,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V051",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V051",
+        "PosX_mm"  :  79.3788,
+        "PosY_mm"  :  87.3625,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V052",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V052",
+        "PosX_mm"  :  79.2863,
+        "PosY_mm"  :  87.8524,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V053",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V053",
+        "PosX_mm"  :  79.1679,
+        "PosY_mm"  :  88.3366,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V054",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V054",
+        "PosX_mm"  :  79.0238,
+        "PosY_mm"  :  88.8139,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V055",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V055",
+        "PosX_mm"  :  78.8696,
+        "PosY_mm"  :  89.2371,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V056",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V056",
+        "PosX_mm"  :  78.6907,
+        "PosY_mm"  :  89.6505,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V057",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V057",
+        "PosX_mm"  :  78.4877,
+        "PosY_mm"  :  90.0526,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V058",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V058",
+        "PosX_mm"  :  78.2612,
+        "PosY_mm"  :  90.442,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V059",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V059",
+        "PosX_mm"  :  78.0122,
+        "PosY_mm"  :  90.8173,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V060",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V060",
+        "PosX_mm"  :  77.7414,
+        "PosY_mm"  :  91.1773,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V061",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V061",
+        "PosX_mm"  :  77.3963,
+        "PosY_mm"  :  91.5737,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V062",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V062",
+        "PosX_mm"  :  77.0193,
+        "PosY_mm"  :  91.9398,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V063",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V063",
+        "PosX_mm"  :  76.613,
+        "PosY_mm"  :  92.2732,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V064",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V064",
+        "PosX_mm"  :  76.1802,
+        "PosY_mm"  :  92.5715,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V065",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V065",
+        "PosX_mm"  :  75.7241,
+        "PosY_mm"  :  92.8325,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V066",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V066",
+        "PosX_mm"  :  75.3042,
+        "PosY_mm"  :  93.0252,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V067",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V067",
+        "PosX_mm"  :  74.8678,
+        "PosY_mm"  :  93.1769,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V068",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V068",
+        "PosX_mm"  :  74.4189,
+        "PosY_mm"  :  93.2863,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V069",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V069",
+        "PosX_mm"  :  73.9616,
+        "PosY_mm"  :  93.3523,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V070",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V070",
+        "PosX_mm"  :  73.5001,
+        "PosY_mm"  :  93.3744,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V071",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V071",
+        "PosX_mm"  :  73.5001,
+        "PosY_mm"  :  94.8731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V072",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V072",
+        "PosX_mm"  :  73.0001,
+        "PosY_mm"  :  95.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V073",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V073",
+        "PosX_mm"  :  27.5001,
+        "PosY_mm"  :  95.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V074",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V074",
+        "PosX_mm"  :  27.0001,
+        "PosY_mm"  :  95.2391,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V075",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V075",
+        "PosX_mm"  :  26.6341,
+        "PosY_mm"  :  94.8731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V076",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V076",
+        "PosX_mm"  :  26.5001,
+        "PosY_mm"  :  94.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V077",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V077",
+        "PosX_mm"  :  26.5001,
+        "PosY_mm"  :  62.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V078",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V078",
+        "PosX_mm"  :  26.6341,
+        "PosY_mm"  :  61.8731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V079",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V079",
+        "PosX_mm"  :  27.0001,
+        "PosY_mm"  :  61.5071,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V080",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V080",
+        "PosX_mm"  :  27.5001,
+        "PosY_mm"  :  61.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V081",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V081",
+        "PosX_mm"  :  28.5001,
+        "PosY_mm"  :  61.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V082",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V082",
+        "PosX_mm"  :  29.0001,
+        "PosY_mm"  :  61.5071,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V083",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V083",
+        "PosX_mm"  :  29.3661,
+        "PosY_mm"  :  61.8731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V084",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V084",
+        "PosX_mm"  :  29.5001,
+        "PosY_mm"  :  62.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V085",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V085",
+        "PosX_mm"  :  29.5001,
+        "PosY_mm"  :  63.9589,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V086",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V086",
+        "PosX_mm"  :  29.793,
+        "PosY_mm"  :  64.666,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V087",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V087",
+        "PosX_mm"  :  31.0356,
+        "PosY_mm"  :  65.9086,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V088",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V088",
+        "PosX_mm"  :  31.3651,
+        "PosY_mm"  :  66.2722,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V089",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V089",
+        "PosX_mm"  :  31.6574,
+        "PosY_mm"  :  66.6663,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V090",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V090",
+        "PosX_mm"  :  31.9097,
+        "PosY_mm"  :  67.0871,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V091",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V091",
+        "PosX_mm"  :  32.1195,
+        "PosY_mm"  :  67.5307,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V092",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V092",
+        "PosX_mm"  :  32.2848,
+        "PosY_mm"  :  67.9927,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V093",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V093",
+        "PosX_mm"  :  32.404,
+        "PosY_mm"  :  68.4687,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V094",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V094",
+        "PosX_mm"  :  32.476,
+        "PosY_mm"  :  68.954,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V095",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V095",
+        "PosX_mm"  :  32.5001,
+        "PosY_mm"  :  69.4441,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V096",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V096",
+        "PosX_mm"  :  32.5001,
+        "PosY_mm"  :  85.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V097",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V097",
+        "PosX_mm"  :  32.3661,
+        "PosY_mm"  :  85.8731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V098",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V098",
+        "PosX_mm"  :  32.0001,
+        "PosY_mm"  :  86.2391,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V099",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V099",
+        "PosX_mm"  :  31.5001,
+        "PosY_mm"  :  86.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V100",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V100",
+        "PosX_mm"  :  30.5001,
+        "PosY_mm"  :  86.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V101",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V101",
+        "PosX_mm"  :  30.0001,
+        "PosY_mm"  :  86.5071,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V102",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V102",
+        "PosX_mm"  :  29.6341,
+        "PosY_mm"  :  86.8731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V103",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V103",
+        "PosX_mm"  :  29.5001,
+        "PosY_mm"  :  87.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V104",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V104",
+        "PosX_mm"  :  29.5001,
+        "PosY_mm"  :  93.1731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V105",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V105",
+        "PosX_mm"  :  29.7001,
+        "PosY_mm"  :  93.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V106",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V106",
+        "PosX_mm"  :  64.3001,
+        "PosY_mm"  :  93.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V107",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V107",
+        "PosX_mm"  :  64.5001,
+        "PosY_mm"  :  93.1731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V108",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V108",
+        "PosX_mm"  :  64.5001,
+        "PosY_mm"  :  90.5731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V109",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V109",
+        "PosX_mm"  :  64.7001,
+        "PosY_mm"  :  90.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V110",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V110",
+        "PosX_mm"  :  65.3001,
+        "PosY_mm"  :  90.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V111",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V111",
+        "PosX_mm"  :  65.5001,
+        "PosY_mm"  :  90.5731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V112",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V112",
+        "PosX_mm"  :  65.5001,
+        "PosY_mm"  :  93.1731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V113",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V113",
+        "PosX_mm"  :  65.7001,
+        "PosY_mm"  :  93.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V114",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V114",
+        "PosX_mm"  :  71.3001,
+        "PosY_mm"  :  93.3731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V115",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V115",
+        "PosX_mm"  :  71.5001,
+        "PosY_mm"  :  93.1731,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V116",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V116",
+        "PosX_mm"  :  71.5001,
+        "PosY_mm"  :  91.5746,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V117",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V117",
+        "PosX_mm"  :  71.7001,
+        "PosY_mm"  :  91.3746,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V118",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V118",
+        "PosX_mm"  :  73.5593,
+        "PosY_mm"  :  91.3746,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      }
+    ],
+    "Na__Geometry__Faces"  :  [
+      {
+        "FaceId"  :  "F001",
+        "FaceName"  :  "Na__ProfileMesh__Face__F001",
+        "OuterLoop_VertexIds"  :  [
+          "V001",
+          "V002",
+          "V003",
+          "V004",
+          "V005",
+          "V006",
+          "V007",
+          "V008",
+          "V009",
+          "V010",
+          "V011",
+          "V012",
+          "V013",
+          "V014",
+          "V015",
+          "V016",
+          "V017",
+          "V018",
+          "V019",
+          "V020",
+          "V021",
+          "V022",
+          "V023",
+          "V024",
+          "V025",
+          "V026",
+          "V027",
+          "V028",
+          "V029",
+          "V030",
+          "V031",
+          "V032",
+          "V033",
+          "V034",
+          "V035",
+          "V036",
+          "V037",
+          "V038",
+          "V039",
+          "V040",
+          "V041",
+          "V042",
+          "V043",
+          "V044",
+          "V045",
+          "V046",
+          "V047",
+          "V048",
+          "V049",
+          "V050",
+          "V051",
+          "V052",
+          "V053",
+          "V054",
+          "V055",
+          "V056",
+          "V057",
+          "V058",
+          "V059",
+          "V060",
+          "V061",
+          "V062",
+          "V063",
+          "V064",
+          "V065",
+          "V066",
+          "V067",
+          "V068",
+          "V069",
+          "V070",
+          "V071",
+          "V072",
+          "V073",
+          "V074",
+          "V075",
+          "V076",
+          "V077",
+          "V078",
+          "V079",
+          "V080",
+          "V081",
+          "V082",
+          "V083",
+          "V084",
+          "V085",
+          "V086",
+          "V087",
+          "V088",
+          "V089",
+          "V090",
+          "V091",
+          "V092",
+          "V093",
+          "V094",
+          "V095",
+          "V096",
+          "V097",
+          "V098",
+          "V099",
+          "V100",
+          "V101",
+          "V102",
+          "V103",
+          "V104",
+          "V105",
+          "V106",
+          "V107",
+          "V108",
+          "V109",
+          "V110",
+          "V111",
+          "V112",
+          "V113",
+          "V114",
+          "V115",
+          "V116",
+          "V117",
+          "V118"
+        ],
+        "InnerLoops"  :  [],
+        "Normal"  :  [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "Area_mm2"  :  null,
+        "MaterialName"  :  ""
+      }
+    ],
+    "Na__Geometry__Edges"  :  [
+      {
+        "EdgeId"  :  "E001",
+        "StartVertex"  :  "V001",
+        "EndVertex"  :  "V002",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E002",
+        "StartVertex"  :  "V002",
+        "EndVertex"  :  "V003",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E003",
+        "StartVertex"  :  "V003",
+        "EndVertex"  :  "V004",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E004",
+        "StartVertex"  :  "V004",
+        "EndVertex"  :  "V005",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E005",
+        "StartVertex"  :  "V005",
+        "EndVertex"  :  "V006",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E006",
+        "StartVertex"  :  "V006",
+        "EndVertex"  :  "V007",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E007",
+        "StartVertex"  :  "V007",
+        "EndVertex"  :  "V008",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E008",
+        "StartVertex"  :  "V008",
+        "EndVertex"  :  "V009",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E009",
+        "StartVertex"  :  "V009",
+        "EndVertex"  :  "V010",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E010",
+        "StartVertex"  :  "V010",
+        "EndVertex"  :  "V011",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E011",
+        "StartVertex"  :  "V011",
+        "EndVertex"  :  "V012",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E012",
+        "StartVertex"  :  "V012",
+        "EndVertex"  :  "V013",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E013",
+        "StartVertex"  :  "V013",
+        "EndVertex"  :  "V014",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E014",
+        "StartVertex"  :  "V014",
+        "EndVertex"  :  "V015",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E015",
+        "StartVertex"  :  "V015",
+        "EndVertex"  :  "V016",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E016",
+        "StartVertex"  :  "V016",
+        "EndVertex"  :  "V017",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E017",
+        "StartVertex"  :  "V017",
+        "EndVertex"  :  "V018",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E018",
+        "StartVertex"  :  "V018",
+        "EndVertex"  :  "V019",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E019",
+        "StartVertex"  :  "V019",
+        "EndVertex"  :  "V020",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E020",
+        "StartVertex"  :  "V020",
+        "EndVertex"  :  "V021",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E021",
+        "StartVertex"  :  "V021",
+        "EndVertex"  :  "V022",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E022",
+        "StartVertex"  :  "V022",
+        "EndVertex"  :  "V023",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E023",
+        "StartVertex"  :  "V023",
+        "EndVertex"  :  "V024",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E024",
+        "StartVertex"  :  "V024",
+        "EndVertex"  :  "V025",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E025",
+        "StartVertex"  :  "V025",
+        "EndVertex"  :  "V026",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E026",
+        "StartVertex"  :  "V026",
+        "EndVertex"  :  "V027",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E027",
+        "StartVertex"  :  "V027",
+        "EndVertex"  :  "V028",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E028",
+        "StartVertex"  :  "V028",
+        "EndVertex"  :  "V029",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E029",
+        "StartVertex"  :  "V029",
+        "EndVertex"  :  "V030",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E030",
+        "StartVertex"  :  "V030",
+        "EndVertex"  :  "V031",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E031",
+        "StartVertex"  :  "V031",
+        "EndVertex"  :  "V032",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E032",
+        "StartVertex"  :  "V032",
+        "EndVertex"  :  "V033",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E033",
+        "StartVertex"  :  "V033",
+        "EndVertex"  :  "V034",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E034",
+        "StartVertex"  :  "V034",
+        "EndVertex"  :  "V035",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E035",
+        "StartVertex"  :  "V035",
+        "EndVertex"  :  "V036",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E036",
+        "StartVertex"  :  "V036",
+        "EndVertex"  :  "V037",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E037",
+        "StartVertex"  :  "V037",
+        "EndVertex"  :  "V038",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E038",
+        "StartVertex"  :  "V038",
+        "EndVertex"  :  "V039",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E039",
+        "StartVertex"  :  "V039",
+        "EndVertex"  :  "V040",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E040",
+        "StartVertex"  :  "V040",
+        "EndVertex"  :  "V041",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E041",
+        "StartVertex"  :  "V041",
+        "EndVertex"  :  "V042",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E042",
+        "StartVertex"  :  "V042",
+        "EndVertex"  :  "V043",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E043",
+        "StartVertex"  :  "V043",
+        "EndVertex"  :  "V044",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E044",
+        "StartVertex"  :  "V044",
+        "EndVertex"  :  "V045",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E045",
+        "StartVertex"  :  "V045",
+        "EndVertex"  :  "V046",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E046",
+        "StartVertex"  :  "V046",
+        "EndVertex"  :  "V047",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E047",
+        "StartVertex"  :  "V047",
+        "EndVertex"  :  "V048",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E048",
+        "StartVertex"  :  "V048",
+        "EndVertex"  :  "V049",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E049",
+        "StartVertex"  :  "V049",
+        "EndVertex"  :  "V050",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E050",
+        "StartVertex"  :  "V050",
+        "EndVertex"  :  "V051",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E051",
+        "StartVertex"  :  "V051",
+        "EndVertex"  :  "V052",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E052",
+        "StartVertex"  :  "V052",
+        "EndVertex"  :  "V053",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E053",
+        "StartVertex"  :  "V053",
+        "EndVertex"  :  "V054",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E054",
+        "StartVertex"  :  "V054",
+        "EndVertex"  :  "V055",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E055",
+        "StartVertex"  :  "V055",
+        "EndVertex"  :  "V056",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E056",
+        "StartVertex"  :  "V056",
+        "EndVertex"  :  "V057",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E057",
+        "StartVertex"  :  "V057",
+        "EndVertex"  :  "V058",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E058",
+        "StartVertex"  :  "V058",
+        "EndVertex"  :  "V059",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E059",
+        "StartVertex"  :  "V059",
+        "EndVertex"  :  "V060",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E060",
+        "StartVertex"  :  "V060",
+        "EndVertex"  :  "V061",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E061",
+        "StartVertex"  :  "V061",
+        "EndVertex"  :  "V062",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E062",
+        "StartVertex"  :  "V062",
+        "EndVertex"  :  "V063",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E063",
+        "StartVertex"  :  "V063",
+        "EndVertex"  :  "V064",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E064",
+        "StartVertex"  :  "V064",
+        "EndVertex"  :  "V065",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E065",
+        "StartVertex"  :  "V065",
+        "EndVertex"  :  "V066",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E066",
+        "StartVertex"  :  "V066",
+        "EndVertex"  :  "V067",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E067",
+        "StartVertex"  :  "V067",
+        "EndVertex"  :  "V068",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E068",
+        "StartVertex"  :  "V068",
+        "EndVertex"  :  "V069",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E069",
+        "StartVertex"  :  "V069",
+        "EndVertex"  :  "V070",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E070",
+        "StartVertex"  :  "V070",
+        "EndVertex"  :  "V071",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E071",
+        "StartVertex"  :  "V071",
+        "EndVertex"  :  "V072",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E072",
+        "StartVertex"  :  "V072",
+        "EndVertex"  :  "V073",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E073",
+        "StartVertex"  :  "V073",
+        "EndVertex"  :  "V074",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E074",
+        "StartVertex"  :  "V074",
+        "EndVertex"  :  "V075",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E075",
+        "StartVertex"  :  "V075",
+        "EndVertex"  :  "V076",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E076",
+        "StartVertex"  :  "V076",
+        "EndVertex"  :  "V077",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E077",
+        "StartVertex"  :  "V077",
+        "EndVertex"  :  "V078",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E078",
+        "StartVertex"  :  "V078",
+        "EndVertex"  :  "V079",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E079",
+        "StartVertex"  :  "V079",
+        "EndVertex"  :  "V080",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E080",
+        "StartVertex"  :  "V080",
+        "EndVertex"  :  "V081",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E081",
+        "StartVertex"  :  "V081",
+        "EndVertex"  :  "V082",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E082",
+        "StartVertex"  :  "V082",
+        "EndVertex"  :  "V083",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E083",
+        "StartVertex"  :  "V083",
+        "EndVertex"  :  "V084",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E084",
+        "StartVertex"  :  "V084",
+        "EndVertex"  :  "V085",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E085",
+        "StartVertex"  :  "V085",
+        "EndVertex"  :  "V086",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E086",
+        "StartVertex"  :  "V086",
+        "EndVertex"  :  "V087",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E087",
+        "StartVertex"  :  "V087",
+        "EndVertex"  :  "V088",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E088",
+        "StartVertex"  :  "V088",
+        "EndVertex"  :  "V089",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E089",
+        "StartVertex"  :  "V089",
+        "EndVertex"  :  "V090",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E090",
+        "StartVertex"  :  "V090",
+        "EndVertex"  :  "V091",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E091",
+        "StartVertex"  :  "V091",
+        "EndVertex"  :  "V092",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E092",
+        "StartVertex"  :  "V092",
+        "EndVertex"  :  "V093",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E093",
+        "StartVertex"  :  "V093",
+        "EndVertex"  :  "V094",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E094",
+        "StartVertex"  :  "V094",
+        "EndVertex"  :  "V095",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E095",
+        "StartVertex"  :  "V095",
+        "EndVertex"  :  "V096",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E096",
+        "StartVertex"  :  "V096",
+        "EndVertex"  :  "V097",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E097",
+        "StartVertex"  :  "V097",
+        "EndVertex"  :  "V098",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E098",
+        "StartVertex"  :  "V098",
+        "EndVertex"  :  "V099",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E099",
+        "StartVertex"  :  "V099",
+        "EndVertex"  :  "V100",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E100",
+        "StartVertex"  :  "V100",
+        "EndVertex"  :  "V101",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E101",
+        "StartVertex"  :  "V101",
+        "EndVertex"  :  "V102",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E102",
+        "StartVertex"  :  "V102",
+        "EndVertex"  :  "V103",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E103",
+        "StartVertex"  :  "V103",
+        "EndVertex"  :  "V104",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E104",
+        "StartVertex"  :  "V104",
+        "EndVertex"  :  "V105",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E105",
+        "StartVertex"  :  "V105",
+        "EndVertex"  :  "V106",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E106",
+        "StartVertex"  :  "V106",
+        "EndVertex"  :  "V107",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E107",
+        "StartVertex"  :  "V107",
+        "EndVertex"  :  "V108",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E108",
+        "StartVertex"  :  "V108",
+        "EndVertex"  :  "V109",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E109",
+        "StartVertex"  :  "V109",
+        "EndVertex"  :  "V110",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E110",
+        "StartVertex"  :  "V110",
+        "EndVertex"  :  "V111",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E111",
+        "StartVertex"  :  "V111",
+        "EndVertex"  :  "V112",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E112",
+        "StartVertex"  :  "V112",
+        "EndVertex"  :  "V113",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E113",
+        "StartVertex"  :  "V113",
+        "EndVertex"  :  "V114",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E114",
+        "StartVertex"  :  "V114",
+        "EndVertex"  :  "V115",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E115",
+        "StartVertex"  :  "V115",
+        "EndVertex"  :  "V116",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E116",
+        "StartVertex"  :  "V116",
+        "EndVertex"  :  "V117",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E117",
+        "StartVertex"  :  "V117",
+        "EndVertex"  :  "V118",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E118",
+        "StartVertex"  :  "V118",
+        "EndVertex"  :  "V001",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      }
+    ]
+  }
+}

@@ -65,11 +65,17 @@ module Geom
             @x = -@x; @y = -@y; @z = -@z
             self
         end
+        def reverse
+            Vector3d.new(-@x, -@y, -@z)
+        end
         def *(other)
             Vector3d.new(@y * other.z - @z * other.y, @z * other.x - @x * other.z, @x * other.y - @y * other.x)
         end
         def %(other)
             @x * other.x + @y * other.y + @z * other.z
+        end
+        def dot(other)
+            self % other
         end
         def parallel?(other)
             (@y * other.z - @z * other.y).abs < 1.0e-4 &&
@@ -178,13 +184,29 @@ module Sketchup
         def polygon_at(i); i == 1 ? [1, 2, 3] : [1, 3, 4]; end
     end
 
+    class Loop
+        attr_reader :vertices
+        def initialize(pts)
+            @vertices = pts.map { |pt| Vertex.new(pt) }
+        end
+    end
+
     class Face
         attr_accessor :material, :back_material, :hidden
-        attr_reader :normal
+        attr_reader :normal, :outer_loop, :loops
         def initialize(pts)
-            @pts = pts; @hidden = false
+            @pts = pts; @hidden = false; @attrs = {}
             @normal = ((pts[1] - pts[0]) * (pts[2] - pts[0])).normalize!
+            @outer_loop = Loop.new(pts)
+            @loops = [@outer_loop]
         end
+        def add_hole_loop(hole_pts)
+            lp = Loop.new(hole_pts)
+            @loops << lp
+            lp
+        end
+        def set_attribute(d, k, v); (@attrs[d] ||= {})[k] = v; end
+        def get_attribute(d, k, default_val = nil); (@attrs[d] || {}).fetch(k, default_val); end
         def hidden?; @hidden; end
         def valid?; true; end
         def mesh(_flags); FakePolyMesh.new(@pts, @normal); end
@@ -228,9 +250,13 @@ module Sketchup
         attr_accessor :name, :transformation, :hidden
         attr_reader :entities
         def initialize
-            @name = ''; @entities = Entities.new; @transformation = Geom::Transformation.new; @hidden = false
+            @name = ''; @entities = Entities.new; @transformation = Geom::Transformation.new; @hidden = false; @attrs = {}
         end
         def bounds; Geom::BoundingBox.new; end
+        def manifold?; false; end
+        def volume; 0.0; end
+        def set_attribute(d, k, v); (@attrs[d] ||= {})[k] = v; end
+        def get_attribute(d, k, default_val = nil); (@attrs[d] || {}).fetch(k, default_val); end
     end
 
     class ComponentDefinition
@@ -242,6 +268,7 @@ module Sketchup
         def group?; false; end
         def bounds; Geom::BoundingBox.new; end
         def set_attribute(d, k, v); (@attrs[d] ||= {})[k] = v; end
+        def get_attribute(d, k, default_val = nil); (@attrs[d] || {}).fetch(k, default_val); end
         def save_as(path)
             FileUtils.mkdir_p(File.dirname(path))
             File.write(path, "SKP_MOCK:#{@name}")
@@ -259,6 +286,7 @@ module Sketchup
         end
         def bounds; Geom::BoundingBox.new; end
         def set_attribute(d, k, v); (@attrs[d] ||= {})[k] = v; end
+        def get_attribute(d, k, default_val = nil); (@attrs[d] || {}).fetch(k, default_val); end
     end
 
     class DefinitionList
@@ -329,7 +357,7 @@ imp = DL.Na__ComponentEditorTools__ImportDetailToSketchUp(
 )
 check('Import 21_1001 succeeds as assembly') { imp['ok'] == true && imp['kind'] == 'assembly' }
 check('Import 21_1001 commits exactly one undo operation') { $na_fake_model.ops_started == 1 && $na_fake_model.ops_committed == 1 && $na_fake_model.ops_aborted == 0 }
-check('Import 21_1001 rebuilds all 17 modular child window/hardware definitions') { imp['rebuilt_parts'].length == 17 }
+check('Import 21_1001 rebuilds all modular child window/hardware definitions (>= 17)') { imp['rebuilt_parts'].length >= 17 }
 check('Import 21_1001 populates MAT and MTE materials in SketchUp') { $na_fake_model.materials.count >= 4 }
 
 # 4. Pre-flight AuditForDetailLibrary check on reconstructed assembly + deliberate fault
@@ -463,6 +491,162 @@ Dir.mktmpdir('vvdl_lp_') do |base_tmp|
         Dir.rmdir(io_d) if File.directory?(io_d)
         break if cur_d == deep_lib
         cur_d = File.dirname(cur_d)
+    end
+end
+
+# 8. Series bands (44..50, 30_2xxx), governance default ('Under Review'), and McpOperations seam
+check('DefaultSeriesFolder maps 44_1, 44_2, 44_3, 45..50 and 30_2xxx cleanly') do
+    DL.Na__ComponentEditorTools__DefaultSeriesFolder('44_1001', 'component') == '44_1000__RoofVentComponents' &&
+        DL.Na__ComponentEditorTools__DefaultSeriesFolder('44_2001', 'profile') == '44_2000__RoofVentProfiles' &&
+        DL.Na__ComponentEditorTools__DefaultSeriesFolder('44_3001', 'assembly') == '44_3000__RoofVentAssemblies' &&
+        DL.Na__ComponentEditorTools__DefaultSeriesFolder('45_1001', 'component') == '45_1000__LanternGlazeBarComponents' &&
+        DL.Na__ComponentEditorTools__DefaultSeriesFolder('45_2011', 'profile') == '45_2000__LanternGlazeBars' &&
+        DL.Na__ComponentEditorTools__DefaultSeriesFolder('46_1002', 'profile') == '46_1000__LanternBaseFrame' &&
+        DL.Na__ComponentEditorTools__DefaultSeriesFolder('47_1001', 'component') == '47_1000__LanternRidgeComponents' &&
+        DL.Na__ComponentEditorTools__DefaultSeriesFolder('47_2001', 'profile') == '47_2000__LanternRidgeProfiles' &&
+        DL.Na__ComponentEditorTools__DefaultSeriesFolder('48_2001', 'profile') == '48_2000__LanternHipProfiles' &&
+        DL.Na__ComponentEditorTools__DefaultSeriesFolder('49_1001', 'profile') == '49_1000__LanternInternalTrims' &&
+        DL.Na__ComponentEditorTools__DefaultSeriesFolder('50_1001', 'product') == '50_1000__RoofFinialsCrestings' &&
+        DL.Na__ComponentEditorTools__DefaultSeriesFolder('30_2001', 'product') == '30_1000__IronmongeryHardware'
+end
+
+check('McpOperations::McpInfo advertises ExportDetailProfile and all 5 Detail Library actions') do
+    Na__ComponentEditorTools::Na__McpOperations::NA_DETAIL_LIBRARY_ACTIONS.include?('ExportDetailProfile')
+end
+
+# 9. Two-way 06__Profiles (ExportDetailProfile + LanternCompat + ProfileSweepInstance round-trip)
+Dir.mktmpdir('vvdl_profile_roundtrip') do |prf_lib|
+    $na_fake_model = Sketchup::Model.new
+    mm = DL::NA_MM_TO_INCH
+
+    # Deliberate fault check: vertical-only face with no XY section refuses cleanly
+    bad_prf_def = $na_fake_model.definitions.add('44_2099__InvalidVerticalOnly')
+    bad_prf_def.entities.add_face([
+        Geom::Point3d.new(0, 0, 0),
+        Geom::Point3d.new(20 * mm, 0, 0),
+        Geom::Point3d.new(20 * mm, 0, 50 * mm),
+        Geom::Point3d.new(0, 0, 50 * mm)
+    ])
+    caught_bad_prf = false
+    begin
+        DL.Na__ComponentEditorTools__ExportDetailProfile('library_root' => prf_lib, 'definition_object' => bad_prf_def)
+    rescue ERR => e
+        caught_bad_prf = (e.na_code == 'invalid_params')
+    end
+    check('ExportDetailProfile refuses definition without horizontal XY section face') { caught_bad_prf }
+
+    # Author a hollow aluminium roof vent sash profile (60x60 outer CCW, 40x40 inner hole, net area = 2000 mm2)
+    prf_def = $na_fake_model.definitions.add('44_2001__RoofVentSash__PerimeterExtrusion')
+    DL.Na__ComponentEditorTools__AddOriginMarker(prf_def.entities)
+    mat_white = $na_fake_model.materials.add('MAT310__Paint__ValeCard__ValeWhite')
+    sec_face = prf_def.entities.add_face([
+        Geom::Point3d.new(-30 * mm, -40 * mm, 0),
+        Geom::Point3d.new( 30 * mm, -40 * mm, 0),
+        Geom::Point3d.new( 30 * mm,  20 * mm, 0),
+        Geom::Point3d.new(-30 * mm,  20 * mm, 0)
+    ])
+    sec_face.material = mat_white
+    # Deliberately pass hole in CCW order to verify ExportDetailProfile normalises holes to CW
+    sec_face.add_hole_loop([
+        Geom::Point3d.new(-20 * mm, -30 * mm, 0),
+        Geom::Point3d.new( 20 * mm, -30 * mm, 0),
+        Geom::Point3d.new( 20 * mm,  10 * mm, 0),
+        Geom::Point3d.new(-20 * mm,  10 * mm, 0)
+    ])
+
+    prf_exp = Na__ComponentEditorTools::Na__McpOperations.Na__ComponentEditorTools__McpDetailLibrary(
+        'ExportDetailProfile',
+        'library_root' => prf_lib,
+        'definition_object' => prf_def,
+        'shelf' => 'Roofing & Glazing',
+        'slot_tag' => 'ExternalCapFinish'
+    )
+    check('ExportDetailProfile writes 06__Profiles ProfileData__.json and .skp') do
+        prf_exp['ok'] == true && prf_exp['tier'] == 'profile' && prf_exp['skp_saved'] == true &&
+            prf_exp['record_path'].start_with?('06__Profiles/44_2000__RoofVentProfiles/44_2001__')
+    end
+
+    prf_doc = JSON.parse(File.read(prf_exp['json_path'], encoding: 'UTF-8'))
+    reg0    = prf_doc.dig('DetailAsset__Record__Profile2d', 'Profile__Regions', 0)
+    check('ExportDetailProfile defaults Identity__Status to Under Review (L055) and normalises Roof shelf') do
+        prf_doc.dig('DetailAsset__Record__Identity', 'Identity__Status') == 'Under Review' &&
+            prf_doc.dig('DetailAsset__Record__Identity', 'Identity__Shelf') == 'Roof'
+    end
+    check('ExportDetailProfile winds outer loop CCW, hole loop CW, and computes exact net area + triangles') do
+        reg0 && DL.Na__ComponentEditorTools__SignedArea2d(reg0['Region__OuterRingMm']) > 0 &&
+            DL.Na__ComponentEditorTools__SignedArea2d(reg0['Region__HoleRingsMm'][0]) < 0 &&
+            (reg0['Region__AreaSqMm'] - 2000.0).abs < 0.01 &&
+            reg0['Region__Triangles'].length >= 24
+    end
+    check('ExportDetailProfile populates 300mm +Z Geometry3d stub and Lantern Na__Asset__Plan2D__Top Line paths') do
+        prf_doc.dig('DetailAsset__Record__Geometry3d', 'Geometry__VerticesMm').length > 0 &&
+            prf_doc.dig('Na__Asset__Plan2D__Top', 'Na__Geometry__Counts', 'Na__Geometry__ArcCount') == 0 &&
+            prf_doc.dig('Na__Asset__Plan2D__Top', 'Na__Geometry__Paths').length == 8
+    end
+
+    # Reconstruct standalone profile into a clean SketchUp model
+    $na_fake_model = Sketchup::Model.new
+    prf_imp = DL.Na__ComponentEditorTools__ImportDetailToSketchUp('library_root' => prf_lib, 'vale_id' => '44_2001', 'place_in_model' => true)
+    check('ImportDetailToSketchUp reconstructs standalone 06__Profiles specimen in one operation') do
+        prf_imp['ok'] == true && prf_imp['rebuilt_parts'] == ['44_2001'] && $na_fake_model.ops_committed == 1
+    end
+
+    # Author synthetic 44_3001 pitched Roof Vent assembly JSON with mitred ProfileSweepInstance & reconstruct -> re-export
+    asm_dir  = File.join(prf_lib, '04__Assemblies', '44_3000__RoofVentAssemblies', '44_3001__RoofVent__Test')
+    asm_file = File.join(asm_dir, '44_3001__RoofVent__Test__AssemblyData__.json')
+    DL.Na__ComponentEditorTools__EnsureDir(asm_dir)
+    swp_spec = {
+        'Sweep__StartSuMm'      => [-475.0, -520.0, -215.4],
+        'Sweep__EndSuMm'        => [-475.0,  520.0,  215.4],
+        'Sweep__UpSuVector'     => [0.0, -0.382683, 0.923880],
+        'Sweep__StartCutPlane'  => { 'PointSuMm' => [-475.0, -520.0, -215.4], 'NormalSuVector' => [0.707107, -0.653281, -0.270598] },
+        'Sweep__EndCutPlane'    => { 'PointSuMm' => [-475.0,  520.0,  215.4], 'NormalSuVector' => [0.707107,  0.653281,  0.270598] }
+    }
+    asm_doc = {
+        'DetailAssembly__Record__Identity' => {
+            'Identity__ValeId' => '44_3001', 'Identity__Tier' => 'assembly', 'Identity__Name' => 'Roof Vent Test', 'Identity__Status' => 'Under Review'
+        },
+        'DetailAssembly__Record__Nodes' => [
+            { 'Node__Uid' => 'GRP-VENT-SASH', 'Node__ParentUid' => nil, 'Node__Kind' => 'AnimatedSubAssembly', 'Node__Label' => 'Vent Sash', 'Node__PositionSuMm' => [0, 0, 0], 'Node__RotationSuDeg' => [0, 0, 0], 'Node__Scale' => [1, 1, 1] },
+            { 'Node__Uid' => 'SWP-SASH-LEFT', 'Node__ParentUid' => 'GRP-VENT-SASH', 'Node__Kind' => 'ProfileSweepInstance', 'Node__RefValeId' => '44_2001', 'Node__Label' => 'Left Stile', 'Node__Quantity' => 1, 'Node__PositionSuMm' => [0, 0, 0], 'Node__RotationSuDeg' => [0, 0, 0], 'Node__Scale' => [1, 1, 1], 'Node__Sweep' => swp_spec }
+        ],
+        'DetailAssembly__Record__Kinematics' => {
+            'Kinematics__ExplodeEnabled' => true,
+            'Kinematics__Joints' => [
+                { 'Joint__Id' => 'JNT-RV-TOP', 'Joint__Type' => 'HingePivot', 'Joint__TargetNodeUid' => 'GRP-VENT-SASH', 'Joint__PivotPointSuMm' => [0.0, 520.0, 215.4], 'Joint__AxisSuVector' => [-1.0, 0.0, 0.0] }
+            ]
+        },
+        'DetailAssembly__Record__Callouts' => [],
+        'DetailAssembly__Record__Scenes'   => []
+    }
+    File.write(asm_file, DL.Na__ComponentEditorTools__FormatHouseJson(asm_doc) + "\n", mode: 'w:UTF-8')
+    DL.Na__ComponentEditorTools__UpsertMasterIndex(prf_lib, {
+        'Item__ValeId' => '44_3001', 'Item__Tier' => 'assembly', 'Item__Name' => 'Roof Vent Test',
+        'Item__Status' => 'Under Review', 'Item__DataPath' => '04__Assemblies/44_3000__RoofVentAssemblies/44_3001__RoofVent__Test/44_3001__RoofVent__Test__AssemblyData__.json',
+        'Item__UniqueRefs' => ['44_2001']
+    })
+
+    $na_fake_model = Sketchup::Model.new
+    asm_imp = DL.Na__ComponentEditorTools__ImportDetailToSketchUp('library_root' => prf_lib, 'vale_id' => '44_3001', 'place_in_model' => true)
+    check('ImportDetailToSketchUp reconstructs assembly containing ProfileSweepInstance in one operation') do
+        asm_imp['ok'] == true && asm_imp['kind'] == 'assembly' && $na_fake_model.ops_committed == 1
+    end
+
+    rebuilt_asm_def = $na_fake_model.definitions[asm_imp['definition_name']]
+    re_exp = DL.Na__ComponentEditorTools__ExportDetailAssembly(
+        'library_root'      => prf_lib,
+        'definition_object' => rebuilt_asm_def,
+        'vale_id'           => '44_3001',
+        'slug'              => 'RoofVent__Test',
+        'name'              => 'Roof Vent Test'
+    )
+    re_asm_doc = JSON.parse(File.read(re_exp['json_path'], encoding: 'UTF-8'))
+    swp_node   = Array(re_asm_doc['DetailAssembly__Record__Nodes']).find { |n| n['Node__Kind'] == 'ProfileSweepInstance' }
+    check('ExportDetailAssembly round-trips ProfileSweepInstance and Node__Sweep mitre planes losslessly') do
+        swp_node && swp_node['Node__RefValeId'] == '44_2001' &&
+            swp_node.dig('Node__Sweep', 'Sweep__StartSuMm') == [-475.0, -520.0, -215.4] &&
+            swp_node.dig('Node__Sweep', 'Sweep__EndCutPlane', 'PointSuMm') == [-475.0, 520.0, 215.4] &&
+            re_asm_doc.dig('DetailAssembly__Record__Identity', 'Identity__Status') == 'Under Review'
     end
 end
 

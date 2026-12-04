@@ -26,6 +26,15 @@ Parent migration entry: main devlog **Version 0.5.1** (16-Jun-2026).
 # =============================================================================
 
 # Na Noble3d Modelling Tools - Component Editor Tools
+## Version 0.6.11 - 04-Dec-2026 - Two-Way 06__Profiles Export, ProfileSweepInstance Assemblies & Governance Defaults
+
+- **What changed.** Extended `12__McpOperations/Na__ComponentEditorTools__McpOperations__DetailLibrary__.rb` (`Na__McpDetailLibrary`) and `Main__.rb` (`1.1.0`) for Object Library 2.2 (`06__Profiles` and `ProfileSweepInstance` roof/lantern members):
+  - Added `Na__ComponentEditorTools__ExportDetailProfile`: exports flat `Z = 0` cross-section faces or vertical `+Z` extruded reference columns anchored to `00__OriginPoint` (`03 - Datum`), normalising `face.outer_loop` to CCW and inner chamber hole loops to CW, ear-clipping `Region__Triangles` and `Region__AreaSqMm`, generating the deterministic `300 mm` `+Z` `Geometry3d` stub + `Views2d__TopPlan`, and emitting `Na__Asset__Plan2D__Top` (`Line` segments, `ArcCount: 0`) for direct Lantern Designer `SectionLoopBuilder` parity.
+  - Updated `ExportDetailAssembly` (`WalkAssemblyChildren`) and `ImportDetailToSketchUp` for two-way `ProfileSweepInstance` (`Node__Sweep` start/end datum points, `Sweep__UpSuVector`, mitre/plumb cut planes, and split-arris vs smooth-moulding normals).
+  - Registered `44_1000..44_3000`, `45_1000..49_1000`, `50_1000`, and `30_2xxx` series bands in `DefaultSeriesFolder` / `DefaultClassification`, and changed the default export governance status from `'Approved Standard'` to `'Under Review'` (`L055`).
+- **Validation.** Offline `su_lint.py` (`0` errors, `0` warnings), `su_ruby.py syntax` (`7/7` clean), `tests/detail_library_unit.rb.test` (`34 of 34` passed), and `tests/mcp_operations_unit.rb.test` (`86 of 86` passed). Not yet tested inside SketchUp.
+
+# Na Noble3d Modelling Tools - Component Editor Tools
 ## Version 0.6.10 - 01-Dec-2026 - Two-Way ValeVision Detail Library (Object Library 2.1) Export and Reconstruction
 
 - **What Adam asked for.** Full MCP and two-way SketchUp parity for `ValeVision | Detail Library`: export individual Components and Products or whole nested Assemblies from SketchUp 2027 in house-style columnified JSON alongside co-located `.skp` source masters, and reconstruct any Detail Library asset or assembly JSON back into editable SketchUp definitions for human editing and auditing.
