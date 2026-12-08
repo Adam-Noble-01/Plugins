@@ -799,7 +799,13 @@ module Na__ValeLantern
                 end
 
                 record = subgroups[key]
-                record.nil? ? assembly_entities : record[:Entities]
+                return assembly_entities if record.nil?
+
+                # The group's own record (1.7.1): a roof vent's settings, Detail
+                # Library stamp and side ride on its first part as GroupAttributes
+                # and belong on the vent's group, not on that one part.
+                na_stamp_all(record[:Container], part['GroupAttributes']) if part['GroupAttributes'].is_a?(Hash)
+                record[:Entities]
             end
             private_class_method :na_entities_for_part
 

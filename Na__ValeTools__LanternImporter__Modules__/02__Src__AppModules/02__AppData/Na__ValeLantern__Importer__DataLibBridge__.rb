@@ -88,6 +88,7 @@ module Na__ValeLantern
             @na_palette_by_name   = {}                                                              # <-- MTE material name => Sketchup::Material
 
             @na_ssot_materials    = nil                                                             # <-- Material id => materials index entry
+            @na_ssot_by_name      = {}                                                              # <-- SketchUpName => materials index entry (1.7.1)
             @na_materials_loaded  = false
 
 # endregion -------------------------------------------------------------------
@@ -169,6 +170,7 @@ module Na__ValeLantern
                 @na_palette_loaded   = false
                 @na_palette_by_name  = {}
                 @na_ssot_materials   = nil
+                @na_ssot_by_name     = {}
                 @na_materials_loaded = false
             end
             # ---------------------------------------------------------------
@@ -196,6 +198,7 @@ module Na__ValeLantern
                 return @na_ssot_materials if @na_materials_loaded
                 @na_materials_loaded = true
                 @na_ssot_materials   = {}
+                @na_ssot_by_name     = {}
 
                 return @na_ssot_materials unless defined?(Na__DataLib__CacheData)
 
@@ -213,6 +216,7 @@ module Na__ValeLantern
                         next unless entry.is_a?(Hash)
                         next unless entry['SketchUpName'].is_a?(String)
                         @na_ssot_materials[entry_id.to_s] = entry
+                        @na_ssot_by_name[entry['SketchUpName']] ||= entry                          # <-- First id wins if two ever share a name
                     end
                 end
 
@@ -223,10 +227,17 @@ module Na__ValeLantern
 
             # FUNCTION | The surface materials index entry for one material id
             # ------------------------------------------------------------
+            # By the index's own id first, then by SketchUpName (1.7.1). The two
+            # are the same for most entries, but not all: the glass is indexed as
+            # MAT101__GenericGlass and named MAT101__Glass__ClearDefault. The
+            # Detail Library paints its faces with the NAME, and a roof vent's
+            # DataLib parts arrive with that name as their SsotMaterialId, so a
+            # part whose id and name ever differ must still find its swatch.
             def self.na_ssot_material_for(material_id)
                 na_load_ssot_materials unless @na_materials_loaded
                 return nil if material_id.nil? || material_id.to_s.empty?
-                @na_ssot_materials[material_id.to_s]
+                id = material_id.to_s
+                @na_ssot_materials[id] || @na_ssot_by_name[id]
             end
             # ---------------------------------------------------------------
 

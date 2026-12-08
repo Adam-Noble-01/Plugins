@@ -259,6 +259,7 @@ module Na__ValeLantern
                 if skipped > 0
                     DebugTools.na_warn("Definition '#{definition_name}': #{skipped} degenerate face(s) skipped in PolygonMesh build.")
                 end
+                na_finish_mesh_faces(entities, vertices, faces, definition_name)
                 DebugTools.na_info("Batch-built '#{definition_name}' via PolygonMesh (#{built} faces).")
                 built
             rescue StandardError => e
@@ -267,6 +268,114 @@ module Na__ValeLantern
                 na_build_faces(entities, vertices, faces, definition_name)
             end
             private_class_method :na_build_faces_polygon_mesh
+
+            # HELPER FUNCTION | Turn and paint the faces a PolygonMesh build made
+            # ------------------------------------------------------------
+            # fill_from_mesh takes one material for the whole mesh and returns no
+            # faces, so each built face is found again by the rounded centre of
+            # its outer loop, which is the centre of the polygon it was made
+            # from. A face not found (a quad SketchUp split) keeps what
+            # fill_from_mesh gave it, and inherits the instance's material.
+            def self.na_finish_mesh_faces(entities, vertices, faces, definition_name)
+                by_centre = {}
+                faces.each do |face_entry|
+                    points = na_loop_points(vertices, face_entry['Outer'])
+                    next if points.length < NA_MIN_LOOP_POINTS
+                    by_centre[na_centre_key(points)] = { :Normal => na_loop_normal(points), :MaterialKey => face_entry['MaterialKey'] }
+                end
+                return if by_centre.empty?
+
+                missed = 0
+                entities.grep(Sketchup::Face).each do |face|
+                    next unless face.valid?
+                    record = by_centre[na_centre_key(face.outer_loop.vertices.map(&:position))]
+                    if record.nil?
+                        missed += 1
+                        next
+                    end
+                    na_orient_face(face, record[:Normal])
+                    na_paint_face(face, record[:MaterialKey])
+                end
+
+                if missed > 0
+                    DebugTools.na_detail("Definition '#{definition_name}': #{missed} mesh face(s) not matched to the payload - left as built.")
+                end
+            rescue StandardError => e
+                DebugTools.na_detail("Mesh face finishing skipped for '#{definition_name}': #{e.message}")
+            end
+            private_class_method :na_finish_mesh_faces
+
+            # HELPER FUNCTION | The normal a loop's own winding gives (Newell)
+            # ------------------------------------------------------------
+            # Right-hand rule over the loop as the payload orders it, which is
+            # the side the exporter meant. nil for a loop with no area.
+            def self.na_loop_normal(points)
+                nx = 0.0
+                ny = 0.0
+                nz = 0.0
+                count = points.length
+                points.each_with_index do |p, i|
+                    q = points[(i + 1) % count]
+                    nx += (p.y.to_f - q.y.to_f) * (p.z.to_f + q.z.to_f)
+                    ny += (p.z.to_f - q.z.to_f) * (p.x.to_f + q.x.to_f)
+                    nz += (p.x.to_f - q.x.to_f) * (p.y.to_f + q.y.to_f)
+                end
+                normal = Geom::Vector3d.new(nx, ny, nz)
+                normal.length.to_f > 1.0e-12 ? normal : nil
+            rescue StandardError
+                nil
+            end
+            private_class_method :na_loop_normal
+
+            # HELPER FUNCTION | Turn a face to the side its payload loop gives
+            # ------------------------------------------------------------
+            def self.na_orient_face(face, intended)
+                return false if intended.nil? || face.nil? || !face.valid?
+                return false unless face.normal.dot(intended) < 0.0
+
+                face.reverse!
+                DebugTools.na_count('Mesh faces turned to the payload winding')
+                true
+            rescue StandardError => e
+                DebugTools.na_detail("Face could not be turned: #{e.message}")
+                false
+            end
+            private_class_method :na_orient_face
+
+            # HELPER FUNCTION | Paint one face, both sides, with a payload material key
+            # ------------------------------------------------------------
+            # Only a face whose payload record names a MaterialKey (1.7.1); every
+            # other face inherits its instance's material as before. Both sides,
+            # because Na__TrueVision__GlbBuilder reads face.material ||
+            # face.back_material and a thin part is seen from either side. In
+            # whitecard mode MaterialManager holds only the glass, so every other
+            # key answers nil and the face stays unpainted.
+            def self.na_paint_face(face, key)
+                return false if key.nil? || key.to_s.empty?
+                return false unless face && face.valid?
+
+                material = MaterialManager.na_material_for_key(key)
+                return false unless material
+
+                face.material      = material
+                face.back_material = material
+                true
+            rescue StandardError => e
+                DebugTools.na_detail("Face material '#{key}' refused: #{e.message}")
+                false
+            end
+            private_class_method :na_paint_face
+
+            # HELPER FUNCTION | Rounded centre of a loop, for finding a face again
+            # ------------------------------------------------------------
+            def self.na_centre_key(points)
+                count = points.length.to_f
+                x = points.inject(0.0) { |sum, p| sum + p.x.to_f } / count
+                y = points.inject(0.0) { |sum, p| sum + p.y.to_f } / count
+                z = points.inject(0.0) { |sum, p| sum + p.z.to_f } / count
+                "#{x.round(NA_EDGE_KEY_DP)}|#{y.round(NA_EDGE_KEY_DP)}|#{z.round(NA_EDGE_KEY_DP)}"
+            end
+            private_class_method :na_centre_key
 
             # HELPER FUNCTION | Convert the payload vertex table to Geom::Point3d
             # ------------------------------------------------------------
@@ -298,6 +407,13 @@ module Na__ValeLantern
                         face = entities.add_face(outer)
                         next if face.nil?
                         built += 1
+
+                        # The payload's winding is the face's side (1.7.1):
+                        # add_face picks its own on the ground plane (z = 0 in
+                        # the definition), so the face is turned to match, and
+                        # painted when the payload names its own material.
+                        na_orient_face(face, na_loop_normal(outer))
+                        na_paint_face(face, face_entry['MaterialKey'])
 
                         # An author who hid this face in the source component
                         # meant it. Rebuild it either way - it is still part of
@@ -567,6 +683,12 @@ module Na__ValeLantern
                 style_key = record['MaterialName'].to_s
                 unless style_key.empty?
                     material = DataLibBridge.na_edge_material_for(model, style_key)
+                    return material if material
+
+                    # An MTE palette name, as the Detail Library writes on its
+                    # edges (MTE102__LineColour__SoftBlack__L20): the very
+                    # material the rest of the toolchain paints with (1.7.1).
+                    material = DataLibBridge.na_palette_edge_material(model, style_key)
                     return material if material
                 end
 

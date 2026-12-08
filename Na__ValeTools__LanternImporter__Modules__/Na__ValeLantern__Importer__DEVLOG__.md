@@ -18,6 +18,31 @@ never to be any.
 
 
 # ---------------------------------------------------------
+### Vale Lantern Importer - Version 1.7.1 - 08-Dec-2026
+#### FEATURE - Roof Vents from the Detail Library: Per-Face Materials, Face Winding, SSOT Names and Edge Palette
+
+Roof vents arrive in the payload's `08__RoofVents` assembly (Lantern Designer 0.10.20, payload schema 1.3.1) as one
+group per vent, holding the Detail Library's `44_3001` parts as authored meshes.
+
+- **MeshBuilder:**
+  - Every face is turned to the payload's winding (Newell normal of its outer loop), because `add_face` may choose its
+    own orientation for a face on the ground plane; the count shows as "Mesh faces turned to the payload winding".
+  - A face's own `MaterialKey` is painted on both sides, on the `add_face` path and on the PolygonMesh path
+    (`fill_from_mesh` paints one material and returns no faces, so the faces are found again by their centres).
+  - An edge colour key not in the importer's own list is looked up in the DataLib edge palette, by key or
+    SketchUpName, before the hex fallback.
+- **DataLibBridge:** SSOT materials are found by their SketchUpName as well as their index key
+  (`MAT101__GenericGlass` is `MAT101__Glass__ClearDefault`).
+- **ModelComposer:** a part's `GroupAttributes` are stamped on its group (the vent's settings, scalars only).
+- **Config:** six `roofVent` soften rows, all false like `components`, documenting tags `VGH__27` to `VGH__32`;
+  `ConfigVersion` 1.7.1. The tags live in the Lantern's export config and this config only; the DataLib is untouched.
+- **Checked:** 16 of 16 Ruby files compile, `su_lint` 0 errors and 0 warnings on the three edited files, the config
+  parses, and no added line carries a non-ASCII character (re-run by the roof vents MANAGER).
+- **Known limit:** a definition already in the model is reused by name without repainting, so a whitecard import
+  followed by a full import in the same model leaves the vent faces unpainted, apart from the glass.
+
+
+# ---------------------------------------------------------
 ### Vale Lantern Importer - Version 1.7.0 - 26-Nov-2026
 #### FEATURE - Default Ridge Capping + End-Cap Solid Merge, Fast PolygonMesh Batch Build, and Whitecard Material Mode
 

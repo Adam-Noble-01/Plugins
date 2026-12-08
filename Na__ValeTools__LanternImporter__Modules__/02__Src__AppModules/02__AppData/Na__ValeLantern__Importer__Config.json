@@ -3,7 +3,7 @@
 
     "Na__ValeLantern__Importer__Config__Meta": {
         "ConfigName"        : "Na__ValeLantern__Importer__Config",
-        "ConfigVersion"     : "1.7.0",
+        "ConfigVersion"     : "1.7.1",
         "ConfigVersionNote" : "Tracks the plugin version that introduced the current shape of this file. A key added here is readable by an older plugin, which simply ignores it; a key REMOVED needs the plugin's fallback defaults checked first, because a missing key falls back rather than failing.",
         "ReloadNote"        : "Read through Na__ConfigLoader.na_get / na_soften_rule_for, never by parsing this file directly. The loader caches on first read and is reset by every run of the plugin loader and every lantern reload, so an edit here is picked up without restarting SketchUp."
     },
@@ -48,8 +48,15 @@
             { "Key": "cornice",           "Label": "Interior Cornice",          "Soften": true,  "AngleDegrees": 22.5, "SmoothNormals": true, "SoftenCoplanar": false },
             { "Key": "cornicePacker",     "Label": "Interior Cornice Packer",   "Soften": false, "AngleDegrees": 22.5, "SmoothNormals": true, "SoftenCoplanar": false },
             { "Key": "eavesTrim",         "Label": "Interior Eaves Trim",       "Soften": false, "AngleDegrees": 22.5, "SmoothNormals": true, "SoftenCoplanar": false },
-            { "Key": "components",        "Label": "Finials and Finial Bases",  "Soften": false, "AngleDegrees": 22.5, "SmoothNormals": true, "SoftenCoplanar": false }
+            { "Key": "components",        "Label": "Finials and Finial Bases",  "Soften": false, "AngleDegrees": 22.5, "SmoothNormals": true, "SoftenCoplanar": false },
+            { "Key": "roofVentKerb",        "Label": "Roof Vent Kerb",          "Soften": false, "AngleDegrees": 22.5, "SmoothNormals": true, "SoftenCoplanar": false },
+            { "Key": "roofVentSash",        "Label": "Roof Vent Sash",          "Soften": false, "AngleDegrees": 22.5, "SmoothNormals": true, "SoftenCoplanar": false },
+            { "Key": "roofVentFlashing",    "Label": "Roof Vent Flashing",      "Soften": false, "AngleDegrees": 22.5, "SmoothNormals": true, "SoftenCoplanar": false },
+            { "Key": "roofVentGlazing",     "Label": "Roof Vent Glazing",       "Soften": false, "AngleDegrees": 22.5, "SmoothNormals": true, "SoftenCoplanar": false },
+            { "Key": "roofVentSeals",       "Label": "Roof Vent Seals",         "Soften": false, "AngleDegrees": 22.5, "SmoothNormals": true, "SoftenCoplanar": false },
+            { "Key": "roofVentIronmongery", "Label": "Roof Vent Ironmongery",   "Soften": false, "AngleDegrees": 22.5, "SmoothNormals": true, "SoftenCoplanar": false }
         ],
+        "RulesRoofVentNote": "The six roofVent rows (1.7.1) are false and should stay false, for the same reason as 'components': a roof vent arrives from the Detail Library (44_3001) as authored meshes whose soft, smooth, hidden and edge colour state MeshBuilder replays exactly. The rows document the families and their tags (VGH__27 to VGH__32 in Na__SketchUpExport__Config.json); the softening pass never touches an instance.",
         "RulesNote"      : "One row per part family, keyed on the TagKey the payload puts on every part - the same vocabulary as Na__SketchUpExport__Config.json -> Tags, so a key here and a tag there are the same thing by construction. A key the payload never sends is harmless; a family the payload sends that is missing here falls to DefaultRule.",
         "RulesKeyNote"   : "KEYED ON TagKey, NOT ON PART NAME. Part names carry an index or a side - HipBeam__02, Cornice__Front - and there are hundreds of them. The tag key is the family, there are twenty four of them, and it is what the exporter already stamps on every part.",
         "RulesFinialNote": "The 'components' row is false and should stay false. Finials are the one thing in a lantern that is not a swept section: they arrive as an authored mesh and their soft, smooth, hidden and edge colour state is replayed exactly as the component author set it by MeshBuilder. An angle threshold cannot tell a deliberately hidden edge from a shallow one, so running one over a finial would throw away better information than it adds. The softening pass only ever touches prisms, so this row is documentation rather than a live switch.",
