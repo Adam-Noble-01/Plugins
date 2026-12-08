@@ -154,6 +154,10 @@ NA_ROOT = $NA_MODULES_ROOT
     10__BridgeHandlers/Na__SketchUpMcp__Handlers__WhitecardAudit__.rb
     10__BridgeHandlers/Na__SketchUpMcp__Handlers__PhotoReference__.rb
     10__BridgeHandlers/Na__SketchUpMcp__Handlers__TerrainGroundLines__.rb
+    10__BridgeHandlers/Na__SketchUpMcp__Handlers__Components__.rb
+    10__BridgeHandlers/Na__SketchUpMcp__Handlers__CoplanarSeams__.rb
+    10__BridgeHandlers/Na__SketchUpMcp__Handlers__DoorAudit__.rb
+    10__BridgeHandlers/Na__SketchUpMcp__Handlers__FoliageBackface__.rb
 ].each { |relative| load File.join(NA_ROOT, relative) }
 
 # Keep test connection files and settings out of the real 91__UserConfig__LocalOnly.
@@ -2331,6 +2335,236 @@ na_check('1.0.54: folder defaults, junction top-down plan camera, match_photo wi
         merged.length == 2 && !x_seg.nil? && na_close((x_seg[:p2][0] - x_seg[:p1][0]).abs, 2000.0)
 
     flat_ok && plan_ok && wire_ok && tg_ok
+end
+
+na_check('1.0.55: coplanar_seam_audit & coplanar_seam_hide pure plane/segment overlap maths') do
+    cs = Na__SketchUpMcp::Na__Handlers__CoplanarSeams
+    routes = Na__SketchUpMcp::Na__CommandRouter::NA_HANDLER_ROUTES
+    t_aud = Na__SketchUpMcp::Na__ConfigLoader.Na__ConfigLoader__ToolByName('coplanar_seam_audit')
+    t_hid = Na__SketchUpMcp::Na__ConfigLoader.Na__ConfigLoader__ToolByName('coplanar_seam_hide')
+
+    # 1. Vertical wall (z=0..2400) abutting parapet (z=2400..3000) on y=0 plane facing -Y
+    mk_edge = lambda do |ek, ck, name, orient, norm, d, p1, p2, mat, tag|
+        {
+            edge_key: ek, container_key: ck,
+            container_info: { 'id' => ck.to_i, 'name' => name, 'path' => name, 'tag' => tag },
+            orientation: orient, normal: norm, plane_d_mm: d,
+            p1_mm: p1, p2_mm: p2, material: mat, tag: tag
+        }
+    end
+    wall_e    = mk_edge.call('e1', '101', 'Wall',    'vertical',   [0.0, -1.0, 0.0], 0.0,    [0.0, 0.0, 2400.0],   [3000.0, 0.0, 2400.0], 'MAT_Render', '21__Walls')
+    parapet_e = mk_edge.call('e2', '102', 'Parapet', 'vertical',   [0.0, -1.0, 0.0], 0.0,    [200.0, 0.0, 2400.0], [2800.0, 0.0, 2400.0], 'MAT_Render', '21__Walls')
+    # 2. Horizontal cornice top abutting flat roof deck top at z=2800 facing +Z
+    cornice_e = mk_edge.call('e3', '103', 'Cornice', 'horizontal', [0.0, 0.0, 1.0],  2800.0, [0.0, 200.0, 2800.0], [2000.0, 200.0, 2800.0], 'MAT_Lead', '23__Roof')
+    deck_e    = mk_edge.call('e4', '104', 'Deck',    'horizontal', [0.0, 0.0, 1.0],  2800.0, [0.0, 200.0, 2800.0], [2000.0, 200.0, 2800.0], 'MAT_Lead', '23__Roof')
+    # 3. Material boundary on same y=0 plane (Brick vs Render)
+    brick_e   = mk_edge.call('e5', '105', 'Brick',   'vertical',   [0.0, -1.0, 0.0], 0.0,    [0.0, 0.0, 2400.0],   [3000.0, 0.0, 2400.0], 'MAT_Brick', '21__Walls')
+    # 4. Non-coplanar offset (+6 mm in Y), opposite normal (+Y), tilted normal (10 deg), and short overlap (2 mm)
+    offset_e  = mk_edge.call('e6', '106', 'Offset',  'vertical',   [0.0, -1.0, 0.0], -6.0,   [0.0, 6.0, 2400.0],   [3000.0, 6.0, 2400.0], 'MAT_Render', '21__Walls')
+    opp_e     = mk_edge.call('e7', '107', 'Back',    'vertical',   [0.0,  1.0, 0.0], 0.0,    [0.0, 0.0, 2400.0],   [3000.0, 0.0, 2400.0], 'MAT_Render', '21__Walls')
+    tilt_rad  = 10.0 * Math::PI / 180.0
+    tilt_e    = mk_edge.call('e8', '108', 'Tilted',  'vertical',   [Math.sin(tilt_rad), -Math.cos(tilt_rad), 0.0], 0.0, [0.0, 0.0, 2400.0], [3000.0, 0.0, 2400.0], 'MAT_Render', '21__Walls')
+    short_e   = mk_edge.call('e9', '109', 'Tiny',    'vertical',   [0.0, -1.0, 0.0], 0.0,    [2998.0, 0.0, 2400.0], [3500.0, 0.0, 2400.0], 'MAT_Render', '21__Walls')
+
+    res_strict = cs.Na__Handlers__CoplanarSeams__MatchEdges(
+        [wall_e, parapet_e, cornice_e, deck_e, brick_e, offset_e, opp_e, tilt_e, short_e],
+        plane_tol_mm: 1.0, normal_tol_deg: 1.0, min_overlap_mm: 5.0,
+        require_same_material: true, require_same_tag: false, max_edges: 500
+    )
+    strict_keys = res_strict[:matched_edges].map { |e| e[:edge_key] }.sort
+
+    res_any_mat = cs.Na__Handlers__CoplanarSeams__MatchEdges(
+        [wall_e, brick_e],
+        plane_tol_mm: 1.0, normal_tol_deg: 1.0, min_overlap_mm: 5.0,
+        require_same_material: false, require_same_tag: false, max_edges: 500
+    )
+
+    tag_ex_ok = cs.Na__Handlers__CoplanarSeams__TagExcluded?('00__OriginPoint', ['00__']) == true &&
+                cs.Na__Handlers__CoplanarSeams__TagExcluded?('100__Site', ['00__']) == false &&
+                cs.Na__Handlers__CoplanarSeams__TagExcluded?('100__Site', ['100__']) == true
+
+    routes['coplanar_seam_audit'] == [:Na__Handlers__CoplanarSeams, :Na__Handlers__CoplanarSeams__Audit] &&
+        routes['coplanar_seam_hide'] == [:Na__Handlers__CoplanarSeams, :Na__Handlers__CoplanarSeams__Hide] &&
+        t_aud && t_aud['mutates'] == false && t_hid && t_hid['mutates'] == true && t_hid['operation'] == true &&
+        cs.Na__Handlers__CoplanarSeams__ClassifyOrientation([0.0, 0.0, 1.0]) == 'horizontal' &&
+        cs.Na__Handlers__CoplanarSeams__ClassifyOrientation([0.0, -1.0, 0.0]) == 'vertical' &&
+        cs.Na__Handlers__CoplanarSeams__ClassifyOrientation([0.0, -0.707, 0.707]) == 'sloped' &&
+        strict_keys == %w[e1 e2 e3 e4] &&
+        res_strict[:seams].length == 2 &&
+        res_any_mat[:matched_edges].length == 2 &&
+        tag_ex_ok
+end
+
+na_check('1.0.55: door_animation_audit pure grammar, pivot distance, det sign & 3D swing clearance') do
+    da = Na__SketchUpMcp::Na__Handlers__DoorAudit
+    routes = Na__SketchUpMcp::Na__CommandRouter::NA_HANDLER_ROUTES
+    t_da = Na__SketchUpMcp::Na__ConfigLoader.Na__ConfigLoader__ToolByName('door_animation_audit')
+
+    adr_ok = da.Na__Handlers__DoorAudit__ValidAdrName?('ADR001__InternalDoor__Hall') &&
+             !da.Na__Handlers__DoorAudit__ValidAdrName?('ADR1__Short') &&
+             !da.Na__Handlers__DoorAudit__ValidAdrName?('HostDoor_Front')
+
+    m_rot    = da.Na__Handlers__DoorAudit__ParseModName('MOD001__ROT__-90-Deg__DoorPanel')
+    m_rotmve = da.Na__Handlers__DoorAudit__ParseModName('MOD003__ROT__180-Deg__MVE__X+600-mm__BifoldPanel')
+    m_mve    = da.Na__Handlers__DoorAudit__ParseModName('MOD002__MVE__X-1200-mm__SlidingPanel')
+    m_fix    = da.Na__Handlers__DoorAudit__ParseModName('MOD004__FIXED__SidePanel')
+    m_dec    = da.Na__Handlers__DoorAudit__ParseModName('MOD001__ROT__90.5-Deg__DoorPanel')
+    m_nosign = da.Na__Handlers__DoorAudit__ParseModName('MOD002__MVE__X600-mm__SlidingPanel')
+    m_dbl    = da.Na__Handlers__DoorAudit__ParseModName('MOD002__MVE__X--600-mm__SlidingPanel')
+    mod_ok = m_rot[:ok] && m_rot[:deg] == -90 &&
+             m_rotmve[:ok] && m_rotmve[:mve_mm] == 600 &&
+             m_mve[:ok] && m_mve[:mve_mm] == -1200 &&
+             m_fix[:ok] && m_fix[:kind] == 'FIXED' &&
+             !m_dec[:ok] && !m_nosign[:ok] && !m_dbl[:ok]
+
+    h_ok = da.Na__Handlers__DoorAudit__ParseHelperName('ROT001__RotationPoint__DoorHingeCentre')[:ok] &&
+           da.Na__Handlers__DoorAudit__ParseHelperName('MVE002__MovementPoint__SlidingPanelTrack')[:ok] &&
+           !da.Na__Handlers__DoorAudit__ParseHelperName('ROT1__Bad')[:ok]
+
+    strand_ok = da.Na__Handlers__DoorAudit__IsStrandedDoorName?('HostDoor_Rear') &&
+                da.Na__Handlers__DoorAudit__IsStrandedDoorName?('DoubleDoor_Garden') &&
+                !da.Na__Handlers__DoorAudit__IsStrandedDoorName?('02__Linetype__DoorSwings') &&
+                !da.Na__Handlers__DoorAudit__IsStrandedDoorName?('KitchenWall_North')
+
+    # Pivot-to-hinge-stile check: 800x44 mm leaf rotated 45 deg
+    c45 = Math.cos(Math::PI / 4.0)
+    s45 = Math.sin(Math::PI / 4.0)
+    rot_pt = lambda { |x, y| [1000.0 + x * c45 - y * s45, 2000.0 + x * s45 + y * c45] }
+    corners45 = [rot_pt.call(0.0, 0.0), rot_pt.call(800.0, 0.0), rot_pt.call(800.0, 44.0), rot_pt.call(0.0, 44.0)]
+    hinge_mid = rot_pt.call(0.0, 22.0)
+    p_good = da.Na__Handlers__DoorAudit__PivotToLeafDistanceMm([hinge_mid[0], hinge_mid[1], 50.0], corners45, 0.0, 2040.0)
+    p_bad  = da.Na__Handlers__DoorAudit__PivotToLeafDistanceMm([0.0, 0.0, 0.0], corners45, 0.0, 2040.0)
+    piv_ok = p_good && p_good[:distance_mm] < 0.1 && p_bad && p_bad[:distance_mm] > 1000.0
+
+    det_ok = !da.Na__Handlers__DoorAudit__CheckDeterminant([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])[:mirrored] &&
+             da.Na__Handlers__DoorAudit__CheckDeterminant([[-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])[:mirrored]
+
+    # Swing clearance: open leaf box [0, 0, 0, 44, 800, 2040], inset 5 mm -> [5, 5, 5, 39, 795, 2035]
+    inset = da.Na__Handlers__DoorAudit__InsetBox([0.0, 0.0, 0.0, 44.0, 800.0, 2040.0], 5.0)
+    hit_tri   = [[-50.0, 400.0, 500.0], [100.0, 400.0, 500.0], [22.0, 400.0, 1500.0]]
+    graze_tri = [[2.0, 100.0, 100.0], [2.0, 700.0, 100.0], [2.0, 400.0, 1800.0]] # within 5 mm frame contact margin
+    clear_tri = [[150.0, 100.0, 100.0], [250.0, 100.0, 100.0], [200.0, 700.0, 1500.0]]
+    clr_ok = inset == [5.0, 5.0, 5.0, 39.0, 795.0, 2035.0] &&
+             da.Na__Handlers__DoorAudit__TriangleIntersectsBox?(hit_tri, inset) == true &&
+             da.Na__Handlers__DoorAudit__TriangleIntersectsBox?(graze_tri, inset) == false &&
+             da.Na__Handlers__DoorAudit__TriangleIntersectsBox?(clear_tri, inset) == false
+
+    routes['door_animation_audit'] == [:Na__Handlers__DoorAudit, :Na__Handlers__DoorAudit__Audit] &&
+        t_da && t_da['mutates'] == false &&
+        adr_ok && mod_ok && h_ok && strand_ok && piv_ok && det_ok && clr_ok
+end
+
+na_check('1.0.55: foliage_backface_audit & repair pure vertex-normal offset & reversed-winding maths') do
+    fb = Na__SketchUpMcp::Na__Handlers__FoliageBackface
+    routes = Na__SketchUpMcp::Na__CommandRouter::NA_HANDLER_ROUTES
+    t_aud = Na__SketchUpMcp::Na__ConfigLoader.Na__ConfigLoader__ToolByName('foliage_backface_audit')
+    t_rep = Na__SketchUpMcp::Na__ConfigLoader.Na__ConfigLoader__ToolByName('foliage_backface_repair')
+
+    lbl_ok = fb.Na__Handlers__FoliageBackface__IsBotanicalLabel?('19_4__PottedFern') &&
+             fb.Na__Handlers__FoliageBackface__IsBotanicalLabel?('MAT160__Foliage__Leaf') &&
+             fb.Na__Handlers__FoliageBackface__IsBotanicalLabel?('Vase_Branches') &&
+             !fb.Na__Handlers__FoliageBackface__IsBotanicalLabel?('28__DiningTable_Oak')
+
+    # Curved 2-face arched leaf sharing ridge vertices 2 & 3
+    verts = {
+        1 => [-10.0, 0.0, 0.0],
+        2 => [0.0,   0.0, 5.0],
+        3 => [0.0,  20.0, 5.0],
+        4 => [-10.0, 20.0, 0.0],
+        5 => [10.0,  0.0, 0.0],
+        6 => [10.0, 20.0, 0.0]
+    }
+    n_left  = Na__SketchUpMcp::Na__LinearMath.Na__LinearMath__PolygonNormal([verts[1], verts[2], verts[3], verts[4]])
+    n_right = Na__SketchUpMcp::Na__LinearMath.Na__LinearMath__PolygonNormal([verts[2], verts[5], verts[6], verts[3]])
+    built = fb.Na__Handlers__FoliageBackface__BuildBackSheetMesh(
+        verts,
+        [{ outer: [1, 2, 3, 4], normal: n_left }, { outer: [2, 5, 6, 3], normal: n_right }],
+        0.8
+    )
+    # Shared ridge vertex 2 averages symmetric slopes -> pure +Z [0, 0, 1], shifted to z = 5.0 - 0.8 = 4.2
+    ridge_n = built[:vertex_normals][2]
+    ridge_p = built[:offset_vertices][2]
+    rev0 = built[:reversed_faces][0]
+    rev0_norm = Na__SketchUpMcp::Na__LinearMath.Na__LinearMath__PolygonNormal(rev0[:points])
+    dot_opp = Na__SketchUpMcp::Na__LinearMath.Na__LinearMath__Dot(rev0_norm, n_left)
+
+    dih_soft  = fb.Na__Handlers__FoliageBackface__DihedralDegrees([0.0, 0.0, 1.0], [Math.sin(15.0 * Math::PI / 180.0), 0.0, Math.cos(15.0 * Math::PI / 180.0)])
+    dih_sharp = fb.Na__Handlers__FoliageBackface__DihedralDegrees([0.0, 0.0, 1.0], [0.0, 1.0, 0.0])
+
+    routes['foliage_backface_audit'] == [:Na__Handlers__FoliageBackface, :Na__Handlers__FoliageBackface__Audit] &&
+        routes['foliage_backface_repair'] == [:Na__Handlers__FoliageBackface, :Na__Handlers__FoliageBackface__Repair] &&
+        t_aud && t_aud['mutates'] == false && t_rep && t_rep['mutates'] == true && t_rep['operation'] == true &&
+        lbl_ok &&
+        na_close(ridge_n[0], 0.0) && na_close(ridge_n[1], 0.0) && na_close(ridge_n[2], 1.0) &&
+        na_close(ridge_p[2], 4.2) &&
+        rev0[:vertex_ids] == [4, 3, 2, 1] &&
+        dot_opp < -0.95 &&
+        na_close(dih_soft, 15.0) && na_close(dih_sharp, 90.0)
+end
+
+na_check('1.0.55: component_place na_load_definition_maxpath_safe >= 265-char staging, rename, reuse & cleanup') do
+    comp = Na__SketchUpMcp::Na__Handlers__Components
+    long_base = File.join(NA_TEST_DIR, 'maxpath_root')
+    seg = 'Segment__ComponentLibrary__DeepSubfolder__2026'
+    deep_dir = File.join(long_base, seg, seg, seg, seg, seg)
+    stem = '19_4__Botanical__OliveTree__VaseAsset__Test'
+    long_skp = File.join(deep_dir, "#{stem}.skp")
+    raise "Expected test path >= 265 chars, got #{long_skp.length}" if long_skp.length < 265
+
+    win_deep = '\\\\?\\' + File.expand_path(deep_dir).tr('/', '\\')
+    win_skp  = '\\\\?\\' + File.expand_path(long_skp).tr('/', '\\')
+    FileUtils.mkdir_p(win_deep)
+    File.binwrite(win_skp, 'MOCK_SKP_BINARY_PAYLOAD_1055')
+
+    loaded_paths = []
+    stage_dirs = []
+    fake_def_cls = Class.new do
+        attr_accessor :name, :path
+
+        def initialize(name, path)
+            @name = name
+            @path = path
+            @attrs = {}
+        end
+
+        def group?; false; end
+        def image?; false; end
+        def get_attribute(dict, key); (@attrs[dict] || {})[key]; end
+        def set_attribute(dict, key, val); (@attrs[dict] ||= {})[key] = val; end
+    end
+
+    fake_defs = Object.new
+    fake_defs.instance_variable_set(:@list, [])
+    fake_defs.define_singleton_method(:find) { |&blk| @list.find(&blk) }
+    fake_defs.define_singleton_method(:load) do |p|
+        loaded_paths << p
+        stage_dirs << File.dirname(p)
+        raise "Staged file missing at load time: #{p}" unless File.file?(p) && File.binread(p) == 'MOCK_SKP_BINARY_PAYLOAD_1055'
+
+        d = fake_def_cls.new(File.basename(p, '.skp'), p)
+        @list << d
+        d
+    end
+    fake_model = Struct.new(:definitions).new(fake_defs)
+
+    begin
+        warnings1 = []
+        d1 = comp.na_load_definition_maxpath_safe(fake_model, long_skp, warnings1)
+        warnings2 = []
+        d2 = comp.na_load_definition_maxpath_safe(fake_model, long_skp, warnings2)
+
+        long_skp.length >= 265 &&
+            loaded_paths.length == 1 &&
+            loaded_paths.first.length < 80 &&
+            File.basename(loaded_paths.first) == 'c.skp' &&
+            !File.exist?(stage_dirs.first) &&
+            d1.name == stem &&
+            d2.equal?(d1) &&
+            warnings1.any? { |w| w.include?('MAX_PATH') } &&
+            warnings2.any? { |w| w.include?('Reused') }
+    ensure
+        FileUtils.rm_rf('\\\\?\\' + File.expand_path(long_base).tr('/', '\\'))
+    end
 end
 
 # endregion -------------------------------------------------------------------

@@ -14,6 +14,10 @@
 #                3. Reconstruct any Detail Library Component, Product, or
 #                   Assembly JSON back into editable SketchUp definitions,
 #                   materials, styled edges, and nested instances (one undo).
+#                4. Place any Detail Library Component, Product, Profile, or
+#                   Assembly directly into SketchUp via short temp-path .skp
+#                   staging (Windows MAX_PATH safe) or JSON fallback, with full
+#                   transform, multi-placement, parent_id, and tag controls.
 # CREATED    : 01-Dec-2026
 #
 # =============================================================================
@@ -21,6 +25,7 @@
 require 'json'
 require 'fileutils'
 require 'tmpdir'
+require 'securerandom'
 
 module Na__ComponentEditorTools
     module Na__McpDetailLibrary
@@ -820,6 +825,653 @@ module Na__ComponentEditorTools
             }
         end
         # ------------------------------------------------------------
+
+
+        # FUNCTION | Direct Detail Library Placer (MAX_PATH Short Temp-Path .skp Staging + JSON Fallback)
+        # ------------------------------------------------------------
+        # Places one or many instances of a Detail Library asset/assembly into
+        # SketchUp in ONE undo operation. When loading a .skp whose path may
+        # exceed Windows MAX_PATH (260-330+ chars), reads via IoPath (\\?\) and
+        # stages a short copy (<80 chars) under Dir.tmpdir/vvdl_<hex>/a.skp for
+        # model.definitions.load, renames the definition to definition_name or
+        # source stem (reusing any already-loaded matching definition), and
+        # deletes the temp staging directory in ensure.
+        # ------------------------------------------------------------
+        def self.place_from_library(opts = {})
+            self.Na__ComponentEditorTools__PlaceFromLibrary(opts)
+        end
+
+
+        def self.Na__ComponentEditorTools__PlaceFromLibrary(opts = {})
+            args  = self.Na__ComponentEditorTools__StringKeys(opts)
+            model = Sketchup.active_model
+            raise Na__McpOperationsError.new('context_error', 'No active SketchUp model.') unless model
+
+            vale_id = (args['vale_id'] || '').to_s.strip
+            source  = (args['source'] || 'auto').to_s.strip.downcase
+            unless %w[auto skp json].include?(source)
+                raise Na__McpOperationsError.new('invalid_params', "Invalid source '#{source}'.", 'Use "auto", "skp", or "json".')
+            end
+
+            reuse_existing = args.fetch('reuse_existing', true) ? true : false
+            raw_skp_path   = args['skp_path'].to_s.strip
+            raw_json_path  = args['json_path'].to_s.strip
+            raw_def_name   = args['definition_name'].to_s.strip
+
+            # Validate & pre-compute all placement matrices BEFORE any disk I/O or undo transaction
+            placements = self.Na__ComponentEditorTools__NormalizePlacements(args)
+            parent_ctx = self.Na__ComponentEditorTools__ResolvePlacementParent(model, args['parent_id'])
+
+            lib_root_cache = nil
+            resolve_lib = lambda do
+                lib_root_cache ||= self.Na__ComponentEditorTools__ResolveLibraryRoot(args['library_root'])
+            end
+
+            json_path = raw_json_path
+            skp_path  = raw_skp_path
+
+            # Resolve paths lazily from library_root + vale_id when not passed explicitly
+            if skp_path.empty? && source != 'json' && !vale_id.empty?
+                if json_path.empty?
+                    begin
+                        json_path = self.Na__ComponentEditorTools__FindRecordPath(resolve_lib.call, vale_id).to_s
+                    rescue Na__McpOperationsError
+                        json_path = ''
+                    end
+                end
+                unless json_path.empty?
+                    detected_skp = self.Na__ComponentEditorTools__FindSkpForRecord(json_path)
+                    skp_path = detected_skp.to_s if detected_skp
+                end
+            end
+
+            skp_exists = !skp_path.empty? && File.file?(self.Na__ComponentEditorTools__IoPath(skp_path))
+
+            source_used = if source == 'skp'
+                              unless skp_exists
+                                  raise Na__McpOperationsError.new(
+                                      'not_found',
+                                      "Source .skp file not found for '#{vale_id.empty? ? skp_path : vale_id}'.",
+                                      'Provide an existing skp_path or pass source: "auto" / "json" to rebuild from JSON.'
+                                  )
+                              end
+                              'skp'
+                          elsif source == 'json'
+                              'json'
+                          else
+                              skp_exists ? 'skp' : 'json'
+                          end
+
+            # Pre-load JSON metadata/parts BEFORE opening the SketchUp operation (Trap 13)
+            doc         = nil
+            is_assembly = false
+            part_docs   = {}
+            palette     = {}
+            display_skp = ''
+
+            if source_used == 'skp'
+                display_skp = self.Na__ComponentEditorTools__StripExtendedPrefix(skp_path)
+                stem        = File.basename(display_skp, '.*')
+                target_def_name = raw_def_name.empty? ? stem : raw_def_name
+                vale_id = self.Na__ComponentEditorTools__ExtractCode(target_def_name) if vale_id.empty?
+            else
+                if json_path.empty? && !vale_id.empty?
+                    json_path = self.Na__ComponentEditorTools__FindRecordPath(resolve_lib.call, vale_id).to_s
+                end
+                unless !json_path.empty? && File.file?(self.Na__ComponentEditorTools__IoPath(json_path))
+                    raise Na__McpOperationsError.new(
+                        'not_found',
+                        "Detail Library record not found for '#{vale_id.empty? ? json_path : vale_id}'.",
+                        'Pass a valid vale_id, skp_path, or json_path.'
+                    )
+                end
+                doc         = JSON.parse(File.read(self.Na__ComponentEditorTools__IoPath(json_path), encoding: 'UTF-8'))
+                is_assembly = doc.key?('DetailAssembly__Record__Nodes')
+                palette     = self.Na__ComponentEditorTools__LoadDataLibColours
+                if is_assembly
+                    ident     = doc['DetailAssembly__Record__Identity'] || {}
+                    vid       = ident['Identity__ValeId'].to_s
+                    vale_id   = vid if vale_id.empty?
+                    raw_title = ident['Identity__Name'].to_s.gsub(/[^A-Za-z0-9]+/, '')
+                    default_name = "#{vid}__#{raw_title}__"
+                else
+                    ident = doc['DetailAsset__Record__Identity'] || {}
+                    vid   = ident['Identity__ValeId'].to_s
+                    vale_id = vid if vale_id.empty?
+                    slug  = ident['Identity__Slug'].to_s
+                    default_name = slug.empty? ? vid : "#{vid}__#{slug}__"
+                end
+                target_def_name = raw_def_name.empty? ? default_name : raw_def_name
+            end
+
+            existing_def = reuse_existing ? self.Na__ComponentEditorTools__FindExistingDefinition(model, target_def_name) : nil
+            if existing_def && source_used == 'json' && existing_def.respond_to?(:entities) && existing_def.entities.respond_to?(:length) && existing_def.entities.length == 0
+                existing_def = nil
+            end
+
+            # Pre-load assembly child JSON documents only when JSON rebuild is actually required
+            if source_used == 'json' && existing_def.nil? && is_assembly
+                lib_r = resolve_lib.call
+                Array(doc['DetailAssembly__Record__Nodes']).each do |node|
+                    ref_id = node['Node__RefValeId'].to_s.strip
+                    next if ref_id.empty? || part_docs.key?(ref_id)
+                    part_file = self.Na__ComponentEditorTools__FindRecordPath(lib_r, ref_id)
+                    if part_file && File.file?(self.Na__ComponentEditorTools__IoPath(part_file))
+                        part_docs[ref_id] = {
+                            :path => part_file,
+                            :doc  => JSON.parse(File.read(self.Na__ComponentEditorTools__IoPath(part_file), encoding: 'UTF-8'))
+                        }
+                    end
+                end
+            end
+
+            stage_dir             = nil
+            load_path             = display_skp
+            staged_via_short_path = false
+            reused_definition     = !existing_def.nil?
+            definition            = existing_def
+            placed_instances      = []
+            op_label              = vale_id.empty? ? target_def_name : vale_id
+
+            begin
+                # Stage .skp via short temp path (<80 chars) to defeat Windows MAX_PATH in SketchUp's C++ loader
+                if source_used == 'skp' && existing_def.nil?
+                    needs_short_stage = display_skp.length >= 200 ||
+                                        raw_skp_path.start_with?('\\\\?\\', '//?/') ||
+                                        !!args['stage_short_path']
+                    if needs_short_stage
+                        hex       = SecureRandom.hex(4)
+                        stage_dir = File.join(Dir.tmpdir, "vvdl_#{hex}").tr('\\', '/')
+                        FileUtils.mkdir_p(stage_dir)
+                        load_path = File.join(stage_dir, 'a.skp')
+                        io_src    = self.Na__ComponentEditorTools__IoPath(skp_path)
+                        File.open(io_src, 'rb') do |src_io|
+                            File.open(load_path, 'wb') do |dst_io|
+                                IO.copy_stream(src_io, dst_io)
+                            end
+                        end
+                        staged_via_short_path = true
+                    end
+                end
+
+                op_started = false
+                begin
+                    model.start_operation("Vale Detail Library: Place #{op_label}", true)
+                    op_started = true
+
+                    unless definition
+                        if source_used == 'skp'
+                            definition = model.definitions.load(load_path)
+                            unless definition
+                                raise Na__McpOperationsError.new('operation_failed', "SketchUp failed to load .skp definition from '#{display_skp}'.")
+                            end
+                            if !target_def_name.empty? && definition.name.to_s != target_def_name
+                                definition.name = target_def_name
+                            end
+                            if definition.respond_to?(:set_attribute)
+                                definition.set_attribute(NA_DETAIL_ATTR_DICT, 'ValeId', vale_id) unless vale_id.empty?
+                                definition.set_attribute(NA_DETAIL_ATTR_DICT, 'SourceUsed', 'skp')
+                            end
+                        else
+                            if is_assembly
+                                discrete_refs = {}
+                                Array(doc['DetailAssembly__Record__Nodes']).each do |node|
+                                    next if node['Node__Kind'].to_s == 'ProfileSweepInstance'
+                                    r_id = node['Node__RefValeId'].to_s.strip
+                                    discrete_refs[r_id] = true unless r_id.empty?
+                                end
+                                built_defs_by_id = {}
+                                part_docs.each do |ref_id, entry|
+                                    if discrete_refs[ref_id]
+                                        built_defs_by_id[ref_id] = self.Na__ComponentEditorTools__BuildAssetDefinitionInModel(
+                                            model, entry[:doc], palette, false
+                                        )
+                                    end
+                                end
+                                definition = self.Na__ComponentEditorTools__BuildAssemblyDefinitionInModel(
+                                    model, doc, built_defs_by_id, palette, part_docs
+                                )
+                            else
+                                definition = self.Na__ComponentEditorTools__BuildAssetDefinitionInModel(
+                                    model, doc, palette, false
+                                )
+                            end
+                            if definition && !raw_def_name.empty? && definition.name.to_s != raw_def_name
+                                definition.name = raw_def_name
+                            end
+                        end
+                    end
+
+                    inv_parent      = parent_ctx[:reported_to_world].inverse
+                    target_entities = parent_ctx[:entities]
+
+                    placements.each_with_index do |spec, idx|
+                        world_xf = self.Na__ComponentEditorTools__MatrixToTransform(spec[:matrix])
+                        local_xf = parent_ctx[:parent_entity] ? (inv_parent * world_xf) : world_xf
+                        inst     = target_entities.add_instance(definition, local_xf)
+                        unless inst
+                            raise Na__McpOperationsError.new('operation_failed', "SketchUp failed to add instance #{idx} for '#{definition.name}'.")
+                        end
+
+                        inst_name = spec[:name].to_s.strip
+                        inst_name = definition.name.to_s if inst_name.empty?
+                        inst.name = inst_name if inst.respond_to?(:name=)
+
+                        tag_name = spec[:tag].to_s.strip
+                        if !tag_name.empty? && inst.respond_to?(:layer=) && model.respond_to?(:layers)
+                            layer = self.Na__ComponentEditorTools__EnsureLayer(model, tag_name)
+                            inst.layer = layer if layer
+                        end
+
+                        placed_instances << {
+                            'persistent_id' => inst.respond_to?(:persistent_id) ? inst.persistent_id : nil,
+                            'entity_id'     => inst.respond_to?(:entityID) ? inst.entityID : nil,
+                            'name'          => inst.respond_to?(:name) ? inst.name.to_s : inst_name,
+                            'tag'           => (inst.respond_to?(:layer) && inst.layer) ? inst.layer.name.to_s : nil,
+                            'bounds_mm'     => self.Na__ComponentEditorTools__InstanceWorldBoundsMm(
+                                inst,
+                                parent_ctx[:parent_entity] ? parent_ctx[:reported_to_world] : nil
+                            )
+                        }
+                    end
+
+                    model.commit_operation
+                    op_started = false
+                rescue Na__McpOperationsError
+                    model.abort_operation if op_started
+                    raise
+                rescue StandardError => error
+                    model.abort_operation if op_started
+                    raise Na__McpOperationsError.new('operation_failed', "Place from Detail Library failed: #{error.class}: #{error.message}")
+                end
+            ensure
+                if stage_dir && File.exist?(stage_dir)
+                    FileUtils.rm_rf(stage_dir)
+                end
+            end
+
+            {
+                'ok'                    => true,
+                'vale_id'               => vale_id,
+                'source_used'           => source_used,
+                'staged_via_short_path' => staged_via_short_path,
+                'definition_name'       => definition ? definition.name.to_s : nil,
+                'reused_definition'     => reused_definition,
+                'instances'             => placed_instances
+            }
+        end
+        # ------------------------------------------------------------
+
+# endregion -------------------------------------------------------------------
+
+
+# -----------------------------------------------------------------------------
+# REGION | Direct Placer Helpers (Transforms, Parent Resolution, Bounds, Staging)
+# -----------------------------------------------------------------------------
+
+        def self.Na__ComponentEditorTools__NormalizePlacements(args)
+            raw_list = if args.key?('positions') && !args['positions'].nil?
+                           list = args['positions']
+                           unless list.is_a?(Array) && !list.empty?
+                               raise Na__McpOperationsError.new('invalid_params', 'positions must be a non-empty array of placement objects or [x, y, z] coordinates.')
+                           end
+                           list
+                       else
+                           [{
+                               'position'   => args['position'] || [0.0, 0.0, 0.0],
+                               'rotation_z' => args.fetch('rotation_z', 0.0),
+                               'x_axis'     => args['x_axis'],
+                               'z_axis'     => args['z_axis'],
+                               'scale'      => args.fetch('scale', 1.0),
+                               'name'       => args['name'],
+                               'tag'        => args['tag']
+                           }]
+                       end
+
+            raw_list.each_with_index.map do |entry, idx|
+                item = if entry.is_a?(Hash)
+                           h = self.Na__ComponentEditorTools__StringKeys(entry)
+                           {
+                               'position'   => h.key?('position')   ? h['position']   : (args['position'] || [0.0, 0.0, 0.0]),
+                               'rotation_z' => h.key?('rotation_z') ? h['rotation_z'] : args.fetch('rotation_z', 0.0),
+                               'x_axis'     => h.key?('x_axis')     ? h['x_axis']     : args['x_axis'],
+                               'z_axis'     => h.key?('z_axis')     ? h['z_axis']     : args['z_axis'],
+                               'scale'      => h.key?('scale')      ? h['scale']      : args.fetch('scale', 1.0),
+                               'name'       => h.key?('name')       ? h['name']       : args['name'],
+                               'tag'        => h.key?('tag')        ? h['tag']        : args['tag']
+                           }
+                       elsif entry.is_a?(Array)
+                           {
+                               'position'   => entry,
+                               'rotation_z' => args.fetch('rotation_z', 0.0),
+                               'x_axis'     => args['x_axis'],
+                               'z_axis'     => args['z_axis'],
+                               'scale'      => args.fetch('scale', 1.0),
+                               'name'       => args['name'],
+                               'tag'        => args['tag']
+                           }
+                       else
+                           raise Na__McpOperationsError.new('invalid_params', "positions[#{idx}] must be a placement object or [x, y, z] array.")
+                       end
+
+                matrix = self.Na__ComponentEditorTools__BuildPlacementMatrix(item, idx)
+                {
+                    :matrix => matrix,
+                    :name   => item['name'],
+                    :tag    => item['tag']
+                }
+            end
+        end
+
+
+        def self.Na__ComponentEditorTools__BuildPlacementMatrix(spec, idx = 0)
+            pos = spec['position'] || [0.0, 0.0, 0.0]
+            unless pos.is_a?(Array) && pos.length == 3 && pos.all? { |v| v.is_a?(Numeric) }
+                raise Na__McpOperationsError.new('invalid_params', "position (index #{idx}) must be a 3-number [x, y, z] array in mm.")
+            end
+            pos_in = [pos[0].to_f * NA_MM_TO_INCH, pos[1].to_f * NA_MM_TO_INCH, pos[2].to_f * NA_MM_TO_INCH]
+
+            z_vec = if spec['z_axis'].nil?
+                        [0.0, 0.0, 1.0]
+                    else
+                        self.Na__ComponentEditorTools__NormalizeUnitVector(spec['z_axis'], "z_axis (index #{idx})")
+                    end
+
+            x_vec = if spec['x_axis'].nil?
+                        if z_vec[2].abs > 1.0 - 1.0e-6
+                            [1.0, 0.0, 0.0]
+                        else
+                            raw_x = self.Na__ComponentEditorTools__CrossVec3([0.0, 0.0, 1.0], z_vec)
+                            self.Na__ComponentEditorTools__NormalizeUnitVector(raw_x, "x_axis (index #{idx})")
+                        end
+                    else
+                        raw_x = self.Na__ComponentEditorTools__NormalizeUnitVector(spec['x_axis'], "x_axis (index #{idx})")
+                        dot_xz = raw_x[0] * z_vec[0] + raw_x[1] * z_vec[1] + raw_x[2] * z_vec[2]
+                        orth_x = [
+                            raw_x[0] - z_vec[0] * dot_xz,
+                            raw_x[1] - z_vec[1] * dot_xz,
+                            raw_x[2] - z_vec[2] * dot_xz
+                        ]
+                        len_x = Math.sqrt(orth_x[0] * orth_x[0] + orth_x[1] * orth_x[1] + orth_x[2] * orth_x[2])
+                        if len_x < 1.0e-9
+                            raise Na__McpOperationsError.new('invalid_params', "x_axis is parallel to z_axis (index #{idx}).", 'Provide an x_axis not parallel to z_axis.')
+                        end
+                        [orth_x[0] / len_x, orth_x[1] / len_x, orth_x[2] / len_x]
+                    end
+
+            y_vec = self.Na__ComponentEditorTools__CrossVec3(z_vec, x_vec)
+
+            rot_z = spec['rotation_z'].nil? ? 0.0 : spec['rotation_z']
+            unless rot_z.is_a?(Numeric)
+                raise Na__McpOperationsError.new('invalid_params', "rotation_z (index #{idx}) must be a number in degrees.")
+            end
+            rad   = rot_z.to_f * NA_DEG_TO_RAD
+            cos_a = Math.cos(rad)
+            sin_a = Math.sin(rad)
+            rot_x = [
+                x_vec[0] * cos_a + y_vec[0] * sin_a,
+                x_vec[1] * cos_a + y_vec[1] * sin_a,
+                x_vec[2] * cos_a + y_vec[2] * sin_a
+            ]
+            rot_y = self.Na__ComponentEditorTools__CrossVec3(z_vec, rot_x)
+
+            scale_val = spec['scale'].nil? ? 1.0 : spec['scale']
+            factors = if scale_val.is_a?(Array)
+                          scale_val
+                      elsif scale_val.is_a?(Numeric)
+                          [scale_val, scale_val, scale_val]
+                      else
+                          nil
+                      end
+            unless factors && factors.length == 3 && factors.all? { |f| f.is_a?(Numeric) && f.to_f.abs > 1.0e-9 }
+                raise Na__McpOperationsError.new('invalid_params', "scale (index #{idx}) must be a non-zero number or [sx, sy, sz].")
+            end
+            sx, sy, sz = factors.map(&:to_f)
+
+            [
+                rot_x[0] * sx, rot_x[1] * sx, rot_x[2] * sx, 0.0,
+                rot_y[0] * sy, rot_y[1] * sy, rot_y[2] * sy, 0.0,
+                z_vec[0] * sz, z_vec[1] * sz, z_vec[2] * sz, 0.0,
+                pos_in[0],     pos_in[1],     pos_in[2],     1.0
+            ]
+        end
+
+
+        def self.Na__ComponentEditorTools__NormalizeUnitVector(vec, label)
+            unless vec.is_a?(Array) && vec.length == 3 && vec.all? { |v| v.is_a?(Numeric) }
+                raise Na__McpOperationsError.new('invalid_params', "#{label} must be a 3-number [x, y, z] array.")
+            end
+            x, y, z = vec.map(&:to_f)
+            len = Math.sqrt(x * x + y * y + z * z)
+            if len < 1.0e-9
+                raise Na__McpOperationsError.new('invalid_params', "#{label} must not be the zero vector.")
+            end
+            [x / len, y / len, z / len]
+        end
+
+
+        def self.Na__ComponentEditorTools__CrossVec3(a, b)
+            [
+                a[1] * b[2] - a[2] * b[1],
+                a[2] * b[0] - a[0] * b[2],
+                a[0] * b[1] - a[1] * b[0]
+            ]
+        end
+
+
+        def self.Na__ComponentEditorTools__IdentityTransform
+            Geom::Transformation.new
+        end
+
+
+        def self.Na__ComponentEditorTools__MatrixToTransform(matrix_16)
+            Geom::Transformation.new(matrix_16)
+        end
+
+
+        def self.Na__ComponentEditorTools__ResolvePlacementParent(model, parent_id)
+            if parent_id.nil? || parent_id.to_s.strip.empty? || parent_id.to_i == 0
+                return {
+                    :entities          => model.entities,
+                    :reported_to_world => self.Na__ComponentEditorTools__IdentityTransform,
+                    :parent_entity     => nil
+                }
+            end
+
+            pid_int = begin
+                Integer(parent_id)
+            rescue ArgumentError, TypeError
+                raise Na__McpOperationsError.new('invalid_params', "parent_id must be an integer persistent_id, got '#{parent_id}'.")
+            end
+
+            parent_ent, path = self.Na__ComponentEditorTools__FindContainerByPersistentId(model.entities, pid_int, [], 0)
+            if parent_ent.nil? && model.respond_to?(:find_entity_by_persistent_id)
+                found = model.find_entity_by_persistent_id(pid_int)
+                if found
+                    parent_ent = found
+                    path = [found]
+                end
+            end
+
+            unless parent_ent
+                raise Na__McpOperationsError.new('not_found', "Parent entity with persistent_id #{pid_int} not found.")
+            end
+
+            target_entities = if (defined?(Sketchup::Group) && parent_ent.is_a?(Sketchup::Group)) ||
+                                 (!parent_ent.respond_to?(:definition) && parent_ent.respond_to?(:entities))
+                                  parent_ent.entities
+                              elsif (defined?(Sketchup::ComponentInstance) && parent_ent.is_a?(Sketchup::ComponentInstance)) ||
+                                    (parent_ent.respond_to?(:definition) && parent_ent.definition && parent_ent.definition.respond_to?(:entities))
+                                  parent_ent.definition.entities
+                              else
+                                  raise Na__McpOperationsError.new('wrong_type', "Parent entity #{pid_int} (#{parent_ent.class}) is not a Group or ComponentInstance.")
+                              end
+
+            active_path = (model.respond_to?(:active_path) && model.active_path) || []
+            open_placements = {}
+            active_path.each do |inst|
+                if inst.respond_to?(:definition) && inst.definition && inst.respond_to?(:transformation)
+                    open_placements[inst.definition] = inst.transformation
+                end
+            end
+
+            placement  = self.Na__ComponentEditorTools__IdentityTransform
+            parent_def = nil
+            path.each do |inst|
+                xf          = (inst.respond_to?(:transformation) && inst.transformation) ? inst.transformation : self.Na__ComponentEditorTools__IdentityTransform
+                parent_corr = parent_def ? open_placements[parent_def] : nil
+                true_xf     = parent_corr ? (parent_corr.inverse * xf) : xf
+                placement   = placement * true_xf
+                parent_def  = inst.respond_to?(:definition) ? inst.definition : nil
+            end
+            last_def          = path.last && path.last.respond_to?(:definition) ? path.last.definition : nil
+            last_corr         = last_def ? open_placements[last_def] : nil
+            reported_to_world = last_corr ? (placement * last_corr.inverse) : placement
+
+            {
+                :entities          => target_entities,
+                :reported_to_world => reported_to_world,
+                :parent_entity     => parent_ent
+            }
+        end
+
+
+        def self.Na__ComponentEditorTools__FindContainerByPersistentId(entities, pid_int, cur_path, depth)
+            return [nil, nil] unless entities && depth < 64
+            entities.each do |ent|
+                next unless ent
+                if ent.respond_to?(:persistent_id) && ent.persistent_id == pid_int
+                    return [ent, cur_path + [ent]]
+                end
+                sub = if (defined?(Sketchup::Group) && ent.is_a?(Sketchup::Group)) ||
+                         (!ent.respond_to?(:definition) && ent.respond_to?(:entities))
+                          ent.entities
+                      elsif (defined?(Sketchup::ComponentInstance) && ent.is_a?(Sketchup::ComponentInstance)) ||
+                            (ent.respond_to?(:definition) && ent.definition && ent.definition.respond_to?(:entities))
+                          ent.definition.entities
+                      end
+                next unless sub
+                hit, hit_path = self.Na__ComponentEditorTools__FindContainerByPersistentId(sub, pid_int, cur_path + [ent], depth + 1)
+                return [hit, hit_path] if hit
+            end
+            [nil, nil]
+        end
+
+
+        def self.Na__ComponentEditorTools__FindExistingDefinition(model, target_name)
+            clean = target_name.to_s
+            return nil if clean.empty?
+            model.definitions.find do |defn|
+                next false if defn.respond_to?(:valid?) && !defn.valid?
+                next false if defn.respond_to?(:group?) && defn.group?
+                next false if defn.respond_to?(:image?) && defn.image?
+                defn.name.to_s == clean
+            end
+        end
+
+
+        def self.Na__ComponentEditorTools__FindSkpForRecord(rec_path)
+            rec_dir = File.dirname(rec_path.to_s)
+            doc     = self.Na__ComponentEditorTools__ReadJsonSafe(rec_path)
+            if doc.is_a?(Hash)
+                src_block = doc['DetailAsset__Record__SourceFiles'] || doc['DetailAssembly__Record__SourceFiles'] || {}
+                rel_skp   = src_block['Source__SketchUpFile'].to_s.strip
+                unless rel_skp.empty?
+                    cand = File.join(rec_dir, rel_skp)
+                    return cand if File.file?(self.Na__ComponentEditorTools__IoPath(cand))
+                end
+            end
+            src_dir     = File.join(rec_dir, 'ServerData__SourceCadFiles')
+            folder_stem = File.basename(rec_dir)
+            # Check deterministic filename via File.file?(IoPath) first (avoids Ruby 3.2 Dir.children ENAMETOOLONG >248 chars)
+            ["#{folder_stem}__.skp", "#{folder_stem}.skp"].each do |fname|
+                cand = File.join(src_dir, fname)
+                return cand if File.file?(self.Na__ComponentEditorTools__IoPath(cand))
+            end
+            io_dir = self.Na__ComponentEditorTools__IoPath(src_dir)
+            return nil unless File.directory?(io_dir)
+            skps = Dir.children(io_dir).sort.select { |n| File.extname(n).downcase == '.skp' }
+            chosen = skps.find { |n| n.start_with?(folder_stem) } || skps.first
+            return nil unless chosen
+            full = File.join(src_dir, chosen)
+            File.file?(self.Na__ComponentEditorTools__IoPath(full)) ? full : nil
+        rescue StandardError
+            nil
+        end
+
+
+        def self.Na__ComponentEditorTools__EnsureLayer(model, tag_name)
+            clean = tag_name.to_s.strip
+            return nil if clean.empty?
+            layers = model.layers
+            return nil unless layers
+            existing = if layers.respond_to?(:[])
+                           layers[clean]
+                       else
+                           layers.find { |l| l.respond_to?(:name) && l.name.to_s == clean }
+                       end
+            return existing if existing
+            layers.add(clean)
+        end
+
+
+        def self.Na__ComponentEditorTools__InstanceWorldBoundsMm(inst, reported_to_world = nil)
+            return nil unless inst && inst.respond_to?(:bounds)
+            bb = inst.bounds
+            return nil unless bb
+            return nil if bb.respond_to?(:empty?) && bb.empty?
+
+            pts = if reported_to_world && bb.respond_to?(:corner)
+                      (0..7).map { |i| bb.corner(i).transform(reported_to_world) }
+                  elsif bb.respond_to?(:min) && bb.respond_to?(:max)
+                      pmin = bb.min
+                      pmax = bb.max
+                      if reported_to_world && defined?(Geom::Point3d) && pmin.respond_to?(:transform)
+                          [
+                              [pmin.x, pmin.y, pmin.z], [pmax.x, pmin.y, pmin.z],
+                              [pmin.x, pmax.y, pmin.z], [pmax.x, pmax.y, pmin.z],
+                              [pmin.x, pmin.y, pmax.z], [pmax.x, pmin.y, pmax.z],
+                              [pmin.x, pmax.y, pmax.z], [pmax.x, pmax.y, pmax.z]
+                          ].map { |c| Geom::Point3d.new(*c).transform(reported_to_world) }
+                      else
+                          [pmin, pmax]
+                      end
+                  else
+                      return nil
+                  end
+
+            xs = pts.map { |p| p.x.to_f * NA_INCH_TO_MM }
+            ys = pts.map { |p| p.y.to_f * NA_INCH_TO_MM }
+            zs = pts.map { |p| p.z.to_f * NA_INCH_TO_MM }
+            min_mm = [xs.min.round(2), ys.min.round(2), zs.min.round(2)]
+            max_mm = [xs.max.round(2), ys.max.round(2), zs.max.round(2)]
+            {
+                'min'  => min_mm,
+                'max'  => max_mm,
+                'size' => [
+                    (max_mm[0] - min_mm[0]).round(2),
+                    (max_mm[1] - min_mm[1]).round(2),
+                    (max_mm[2] - min_mm[2]).round(2)
+                ]
+            }
+        rescue StandardError
+            nil
+        end
+
+
+        def self.Na__ComponentEditorTools__StripExtendedPrefix(path_str)
+            p = path_str.to_s
+            if p.start_with?('\\\\?\\UNC\\')
+                return '\\\\' + p[8..].tr('\\', '/')
+            elsif p.start_with?('\\\\?\\')
+                return p[4..].tr('\\', '/')
+            elsif p.start_with?('//?/UNC/')
+                return '//' + p[8..]
+            elsif p.start_with?('//?/')
+                return p[4..]
+            end
+            p.tr('\\', '/')
+        end
 
 # endregion -------------------------------------------------------------------
 
@@ -2556,7 +3208,8 @@ module Na__ComponentEditorTools
         def self.Na__ComponentEditorTools__IoPath(path_str)
             p = path_str.to_s
             return p unless RUBY_PLATFORM =~ /mswin|mingw|cygwin/i
-            return p if p.start_with?('\\\\?\\')
+            return p.tr('/', '\\') if p.start_with?('\\\\?\\')
+            return "\\\\?\\#{p[4..].tr('/', '\\')}" if p.start_with?('//?/')
             abs   = File.expand_path(p)
             win_p = abs.tr('/', '\\')
             return p if win_p.length < 230

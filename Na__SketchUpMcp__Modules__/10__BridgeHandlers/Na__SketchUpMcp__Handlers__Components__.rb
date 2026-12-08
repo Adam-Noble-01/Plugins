@@ -21,6 +21,10 @@
 #
 # =============================================================================
 
+require 'tmpdir'
+require 'fileutils'
+require 'securerandom'
+
 module Na__SketchUpMcp
     module Na__Handlers__Components
 
@@ -32,6 +36,8 @@ module Na__SketchUpMcp
                                save_definition_as reset_scale].freeze
         NA_SNAP_NAMES = { 'any' => 'SnapTo_Arbitrary', 'horizontal' => 'SnapTo_Horizontal',
                           'vertical' => 'SnapTo_Vertical', 'sloped' => 'SnapTo_Sloped' }.freeze
+        NA_MAX_PATH_STAGE_THRESHOLD = 230
+        NA_SKP_SOURCE_DICT = 'Na__SketchUpMcp__Source'.freeze
 
 # endregion -------------------------------------------------------------------
 
@@ -101,16 +107,7 @@ module Na__SketchUpMcp
 
         def self.na_definition_for_place(params, model, ctx)
             if Na__Params.Na__Params__Has(params, 'skp_path')
-                path = File.expand_path(params['skp_path'].to_s)
-                raise Na__McpError.new('file_error', "File not found: #{path}.", nil) unless File.file?(path)
-                raise Na__McpError.new('invalid_params', 'skp_path must be a .skp file.', nil) unless File.extname(path).casecmp?('.skp')
-
-                begin
-                    definition = model.definitions.load(path)
-                rescue IOError, RuntimeError => error
-                    raise Na__McpError.new('file_error', "SketchUp could not load #{File.basename(path)}: #{error.message}", 'The file may be empty, newer than this SketchUp, or the open model itself.')
-                end
-                ctx[:warnings] << "Loaded definition '#{definition.name}' from #{File.basename(path)}."
+                definition = self.na_load_definition_maxpath_safe(model, params['skp_path'].to_s, ctx[:warnings])
                 return definition
             end
 
@@ -121,6 +118,154 @@ module Na__SketchUpMcp
 
             Na__EntityResolver.Na__EntityResolver__ResolveDefinition(model, reference)
         end
+
+        # Public wrapper matching Na__ naming convention.
+        def self.Na__Handlers__Components__LoadDefinitionMaxPathSafe(model, skp_path, warnings = nil)
+            self.na_load_definition_maxpath_safe(model, skp_path, warnings)
+        end
+
+        # Loads a .skp into model.definitions safely even when skp_path approaches or
+        # exceeds Windows MAX_PATH (260 chars): checks existence via \\?\ extended
+        # path, reuses an already-loaded unchanged definition matching path/stem, and
+        # stages through a guaranteed-short temp file (< 80 chars) cleaned up in ensure.
+        def self.na_load_definition_maxpath_safe(model, skp_path, warnings = nil)
+            normal_path, extended_path = na_normalise_skp_paths(skp_path)
+            raise Na__McpError.new('invalid_params', 'skp_path must be a .skp file.', nil) unless File.extname(normal_path).casecmp?('.skp')
+
+            read_path = na_resolve_existing_skp_read_path(normal_path, extended_path)
+            unless read_path
+                raise Na__McpError.new('file_error', "File not found: #{normal_path}.", 'Verify the .skp path exists on disk.')
+            end
+
+            stem = File.basename(normal_path, File.extname(normal_path))
+            path_key = normal_path.tr('\\', '/').downcase
+            file_mtime = (File.mtime(read_path).to_i rescue nil)
+            file_size  = (File.size(read_path).to_i rescue nil)
+
+            reused = na_find_loaded_definition(model, path_key, stem, file_mtime, file_size)
+            if reused
+                warnings << "Reused already-loaded definition '#{reused.name}' for #{File.basename(normal_path)}." if warnings
+                return reused
+            end
+
+            needs_staging = (normal_path.length >= NA_MAX_PATH_STAGE_THRESHOLD) || (read_path != normal_path)
+            definition = nil
+            staged = false
+
+            unless needs_staging
+                begin
+                    definition = model.definitions.load(normal_path)
+                rescue IOError, RuntimeError => error
+                    if extended_path && File.file?(extended_path)
+                        read_path = extended_path
+                        needs_staging = true
+                    else
+                        raise Na__McpError.new('file_error', "SketchUp could not load #{File.basename(normal_path)}: #{error.message}",
+                                               'The file may be empty, newer than this SketchUp, or the open model itself.')
+                    end
+                end
+            end
+
+            if needs_staging
+                staged = true
+                definition = na_stage_and_load_skp(model, read_path, normal_path, stem)
+            end
+
+            unless definition
+                raise Na__McpError.new('file_error', "SketchUp returned no definition when loading #{File.basename(normal_path)}.",
+                                       'Check the .skp file is valid and readable.')
+            end
+
+            if definition.respond_to?(:set_attribute)
+                definition.set_attribute(NA_SKP_SOURCE_DICT, 'skp_path_key', path_key)
+                definition.set_attribute(NA_SKP_SOURCE_DICT, 'skp_mtime', file_mtime) if file_mtime
+                definition.set_attribute(NA_SKP_SOURCE_DICT, 'skp_size', file_size) if file_size
+            end
+
+            if warnings
+                note = staged ? ' (staged via short temp path for MAX_PATH safety)' : ''
+                warnings << "Loaded definition '#{definition.name}' from #{File.basename(normal_path)}#{note}."
+            end
+            definition
+        end
+
+        def self.na_normalise_skp_paths(raw_path)
+            text = raw_path.to_s.strip
+            clean = if text.start_with?('\\\\?\\UNC\\')
+                        '\\\\' + text[8..-1]
+                    elsif text.start_with?('\\\\?\\')
+                        text[4..-1]
+                    else
+                        text
+                    end
+            normal_path = File.expand_path(clean)
+            extended_path = nil
+            if File::ALT_SEPARATOR == '\\'
+                win_path = normal_path.tr('/', '\\')
+                extended_path = if win_path.start_with?('\\\\?\\')
+                                    win_path
+                                elsif win_path.start_with?('\\\\')
+                                    '\\\\?\\UNC\\' + win_path[2..-1]
+                                else
+                                    '\\\\?\\' + win_path
+                                end
+            end
+            [normal_path, extended_path]
+        end
+        private_class_method :na_normalise_skp_paths
+
+        def self.na_resolve_existing_skp_read_path(normal_path, extended_path)
+            if normal_path.length >= NA_MAX_PATH_STAGE_THRESHOLD && extended_path
+                return extended_path if File.file?(extended_path)
+                return normal_path if File.file?(normal_path)
+
+                return nil
+            end
+            return normal_path if File.file?(normal_path)
+            return extended_path if extended_path && File.file?(extended_path)
+
+            nil
+        end
+        private_class_method :na_resolve_existing_skp_read_path
+
+        def self.na_find_loaded_definition(model, path_key, stem, file_mtime, file_size)
+            model.definitions.find do |defn|
+                next false if defn.group? || defn.image?
+
+                rec_key   = defn.respond_to?(:get_attribute) ? defn.get_attribute(NA_SKP_SOURCE_DICT, 'skp_path_key') : nil
+                rec_mtime = defn.respond_to?(:get_attribute) ? defn.get_attribute(NA_SKP_SOURCE_DICT, 'skp_mtime') : nil
+                rec_size  = defn.respond_to?(:get_attribute) ? defn.get_attribute(NA_SKP_SOURCE_DICT, 'skp_size') : nil
+                defn_path = defn.respond_to?(:path) ? defn.path.to_s.tr('\\', '/').downcase : ''
+
+                unchanged = (rec_mtime.nil? || file_mtime.nil? || rec_mtime.to_i == file_mtime.to_i) &&
+                            (rec_size.nil? || file_size.nil? || rec_size.to_i == file_size.to_i)
+                next false unless unchanged
+
+                defn_path == path_key || rec_key == path_key ||
+                    (defn.name.to_s == stem && !rec_key.nil? && rec_mtime.to_i == file_mtime.to_i && rec_size.to_i == file_size.to_i)
+            end
+        end
+        private_class_method :na_find_loaded_definition
+
+        def self.na_stage_and_load_skp(model, read_path, normal_path, stem)
+            stage_dir = File.join(Dir.tmpdir, "na_skp_#{SecureRandom.hex(6)}")
+            short_path = File.join(stage_dir, 'c.skp')
+            FileUtils.mkdir_p(stage_dir)
+            begin
+                IO.copy_stream(read_path, short_path)
+                definition = model.definitions.load(short_path)
+                if definition && !stem.empty? && definition.name.to_s != stem
+                    definition.name = stem
+                end
+                definition
+            rescue IOError, RuntimeError, SystemCallError => error
+                raise Na__McpError.new('file_error', "SketchUp could not load #{File.basename(normal_path)}: #{error.message}",
+                                       'The file may be empty, newer than this SketchUp, or the open model itself.')
+            ensure
+                FileUtils.rm_rf(stage_dir) if stage_dir && File.exist?(stage_dir)
+            end
+        end
+        private_class_method :na_stage_and_load_skp
 
         # scale: number (uniform) or [sx, sy, sz]; applied in the component's own axes.
         def self.na_scaling(params)

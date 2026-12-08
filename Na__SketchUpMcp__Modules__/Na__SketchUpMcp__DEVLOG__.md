@@ -3,6 +3,39 @@
 
 ## Version History
 
+## Na SketchUp MCP | Version 1.0.55 - 08-Dec-2026 - Coplanar Seam Audit & Hide, Door Animation Readiness Audit, Botanical Leaf Back-Face Audit & Repair, and MAX_PATH-Safe `component_place` Staging
+
+### Context
+Production quality-gate automation and Windows MAX_PATH reliability across Vale architectural whitecard and TrueVision3D door/interior builds:
+1. Visible coplanar abutment seam lines between separate abutting solids (e.g. vertical wall-to-parapet and horizontal cornice-to-deck joints) required manual hiding while preserving material boundaries and manifold solid integrity.
+2. Door animation QA for TrueVision3D (`ADR###`, whole-integer `MOD###__(ROT|MVE|FIXED)`, paired `Na__Door__Closed`/`Na__Door__Open`, `ROT###` pivot-to-stile distance, mirrored determinant sign, stranded doors on wall/untagged layers, and open-leaf 3D swing clearance) required ad-hoc checks.
+3. Single-sided botanical foliage assets nested inside furniture (`28__`) and interior decor (`29__`) exposed red back-faces unless backed with an offset reversed-winding `SUB__LeafBackSheet` group.
+4. Deeply nested component library `.skp` files approaching or exceeding Windows `MAX_PATH` (260 characters) failed `Sketchup::DefinitionList#load`.
+
+### Changed
+- **`coplanar_seam_audit` & `coplanar_seam_hide` (bridge, new; 105th & 106th tools):** Added `10__BridgeHandlers/Na__SketchUpMcp__Handlers__CoplanarSeams__.rb`. Recursively collects visible leaf face containers via `Na__Serializer__ToWorld` (honouring `exclude_tag_patterns` and `exclude_name_patterns`), identifies coplanar boundary edges overlapping by `>= min_overlap_mm` between separate solids with matching outward normals (and matching material when `require_same_material: true`), and hides them strictly via `edge.hidden = true` (never erasing edges, 100% manifold-safe, 1 undo step, supports `dry_run: true` and `make_unique` for shared `ComponentDefinition`s).
+- **`door_animation_audit` (bridge, new, read-only; 107th tool):** Added `10__BridgeHandlers/Na__SketchUpMcp__Handlers__DoorAudit__.rb`. Audits every door on `25__ProposedBuilding__Doors` and `15__ExistingBuilding__Doors` (flat or inside `90..93` storeys), scans `10__/11__/20__/21__/Untagged` for stranded/misnamed doors (by name, `ConfiguratorInfo` attributes, or `Na__Door__Closed`/`Na__Door__Open` children), and verifies canonical `ADR###` and whole-integer `MOD###__(ROT|MVE|FIXED)` grammar, no single-child wrapper collapse, paired closed/open leaves, `02__DoorHelpers__RotationPivots` & `02__Linetype__DoorSwings` presence, `ROT###` world origin distance to hinge stile edge, positive transform determinant sign, and 5 mm-inset `Na__Door__Open` 3D SAT swing clearance against `11__/21__/28__` obstacles.
+- **`foliage_backface_audit` & `foliage_backface_repair` (bridge, new; 108th & 109th tools):** Added `10__BridgeHandlers/Na__SketchUpMcp__Handlers__FoliageBackface__.rb`. Recursively traverses visible `28__` furniture and `29__` interior decor to arbitrary nesting depth, deduplicates by `ComponentDefinition`, detects open-sheet botanical definitions (`border_edges > 0`) lacking `SUB__LeafBackSheet`, and idempotently builds an `Untagged` `SUB__LeafBackSheet` group with averaged-vertex-normal `-offset_mm` shifted reversed-winding faces (`material = nil`, `back_material = nil`), interior edge softening (`<= soften_deg`), and `edge_colour` (`MTE104__LineColour__MidGrey__L60`) in one undo step (supports `dry_run: true`).
+- **MAX_PATH-safe `component_place` staging:** Added `na_load_definition_maxpath_safe(model, skp_path)` in `10__BridgeHandlers/Na__SketchUpMcp__Handlers__Components__.rb`. Normalises separators, checks existence via `\\?\` extended paths when `>= 230` chars, reuses unchanged already-loaded definitions matching path/stem, stages long `.skp` files into `<tmpdir>/na_skp_<hex>/c.skp` (`< 80` chars), renames the loaded definition cleanly to the source `.skp` stem, and cleans up the staging directory in `ensure`.
+
+### Files Changed
+- `02__Plugin__CoreAppData/Na__SketchUpMcp__CoreAppData__AppConfig__.json` (`bridge_version` `1.0.55`)
+- `02__Plugin__CoreAppData/Na__SketchUpMcp__CoreAppData__ToolRegistry__.json` (`server.version` `1.0.55`, 109 tools, 5 new tools, updated `component_place` description)
+- `02__Plugin__CoreAppData/01__CoreAppLoaders/Na__SketchUpMcp__CoreAppLoaders__Main__.rb`
+- `04__Plugin__BridgeCore/Na__SketchUpMcp__BridgeCore__CommandRouter__.rb`
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__CoplanarSeams__.rb` (new)
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__DoorAudit__.rb` (new)
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__FoliageBackface__.rb` (new)
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__Components__.rb`
+- `40__Tests__Validation/Na__SketchUpMcp__Tests__BridgeCore__.rb.test`
+- `40__Tests__Validation/Na__SketchUpMcp__Tests__PythonServer__.py`
+- `AGENTS.md` (tool count `109`)
+
+### Validation Checklist for Adam
+1. Run **Extensions > Na SketchUp MCP > Reload Plugin Data** (`1.0.55`) in any open SketchUp window started before this update, and restart the MCP client so all 5 new tools (`109` total) register cleanly.
+2. All 5 offline validation suites (`ValidateApiUsage`, `RunRubyChecks` syntax + BridgeCore, `PythonServer`, `Server__Main --check`, `node --check UiBridge__.js`) passed.
+3. Live scratch-window verification queued for MANAGER validator.
+
 ## Na SketchUp MCP | Version 1.0.54 - 03-Dec-2026 - `match_photo_bundle`, `terrain_ground_lines`, `junction_closeup_audit` Top-Down Plan Panel, and `20__AgentProduction` Default Folder Policing
 
 ### Context

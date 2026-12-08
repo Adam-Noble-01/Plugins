@@ -321,7 +321,7 @@ class NaMcpServerTests(unittest.TestCase):
 
     def test_tools_list(self):
         tools = self.session.request('tools/list')['result']['tools']
-        self.assertEqual(len(tools), 104)
+        self.assertEqual(len(tools), 109)
         for tool in tools:
             self.assertEqual(tool['inputSchema']['type'], 'object')
             self.assertNotIn('$use', json.dumps(tool['inputSchema']))
@@ -1785,6 +1785,58 @@ class NaWindowChoiceTests(unittest.TestCase):
             self.assertEqual(br['content'][1]['type'], 'image')
             self.assertTrue(os.path.isfile(bp['files']['contact_sheet']))
             self.assertTrue(os.path.isfile(bp['files']['bundle_json']))
+
+    def test_1055_coplanar_seams_door_audit_foliage_backface_and_maxpath(self):
+        session = self.session()
+        tools = {tool['name']: tool for tool in session.request('tools/list')['result']['tools']}
+
+        new_names = (
+            'coplanar_seam_audit',
+            'coplanar_seam_hide',
+            'door_animation_audit',
+            'foliage_backface_audit',
+            'foliage_backface_repair',
+        )
+        for name in new_names:
+            self.assertIn(name, tools)
+            self.assertLessEqual(len(tools[name]['description']), 2048)
+            self.assertIn('pid', tools[name]['inputSchema']['properties'])
+
+        # Schema validation checks (accept mixed integer/string ids, reject bad orientation)
+        bad_orient = session.call('coplanar_seam_audit', {'orientations': ['diagonal']})['result']
+        self.assertTrue(bad_orient['isError'])
+
+        # Fake-bridge forwarding round-trips for all 5 new tools
+        r1 = session.call('coplanar_seam_audit', {
+            'ids': [101, 'Proposed__Walls'], 'orientations': ['vertical', 'horizontal'],
+            'plane_tol_mm': 1.0, 'min_overlap_mm': 5.0, 'require_same_material': True
+        })['result']
+        self.assertFalse(r1['isError'], r1['content'][0]['text'])
+        self.assertEqual(json.loads(r1['content'][0]['text'])['echo_command'], 'coplanar_seam_audit')
+
+        r2 = session.call('coplanar_seam_hide', {
+            'orientations': ['vertical'], 'make_unique': True, 'dry_run': True, 'max_edges': 200
+        })['result']
+        self.assertFalse(r2['isError'], r2['content'][0]['text'])
+        self.assertEqual(json.loads(r2['content'][0]['text'])['echo_command'], 'coplanar_seam_hide')
+
+        r3 = session.call('door_animation_audit', {
+            'clearance_radius_mm': 50.0, 'pivot_tol_mm': 25.0, 'check_clearance': True
+        })['result']
+        self.assertFalse(r3['isError'], r3['content'][0]['text'])
+        self.assertEqual(json.loads(r3['content'][0]['text'])['echo_command'], 'door_animation_audit')
+
+        r4 = session.call('foliage_backface_audit', {
+            'offset_mm': 0.8, 'edge_colour': 'MTE104__LineColour__MidGrey__L60', 'soften_deg': 22.5
+        })['result']
+        self.assertFalse(r4['isError'], r4['content'][0]['text'])
+        self.assertEqual(json.loads(r4['content'][0]['text'])['echo_command'], 'foliage_backface_audit')
+
+        r5 = session.call('foliage_backface_repair', {
+            'ids': ['29__ProposedBuilding__InteriorDecor'], 'offset_mm': 0.8, 'dry_run': True
+        })['result']
+        self.assertFalse(r5['isError'], r5['content'][0]['text'])
+        self.assertEqual(json.loads(r5['content'][0]['text'])['echo_command'], 'foliage_backface_repair')
 
 # endregion -------------------------------------------------------------------
 

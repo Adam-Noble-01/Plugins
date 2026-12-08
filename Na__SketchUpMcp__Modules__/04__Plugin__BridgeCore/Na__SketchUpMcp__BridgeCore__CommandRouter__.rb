@@ -137,7 +137,12 @@ module Na__SketchUpMcp
             'pattern_texture_bake'  => [:Na__Handlers__PatternBake,    :Na__Handlers__PatternBake__Run],
             'collision_audit'       => [:Na__Handlers__CollisionAudit, :Na__Handlers__CollisionAudit__Audit],
             'whitecard_detail_audit' => [:Na__Handlers__WhitecardAudit, :Na__Handlers__WhitecardAudit__Audit],
-            'terrain_ground_lines'  => [:Na__Handlers__TerrainGroundLines, :Na__Handlers__TerrainGroundLines__Generate]
+            'terrain_ground_lines'  => [:Na__Handlers__TerrainGroundLines, :Na__Handlers__TerrainGroundLines__Generate],
+            'coplanar_seam_audit'   => [:Na__Handlers__CoplanarSeams, :Na__Handlers__CoplanarSeams__Audit],
+            'coplanar_seam_hide'    => [:Na__Handlers__CoplanarSeams, :Na__Handlers__CoplanarSeams__Hide],
+            'door_animation_audit'  => [:Na__Handlers__DoorAudit, :Na__Handlers__DoorAudit__Audit],
+            'foliage_backface_audit'  => [:Na__Handlers__FoliageBackface, :Na__Handlers__FoliageBackface__Audit],
+            'foliage_backface_repair' => [:Na__Handlers__FoliageBackface, :Na__Handlers__FoliageBackface__Repair]
         }.freeze
 
         # Bridge commands that are not MCP tools in the registry.

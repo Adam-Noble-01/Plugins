@@ -19,7 +19,7 @@
     "server": {
         "name": "sketchup",
         "title": "Na SketchUp MCP",
-        "version": "1.0.54",
+        "version": "1.0.55",
         "description": "Inspect, model, paint, tag, view and capture a live SketchUp 2026 model. Built by Noble Architecture.",
         "instructions_file": "85__Docs__AgentReference/Na__SketchUpMcp__ServerInstructions__.md",
         "guide_file": "85__Docs__AgentReference/Na__SketchUpMcp__AgentGuide__.md"
@@ -2764,7 +2764,7 @@
                 "Sketchup::Entities#add_instance",
                 "Sketchup::DefinitionList#load"
             ],
-            "description": "Place instances of a component: by definition name, definition_id, or skp_path (loads a .skp file as a component definition, e.g. from a component library). position (or positions for many copies at once), rotation_z in degrees, optional x_axis / z_axis, and scale [sx, sy, sz] in the component's own axes (negative mirrors). Placed at world coordinates in any parent at any depth. Returns the new instance ids.",
+            "description": "Place instances of a component: by definition name, definition_id, or skp_path (loads a .skp file as a component definition, e.g. from a component library; supports Windows MAX_PATH >= 230 chars via automatic short temp-path staging and unchanged-definition reuse). position (or positions for many copies at once), rotation_z in degrees, optional x_axis / z_axis, and scale [sx, sy, sz] in the component's own axes (negative mirrors). Placed at world coordinates in any parent at any depth. Returns the new instance ids.",
             "input_schema": {
                 "type": "object",
                 "properties": {
@@ -11864,6 +11864,482 @@
                         "type": "number",
                         "minimum": 10,
                         "maximum": 600
+                    }
+                }
+            }
+        },
+        {
+            "name": "coplanar_seam_audit",
+            "title": "Coplanar Seam Audit",
+            "runs_on": "bridge",
+            "handler_key": "coplanar_seam_audit",
+            "mutates": false,
+            "timeout_s": 120,
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "api": [
+                "Sketchup::Face#normal",
+                "Sketchup::Face#edges",
+                "Sketchup::Edge#faces",
+                "Sketchup::Drawingelement#hidden?"
+            ],
+            "description": "Read-only audit that finds visible coplanar abutment seam edges between separate abutting solids (e.g. vertical wall-to-parapet or horizontal cornice-to-deck seams). Groups leaf faces by world orientation and coplanar plane, checks boundary edges whose 3D world segments overlap by >= min_overlap_mm with matching outward normal (and matching material when require_same_material is true), and reports grouped seams, shared definitions and sample world coordinates.",
+            "input_schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "ids": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 500,
+                        "items": {
+                            "type": [
+                                "integer",
+                                "string"
+                            ]
+                        },
+                        "description": "Optional root persistent ids or group/component names; omit to scan all visible root groups/components."
+                    },
+                    "orientations": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 3,
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "vertical",
+                                "horizontal",
+                                "sloped"
+                            ]
+                        },
+                        "default": [
+                            "vertical",
+                            "horizontal"
+                        ],
+                        "description": "Face orientations to check for coplanar seams (default [\"vertical\", \"horizontal\"])."
+                    },
+                    "plane_tol_mm": {
+                        "type": "number",
+                        "minimum": 0.01,
+                        "maximum": 50.0,
+                        "default": 1.0,
+                        "description": "Coplanar plane and collinear edge distance tolerance in mm (default 1.0)."
+                    },
+                    "normal_tol_deg": {
+                        "type": "number",
+                        "minimum": 0.01,
+                        "maximum": 15.0,
+                        "default": 1.0,
+                        "description": "Outward normal and edge direction angular tolerance in degrees (default 1.0)."
+                    },
+                    "min_overlap_mm": {
+                        "type": "number",
+                        "minimum": 0.1,
+                        "maximum": 5000.0,
+                        "default": 5.0,
+                        "description": "Minimum 3D collinear overlap length in mm required to match a seam (default 5.0)."
+                    },
+                    "require_same_material": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "Only match coplanar faces sharing the same front/inherited material (default true; preserves material change lines)."
+                    },
+                    "require_same_tag": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Only match coplanar faces sharing the same effective tag (default false)."
+                    },
+                    "exclude_tag_patterns": {
+                        "type": "array",
+                        "maxItems": 100,
+                        "items": {
+                            "type": "string"
+                        },
+                        "default": [
+                            "00__",
+                            "01__",
+                            "02__",
+                            "05__",
+                            "06__",
+                            "24__",
+                            "25__",
+                            "14__",
+                            "15__",
+                            "28__",
+                            "29__",
+                            "85__",
+                            "100__"
+                        ],
+                        "description": "Tag prefixes/substrings skipped during traversal (default skips helpers, openings, doors, windows, furniture, decor, site)."
+                    },
+                    "exclude_name_patterns": {
+                        "type": "array",
+                        "maxItems": 100,
+                        "items": {
+                            "type": "string"
+                        },
+                        "default": [
+                            "AWN",
+                            "ADR",
+                            "MopRoll",
+                            "StandingSeam",
+                            "Batten"
+                        ],
+                        "description": "Case-insensitive container/definition name substrings skipped during traversal."
+                    },
+                    "max_edges": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 10000,
+                        "default": 500,
+                        "description": "Safety cap on matched edges returned/hidden in one call (default 500)."
+                    },
+                    "units": {
+                        "$use": "units"
+                    }
+                }
+            }
+        },
+        {
+            "name": "coplanar_seam_hide",
+            "title": "Hide Coplanar Seams",
+            "runs_on": "bridge",
+            "handler_key": "coplanar_seam_hide",
+            "mutates": true,
+            "operation": true,
+            "timeout_s": 120,
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "api": [
+                "Sketchup::Face#normal",
+                "Sketchup::Face#edges",
+                "Sketchup::Edge#faces",
+                "Sketchup::Drawingelement#hidden=",
+                "Sketchup::ComponentInstance#make_unique"
+            ],
+            "description": "Hides visible coplanar abutment seam edges between separate abutting solids in ONE undo step by setting edge.hidden = true ONLY (never erases edges, preserving 100% manifold solid integrity). Preserves material boundaries when require_same_material is true, skips shared ComponentDefinitions with a warning unless make_unique is true, and supports dry_run: true.",
+            "input_schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "ids": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 500,
+                        "items": {
+                            "type": [
+                                "integer",
+                                "string"
+                            ]
+                        },
+                        "description": "Optional root persistent ids or group/component names; omit to scan all visible root groups/components."
+                    },
+                    "orientations": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 3,
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "vertical",
+                                "horizontal",
+                                "sloped"
+                            ]
+                        },
+                        "default": [
+                            "vertical",
+                            "horizontal"
+                        ],
+                        "description": "Face orientations to check for coplanar seams (default [\"vertical\", \"horizontal\"])."
+                    },
+                    "plane_tol_mm": {
+                        "type": "number",
+                        "minimum": 0.01,
+                        "maximum": 50.0,
+                        "default": 1.0,
+                        "description": "Coplanar plane and collinear edge distance tolerance in mm (default 1.0)."
+                    },
+                    "normal_tol_deg": {
+                        "type": "number",
+                        "minimum": 0.01,
+                        "maximum": 15.0,
+                        "default": 1.0,
+                        "description": "Outward normal and edge direction angular tolerance in degrees (default 1.0)."
+                    },
+                    "min_overlap_mm": {
+                        "type": "number",
+                        "minimum": 0.1,
+                        "maximum": 5000.0,
+                        "default": 5.0,
+                        "description": "Minimum 3D collinear overlap length in mm required to match a seam (default 5.0)."
+                    },
+                    "require_same_material": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "Only match coplanar faces sharing the same front/inherited material (default true; preserves material change lines)."
+                    },
+                    "require_same_tag": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Only match coplanar faces sharing the same effective tag (default false)."
+                    },
+                    "exclude_tag_patterns": {
+                        "type": "array",
+                        "maxItems": 100,
+                        "items": {
+                            "type": "string"
+                        },
+                        "default": [
+                            "00__",
+                            "01__",
+                            "02__",
+                            "05__",
+                            "06__",
+                            "24__",
+                            "25__",
+                            "14__",
+                            "15__",
+                            "28__",
+                            "29__",
+                            "85__",
+                            "100__"
+                        ],
+                        "description": "Tag prefixes/substrings skipped during traversal (default skips helpers, openings, doors, windows, furniture, decor, site)."
+                    },
+                    "exclude_name_patterns": {
+                        "type": "array",
+                        "maxItems": 100,
+                        "items": {
+                            "type": "string"
+                        },
+                        "default": [
+                            "AWN",
+                            "ADR",
+                            "MopRoll",
+                            "StandingSeam",
+                            "Batten"
+                        ],
+                        "description": "Case-insensitive container/definition name substrings skipped during traversal."
+                    },
+                    "max_edges": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 10000,
+                        "default": 500,
+                        "description": "Safety cap on matched edges returned/hidden in one call (default 500)."
+                    },
+                    "units": {
+                        "$use": "units"
+                    },
+                    "make_unique": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "When true, calls make_unique on shared ComponentDefinitions before hiding edges; when false (default), skips shared definitions with a warning."
+                    },
+                    "dry_run": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Report edges that would be hidden without modifying the model (default false)."
+                    }
+                }
+            }
+        },
+        {
+            "name": "door_animation_audit",
+            "title": "Door Animation Audit",
+            "runs_on": "bridge",
+            "handler_key": "door_animation_audit",
+            "mutates": false,
+            "timeout_s": 120,
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "api": [
+                "Sketchup::Face#mesh",
+                "Sketchup::Edge#start",
+                "Sketchup::Edge#end",
+                "Sketchup::Entity#attribute_dictionaries",
+                "Sketchup::Drawingelement#layer"
+            ],
+            "description": "Read-only TrueVision3D door animation readiness gate. Audits every door on 25__ProposedBuilding__Doors and 15__ExistingBuilding__Doors (flat or inside 90..93 storeys), scans 10__/11__/20__/21__/Untagged for stranded or misnamed doors, and checks canonical ADR### and whole-integer MOD###__(ROT|MVE|FIXED) naming, single-child wrapper collapse, paired Na__Door__Closed and Na__Door__Open leaves, 02__DoorHelpers__RotationPivots and 02__Linetype__DoorSwings presence, ROT### pivot distance to hinge stile, mirrored transform determinant sign, and open-leaf 3D swing clearance against nearby 11__/21__/28__ geometry.",
+            "input_schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "ids": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 500,
+                        "items": {
+                            "type": [
+                                "integer",
+                                "string"
+                            ]
+                        },
+                        "description": "Optional persistent ids or names to audit specific doors/storeys; omit to audit the entire model including stranded-door scan."
+                    },
+                    "clearance_radius_mm": {
+                        "type": "number",
+                        "minimum": 0.0,
+                        "maximum": 1000.0,
+                        "default": 50.0,
+                        "description": "Search radius in mm around each open door leaf when gathering nearby 11__/21__/28__ obstacles (default 50.0)."
+                    },
+                    "pivot_tol_mm": {
+                        "type": "number",
+                        "minimum": 0.5,
+                        "maximum": 250.0,
+                        "default": 25.0,
+                        "description": "Maximum allowed distance in mm from ROT### world origin to the closed leaf hinge stile edge (default 25.0)."
+                    },
+                    "check_clearance": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "Run 3D swing collision test of each 5 mm-inset Na__Door__Open leaf against nearby walls and furniture (default true)."
+                    },
+                    "units": {
+                        "$use": "units"
+                    }
+                }
+            }
+        },
+        {
+            "name": "foliage_backface_audit",
+            "title": "Foliage Back-Face Audit",
+            "runs_on": "bridge",
+            "handler_key": "foliage_backface_audit",
+            "mutates": false,
+            "timeout_s": 120,
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "api": [
+                "Sketchup::Face#edges",
+                "Sketchup::Edge#faces",
+                "Sketchup::Face#material",
+                "Sketchup::ComponentDefinition#entities"
+            ],
+            "description": "Read-only audit that recursively traverses visible furniture (28__ProposedBuilding__Furniture) and interior decor (29__ProposedBuilding__InteriorDecor) to arbitrary nesting depth (catching plants/vases inside sideboards, tables and niches), deduplicates by ComponentDefinition, and flags botanical open-sheet definitions (border_edges > 0) that do not yet contain a SUB__LeafBackSheet back-face group.",
+            "input_schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "ids": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 500,
+                        "items": {
+                            "type": [
+                                "integer",
+                                "string"
+                            ]
+                        },
+                        "description": "Optional persistent ids or names; omit to scan all visible 28__ furniture and 29__ interior decor roots recursively."
+                    },
+                    "offset_mm": {
+                        "type": "number",
+                        "minimum": 0.05,
+                        "maximum": 20.0,
+                        "default": 0.8,
+                        "description": "Reference back-sheet offset in mm reported alongside audit parameters (default 0.8)."
+                    },
+                    "edge_colour": {
+                        "type": "string",
+                        "default": "MTE104__LineColour__MidGrey__L60",
+                        "description": "Edge colour material name used by foliage_backface_repair (default MTE104__LineColour__MidGrey__L60)."
+                    },
+                    "soften_deg": {
+                        "type": "number",
+                        "minimum": 0.0,
+                        "maximum": 90.0,
+                        "default": 22.5,
+                        "description": "Dihedral softening threshold in degrees used by foliage_backface_repair (default 22.5)."
+                    },
+                    "units": {
+                        "$use": "units"
+                    }
+                }
+            }
+        },
+        {
+            "name": "foliage_backface_repair",
+            "title": "Repair Foliage Back-Faces",
+            "runs_on": "bridge",
+            "handler_key": "foliage_backface_repair",
+            "mutates": true,
+            "operation": true,
+            "timeout_s": 120,
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "api": [
+                "Sketchup::Entities#add_group",
+                "Sketchup::Entities#add_face",
+                "Sketchup::Face#mesh",
+                "Sketchup::Face#reverse!",
+                "Sketchup::Edge#soft=",
+                "Sketchup::Edge#smooth="
+            ],
+            "description": "Idempotently repairs open-sheet botanical leaves in ONE undo step across 28__ furniture and 29__ interior decor (to arbitrary nesting depth). Inside each flagged ComponentDefinition without SUB__LeafBackSheet, creates an Untagged child group SUB__LeafBackSheet with averaged-vertex-normal -offset_mm shifted reversed-winding faces (nil front/back material so pure-white front faces outward with zero red back-faces), softens interior edges <= soften_deg, and paints new edges with edge_colour. Supports dry_run: true.",
+            "input_schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "ids": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 500,
+                        "items": {
+                            "type": [
+                                "integer",
+                                "string"
+                            ]
+                        },
+                        "description": "Optional persistent ids or names; omit to repair all visible 28__ furniture and 29__ interior decor roots recursively."
+                    },
+                    "offset_mm": {
+                        "type": "number",
+                        "minimum": 0.05,
+                        "maximum": 20.0,
+                        "default": 0.8,
+                        "description": "Back-sheet offset behind each leaf along averaged unit vertex normals in mm (default 0.8)."
+                    },
+                    "edge_colour": {
+                        "type": "string",
+                        "default": "MTE104__LineColour__MidGrey__L60",
+                        "description": "Edge material painted onto all generated back-sheet edges (default MTE104__LineColour__MidGrey__L60)."
+                    },
+                    "soften_deg": {
+                        "type": "number",
+                        "minimum": 0.0,
+                        "maximum": 90.0,
+                        "default": 22.5,
+                        "description": "Soften and smooth shared interior edges whose dihedral angle is <= soften_deg (default 22.5)."
+                    },
+                    "dry_run": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Report botanical definitions and face counts that would be repaired without changing the model (default false)."
+                    },
+                    "units": {
+                        "$use": "units"
                     }
                 }
             }

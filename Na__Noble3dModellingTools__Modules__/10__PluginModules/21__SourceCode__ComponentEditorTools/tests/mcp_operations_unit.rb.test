@@ -429,6 +429,544 @@ check('rename_in_model on a name in use: the file is still right') { read_saved.
 $na_reserved_names = nil
 
 FileUtils.rm_rf(File.dirname($na_library_root))
+
+# --- DetailLibrary: place_from_library (MAX_PATH staging, cleanup, reuse, multi-position, parent_id, JSON fallback) ---
+
+load File.join(NA_TEST_MODULE_ROOT, '12__McpOperations/Na__ComponentEditorTools__McpOperations__DetailLibrary__.rb')
+DETAIL_LIB = Na__ComponentEditorTools::Na__McpDetailLibrary
+
+module Geom
+    class Point3d
+        attr_reader :x, :y, :z
+        def initialize(x = 0.0, y = 0.0, z = 0.0)
+            @x = x.to_f; @y = y.to_f; @z = z.to_f
+        end
+        def transform(xf)
+            a = xf.to_a
+            nx = a[0] * @x + a[4] * @y + a[8]  * @z + a[12]
+            ny = a[1] * @x + a[5] * @y + a[9]  * @z + a[13]
+            nz = a[2] * @x + a[6] * @y + a[10] * @z + a[14]
+            Point3d.new(nx, ny, nz)
+        end
+        def ==(other)
+            other.is_a?(Point3d) && (@x - other.x).abs < 1e-9 && (@y - other.y).abs < 1e-9 && (@z - other.z).abs < 1e-9
+        end
+    end unless const_defined?(:Point3d, false)
+
+    class Vector3d
+        attr_reader :x, :y, :z
+        def initialize(x = 0.0, y = 0.0, z = 0.0)
+            @x = x.to_f; @y = y.to_f; @z = z.to_f
+        end
+    end unless const_defined?(:Vector3d, false)
+
+    class Transformation
+        def initialize(arg = nil)
+            @m = if arg.nil?
+                     [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+                 elsif arg.is_a?(Array) && arg.length == 16
+                     arg.map(&:to_f)
+                 elsif arg.is_a?(Transformation)
+                     arg.to_a.dup
+                 else
+                     [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+                 end
+        end
+
+        def to_a; @m.dup; end
+
+        def *(other)
+            a = @m
+            b = other.to_a
+            out = Array.new(16, 0.0)
+            4.times do |col|
+                4.times do |row|
+                    sum = 0.0
+                    4.times { |k| sum += a[k * 4 + row] * b[col * 4 + k] }
+                    out[col * 4 + row] = sum
+                end
+            end
+            Transformation.new(out)
+        end
+
+        def inverse
+            a00, a10, a20 = @m[0], @m[1], @m[2]
+            a01, a11, a21 = @m[4], @m[5], @m[6]
+            a02, a12, a22 = @m[8], @m[9], @m[10]
+            tx,  ty,  tz  = @m[12], @m[13], @m[14]
+
+            c00 =  (a11 * a22 - a12 * a21)
+            c01 = -(a10 * a22 - a12 * a20)
+            c02 =  (a10 * a21 - a11 * a20)
+            c10 = -(a01 * a22 - a02 * a21)
+            c11 =  (a00 * a22 - a02 * a20)
+            c12 = -(a00 * a21 - a01 * a20)
+            c20 =  (a01 * a12 - a02 * a11)
+            c21 = -(a00 * a12 - a02 * a10)
+            c22 =  (a00 * a11 - a01 * a10)
+
+            det = a00 * c00 + a01 * c01 + a02 * c02
+            raise 'Singular transformation' if det.abs < 1.0e-12
+            inv_d = 1.0 / det
+
+            r00 = c00 * inv_d; r01 = c10 * inv_d; r02 = c20 * inv_d
+            r10 = c01 * inv_d; r11 = c11 * inv_d; r12 = c21 * inv_d
+            r20 = c02 * inv_d; r21 = c12 * inv_d; r22 = c22 * inv_d
+
+            itx = -(r00 * tx + r01 * ty + r02 * tz)
+            ity = -(r10 * tx + r11 * ty + r12 * tz)
+            itz = -(r20 * tx + r21 * ty + r22 * tz)
+
+            Transformation.new([
+                r00, r10, r20, 0.0,
+                r01, r11, r21, 0.0,
+                r02, r12, r22, 0.0,
+                itx, ity, itz, 1.0
+            ])
+        end
+
+        def self.translation(vec)
+            Transformation.new([
+                1.0, 0.0, 0.0, 0.0,
+                0.0, 1.0, 0.0, 0.0,
+                0.0, 0.0, 1.0, 0.0,
+                vec.x.to_f, vec.y.to_f, vec.z.to_f, 1.0
+            ])
+        end
+    end unless const_defined?(:Transformation, false)
+
+    class BoundingBox
+        attr_reader :min, :max
+        def initialize(min_pt, max_pt)
+            @min = min_pt; @max = max_pt
+        end
+        def empty?; false; end
+        def corner(i)
+            x = (i & 1) == 0 ? @min.x : @max.x
+            y = (i & 2) == 0 ? @min.y : @max.y
+            z = (i & 4) == 0 ? @min.z : @max.z
+            Point3d.new(x, y, z)
+        end
+    end unless const_defined?(:BoundingBox, false)
+end
+
+module Sketchup
+    class Color
+        attr_reader :red, :green, :blue
+        def initialize(r, g, b); @red = r; @green = g; @blue = b; end
+    end unless const_defined?(:Color, false)
+    class Edge; end unless const_defined?(:Edge, false)
+    class Face; end unless const_defined?(:Face, false)
+    class Group; end unless const_defined?(:Group, false)
+    class ComponentInstance; end unless const_defined?(:ComponentInstance, false)
+    class ComponentDefinition; end unless const_defined?(:ComponentDefinition, false)
+end
+
+class NaFakeDetailLayer
+    attr_reader :name
+    def initialize(name); @name = name.to_s; end
+end
+
+class NaFakeDetailLayers
+    include Enumerable
+    def initialize
+        @list = [NaFakeDetailLayer.new('Layer0')]
+    end
+    def each(&block); @list.each(&block); end
+    def [](name); @list.find { |l| l.name == name.to_s }; end
+    def add(name)
+        existing = self[name]
+        return existing if existing
+        l = NaFakeDetailLayer.new(name)
+        @list << l
+        l
+    end
+end
+
+class NaFakeDetailMaterial
+    attr_accessor :name, :color, :alpha
+    def initialize(name); @name = name; @alpha = 1.0; end
+end
+
+class NaFakeDetailMaterials
+    def initialize; @map = {}; end
+    def [](name); @map[name.to_s]; end
+    def add(name); @map[name.to_s] ||= NaFakeDetailMaterial.new(name.to_s); end
+end
+
+class NaFakeDetailInstance < Sketchup::ComponentInstance
+    attr_accessor :name, :layer, :transformation
+    attr_reader :definition, :persistent_id, :entityID
+    def initialize(definition, xf, pid, eid)
+        @definition = definition
+        @transformation = xf
+        @persistent_id = pid
+        @entityID = eid
+        @name = ''
+        @layer = nil
+        @attrs = {}
+    end
+    def valid?; true; end
+    def set_attribute(dict, k, v); (@attrs[dict] ||= {})[k] = v; end
+    def get_attribute(dict, k, default = nil); (@attrs[dict] || {}).fetch(k, default); end
+    def bounds
+        # Unit 100mm cube in local space transformed by @transformation
+        s = 100.0 / 25.4
+        local_corners = [
+            [0, 0, 0], [s, 0, 0], [0, s, 0], [s, s, 0],
+            [0, 0, s], [s, 0, s], [0, s, s], [s, s, s]
+        ].map { |c| Geom::Point3d.new(*c).transform(@transformation) }
+        xs = local_corners.map(&:x); ys = local_corners.map(&:y); zs = local_corners.map(&:z)
+        Geom::BoundingBox.new(Geom::Point3d.new(xs.min, ys.min, zs.min), Geom::Point3d.new(xs.max, ys.max, zs.max))
+    end
+end
+
+class NaFakeDetailGroup < Sketchup::Group
+    attr_accessor :name, :hidden, :transformation, :layer
+    attr_reader :entities, :persistent_id, :entityID
+    def initialize(pid, eid, xf = Geom::Transformation.new)
+        @persistent_id = pid
+        @entityID = eid
+        @transformation = xf
+        @entities = NaFakeDetailEntities.new
+        @name = ''
+        @hidden = false
+        @layer = nil
+    end
+    def valid?; true; end
+end
+
+class NaFakeDetailEntities
+    include Enumerable
+    def initialize
+        @items = []
+        @next_id = 1000
+    end
+    attr_reader :items
+    def each(&block); @items.each(&block); end
+    def length; @items.length; end
+    def clear!; @items.clear; end
+    def grep(klass); @items.select { |x| x.is_a?(klass) }; end
+    def add_group
+        @next_id += 1
+        g = NaFakeDetailGroup.new(@next_id, @next_id + 10_000)
+        @items << g
+        g
+    end
+    def add_line(_p1, _p2)
+        e = Sketchup::Edge.new
+        @items << e
+        e
+    end
+    def add_face(_pts)
+        f = Sketchup::Face.new
+        @items << f
+        f
+    end
+    def add_instance(definition, xf)
+        @next_id += 1
+        inst = NaFakeDetailInstance.new(definition, xf, @next_id, @next_id + 10_000)
+        @items << inst
+        inst
+    end
+end
+
+class NaFakeDetailDefinition < Sketchup::ComponentDefinition
+    attr_accessor :name, :path
+    attr_reader :entities
+    def initialize(name, path = '')
+        @name = name.to_s
+        @path = path.to_s
+        @entities = NaFakeDetailEntities.new
+        @attrs = {}
+    end
+    def valid?; true; end
+    def group?; false; end
+    def image?; false; end
+    def set_attribute(dict, k, v); (@attrs[dict] ||= {})[k] = v; end
+    def get_attribute(dict, k, default = nil); (@attrs[dict] || {}).fetch(k, default); end
+end
+
+class NaFakeDetailDefinitions
+    include Enumerable
+    attr_reader :list, :loaded_paths
+    attr_accessor :fail_next_load
+    def initialize
+        @list = []
+        @loaded_paths = []
+        @fail_next_load = false
+    end
+    def each(&block); @list.each(&block); end
+    def [](name); @list.find { |d| d.name == name.to_s }; end
+    def add(name)
+        d = NaFakeDetailDefinition.new(name)
+        @list << d
+        d
+    end
+    def load(path)
+        @loaded_paths << path.to_s
+        # Simulate SketchUp's C++ Windows MAX_PATH failure (>259 chars or \\?\)
+        if path.to_s.length >= 259 || path.to_s.start_with?('\\\\?\\', '//?/')
+            raise IOError, "SketchUp MAX_PATH error: cannot load '#{path}' (#{path.to_s.length} chars)"
+        end
+        if @fail_next_load
+            @fail_next_load = false
+            raise RuntimeError, 'Simulated corrupt .skp load failure'
+        end
+        data = JSON.parse(File.read(path)) rescue {}
+        defn = NaFakeDetailDefinition.new(data['name'] || File.basename(path, '.skp'), path)
+        @list << defn
+        defn
+    end
+end
+
+class NaFakeDetailModel
+    attr_reader :definitions, :entities, :layers, :materials, :aborted, :committed, :operations
+    def initialize
+        @definitions = NaFakeDetailDefinitions.new
+        @entities = NaFakeDetailEntities.new
+        @layers = NaFakeDetailLayers.new
+        @materials = NaFakeDetailMaterials.new
+        @aborted = 0
+        @committed = 0
+        @operations = []
+    end
+    def active_path; []; end
+    def find_entity_by_persistent_id(pid)
+        @entities.items.find { |e| e.respond_to?(:persistent_id) && e.persistent_id == pid }
+    end
+    def start_operation(name, _disable_ui = false)
+        @operations << name
+        @snap_defs = @definitions.list.dup
+        @snap_ents = @entities.items.dup
+    end
+    def abort_operation
+        @aborted += 1
+        @definitions.list.replace(@snap_defs) if @snap_defs
+        @entities.items.replace(@snap_ents) if @snap_ents
+    end
+    def commit_operation
+        @committed += 1
+    end
+end
+
+dl_tmp_base = Dir.mktmpdir('vvdl_place_unit_')
+begin
+    # Build a >320-char path on disk using IoPath (\\?\) to replicate real Vale Detail Library MAX_PATH files
+    deep_folder = File.join(
+        dl_tmp_base,
+        'Vale__ValeVision__DetailLibrary__LongPathFixture',
+        '10__ObjectLibrary__ValeStandards',
+        '06__Profiles',
+        '49_1000__LanternInternalTrims',
+        '49_1021__ValeRoofLantern__InteriorJoinery__12mmPly__CornicePacker',
+        'ServerData__SourceCadFiles'
+    )
+    long_skp_stem = '49_1021__ValeRoofLantern__InteriorJoinery__12mmPly__CornicePacker__'
+    long_skp_path = File.join(deep_folder, "#{long_skp_stem}.skp")
+    # Pad extra nesting if TEMP dir on this PC is unusually short so path strictly exceeds 320 chars
+    while long_skp_path.length <= 325
+        deep_folder = File.join(deep_folder, 'ExtraLongNestingSegment__Padding')
+        long_skp_path = File.join(deep_folder, "#{long_skp_stem}.skp")
+    end
+    DETAIL_LIB.Na__ComponentEditorTools__EnsureDir(deep_folder)
+    File.write(DETAIL_LIB.Na__ComponentEditorTools__IoPath(long_skp_path), JSON.generate('name' => 'a'))
+
+    check('place_from_library fixture path exceeds 320 chars') { long_skp_path.length > 320 }
+
+    # 1. >320-char MAX_PATH short temp-path staging, rename to stem, temp dir cleaned up
+    dl_model = NaFakeDetailModel.new
+    $na_fake_model = dl_model
+    res1 = DETAIL_LIB.place_from_library(
+        'vale_id'  => '49_1021',
+        'skp_path' => long_skp_path,
+        'position' => [1000.0, 2000.0, 300.0],
+        'tag'      => 'Na__RoofLantern',
+        'name'     => 'Cornice Packer 01'
+    )
+    loaded1 = dl_model.definitions.loaded_paths.first
+    check('MAX_PATH place succeeds via short temp-path staging') do
+        res1['ok'] == true &&
+            res1['vale_id'] == '49_1021' &&
+            res1['source_used'] == 'skp' &&
+            res1['staged_via_short_path'] == true &&
+            res1['reused_definition'] == false &&
+            res1['definition_name'] == long_skp_stem
+    end
+    check('staged temp path is <80 chars and follows Dir.tmpdir/vvdl_<hex>/a.skp') do
+        loaded1 && loaded1.length < 80 && loaded1.match?(%r{/vvdl_[0-9a-f]{8}/a\.skp\z})
+    end
+    check('staged temp dir is deleted in ensure after placement') { loaded1 && !File.exist?(File.dirname(loaded1)) }
+    check('single undo operation committed with expected label') do
+        dl_model.committed == 1 && dl_model.aborted == 0 && dl_model.operations.last == 'Vale Detail Library: Place 49_1021'
+    end
+    check('placed instance carries persistent_id, entity_id, name, tag, and world bounds_mm') do
+        inst = res1['instances'].first
+        res1['instances'].length == 1 &&
+            inst['persistent_id'].is_a?(Integer) &&
+            inst['entity_id'].is_a?(Integer) &&
+            inst['name'] == 'Cornice Packer 01' &&
+            inst['tag'] == 'Na__RoofLantern' &&
+            inst['bounds_mm']['min'] == [1000.0, 2000.0, 300.0] &&
+            inst['bounds_mm']['size'] == [100.0, 100.0, 100.0]
+    end
+
+    # 2. Definition reuse (second call reuses already-loaded definition without reloading or staging)
+    loads_before_reuse = dl_model.definitions.loaded_paths.length
+    res2 = DETAIL_LIB.place_from_library(
+        'vale_id'  => '49_1021',
+        'skp_path' => long_skp_path,
+        'position' => [1500.0, 2000.0, 300.0]
+    )
+    check('definition reuse skips reload and short-path staging') do
+        res2['ok'] == true &&
+            res2['reused_definition'] == true &&
+            res2['staged_via_short_path'] == false &&
+            res2['definition_name'] == long_skp_stem &&
+            dl_model.definitions.loaded_paths.length == loads_before_reuse &&
+            res2['instances'].length == 1 &&
+            res2['instances'].first['persistent_id'] != res1['instances'].first['persistent_id']
+    end
+
+    # 3. Cleanup on error: load raises -> aborts operation AND deletes staged temp dir in ensure
+    err_model = NaFakeDetailModel.new
+    err_model.definitions.fail_next_load = true
+    $na_fake_model = err_model
+    raised_err = nil
+    begin
+        DETAIL_LIB.place_from_library('vale_id' => '49_1021', 'skp_path' => long_skp_path)
+    rescue Na__ComponentEditorTools::Na__McpOperationsError => e
+        raised_err = e
+    end
+    attempted_path = err_model.definitions.loaded_paths.first
+    check('load error aborts undo operation and cleans up staged temp dir in ensure') do
+        !raised_err.nil? &&
+            raised_err.na_code == 'operation_failed' &&
+            err_model.aborted == 1 &&
+            err_model.committed == 0 &&
+            attempted_path && attempted_path.length < 80 &&
+            !File.exist?(File.dirname(attempted_path))
+    end
+
+    # 4. Multi-position placement (5x 52_1006 brackets in ONE single undo step) + rotation_z + x_axis/z_axis + scale
+    short_skp = File.join(dl_tmp_base, '52_1006__Bracket__StOff146__3in__.skp')
+    File.write(short_skp, JSON.generate('name' => '52_1006__Bracket__StOff146__3in__'))
+    multi_model = NaFakeDetailModel.new
+    $na_fake_model = multi_model
+    res_multi = DETAIL_LIB.place_from_library(
+        'vale_id'   => '52_1006',
+        'skp_path'  => short_skp,
+        'tag'       => 'Na__Rainwater',
+        'positions' => [
+            { 'position' => [0, 0, 500],     'rotation_z' => 0,   'name' => 'Bracket 1' },
+            { 'position' => [0, 0, 1200],    'rotation_z' => 90,  'name' => 'Bracket 2' },
+            { 'position' => [0, 0, 1900],    'rotation_z' => 180, 'name' => 'Bracket 3' },
+            { 'position' => [254, 508, 762], 'x_axis' => [0, 1, 0], 'z_axis' => [1, 0, 0], 'name' => 'Bracket 4' },
+            { 'position' => [1000, 0, 2600], 'rotation_z' => 270, 'scale' => 2.0, 'name' => 'Bracket 5' }
+        ]
+    )
+    check('5x multi-position placement runs in ONE single undo step') do
+        res_multi['ok'] == true &&
+            res_multi['instances'].length == 5 &&
+            multi_model.committed == 1 &&
+            multi_model.aborted == 0 &&
+            res_multi['instances'].map { |i| i['name'] } == ['Bracket 1', 'Bracket 2', 'Bracket 3', 'Bracket 4', 'Bracket 5'] &&
+            res_multi['instances'].all? { |i| i['tag'] == 'Na__Rainwater' }
+    end
+    check('multi-position transforms compute exact rotation_z, orthonormal axes, scale, and mm-to-inch translation') do
+        ents = multi_model.entities.items
+        m1 = ents[1].transformation.to_a # rot_z = 90: X->(0,1,0), Y->(-1,0,0)
+        m2 = ents[2].transformation.to_a # rot_z = 180: X->(-1,0,0), Y->(0,-1,0)
+        m3 = ents[3].transformation.to_a # x_axis=(0,1,0), z_axis=(1,0,0) => y=z x x=(0,0,1), pos=(10,20,30) in
+        m4 = ents[4].transformation.to_a # rot_z = 270, scale = 2.0: X->(0,-2,0), Y->(2,0,0), Z->(0,0,2)
+        near = ->(a, b) { (a - b).abs < 1.0e-6 }
+        near.call(m1[0], 0.0) && near.call(m1[1], 1.0) && near.call(m1[4], -1.0) && near.call(m1[5], 0.0) &&
+            near.call(m2[0], -1.0) && near.call(m2[5], -1.0) &&
+            near.call(m3[0], 0.0) && near.call(m3[1], 1.0) && near.call(m3[2], 0.0) &&
+            near.call(m3[4], 0.0) && near.call(m3[5], 0.0) && near.call(m3[6], 1.0) &&
+            near.call(m3[8], 1.0) && near.call(m3[9], 0.0) && near.call(m3[10], 0.0) &&
+            near.call(m3[12], 10.0) && near.call(m3[13], 20.0) && near.call(m3[14], 30.0) &&
+            near.call(m4[0], 0.0) && near.call(m4[1], -2.0) && near.call(m4[4], 2.0) && near.call(m4[10], 2.0)
+    end
+
+    # 5. parent_id placement inside a translated parent group
+    parent_grp = NaFakeDetailGroup.new(9001, 19_001, Geom::Transformation.translation(Geom::Vector3d.new(1000.0 / 25.4, 0.0, 0.0)))
+    multi_model.entities.items << parent_grp
+    res_parent = DETAIL_LIB.place_from_library(
+        'vale_id'   => '52_1006',
+        'skp_path'  => short_skp,
+        'parent_id' => 9001,
+        'position'  => [1500.0, 200.0, 100.0],
+        'name'      => 'Nested Bracket'
+    )
+    nested_inst = parent_grp.entities.items.first
+    check('parent_id places inside parent group with local transform and world bounds_mm') do
+        res_parent['ok'] == true &&
+            !nested_inst.nil? &&
+            ((nested_inst.transformation.to_a[12] * 25.4) - 500.0).abs < 1.0e-3 &&
+            ((nested_inst.transformation.to_a[13] * 25.4) - 200.0).abs < 1.0e-3 &&
+            res_parent['instances'].first['bounds_mm']['min'] == [1500.0, 200.0, 100.0]
+    end
+
+    # 6. JSON fallback (source: auto with missing skp, source: json explicit, and source: skp refusal)
+    json_only_path = File.join(dl_tmp_base, '52_1099__JsonOnlyPart__ComponentData__.json')
+    File.write(json_only_path, JSON.generate(
+        'DetailAsset__Record__Identity' => { 'Identity__ValeId' => '52_1099', 'Identity__Tier' => 'component', 'Identity__Name' => 'Json Only Part', 'Identity__Slug' => 'JsonOnlyPart' },
+        'DetailAsset__Record__Specification' => { 'Spec__DefaultFaceMat' => 'MAT310__Paint__ValeCard__ValeWhite', 'Spec__DefaultEdgeMat' => 'MTE102__LineColour__SoftBlack__L20' },
+        'DetailAsset__Record__Geometry3d' => { 'Geometry__VerticesMm' => [], 'Geometry__Faces' => [], 'Geometry__Edges' => [] }
+    ))
+    fb_model = NaFakeDetailModel.new
+    $na_fake_model = fb_model
+    res_fb = DETAIL_LIB.place_from_library('vale_id' => '52_1099', 'source' => 'auto', 'json_path' => json_only_path, 'position' => [50, 60, 70])
+    check('source auto falls back to JSON rebuild when no .skp exists') do
+        res_fb['ok'] == true &&
+            res_fb['source_used'] == 'json' &&
+            res_fb['staged_via_short_path'] == false &&
+            res_fb['definition_name'] == '52_1099__JsonOnlyPart__' &&
+            fb_model.committed == 1
+    end
+    res_force_json = DETAIL_LIB.place_from_library('vale_id' => '52_1099', 'source' => 'json', 'skp_path' => short_skp, 'json_path' => json_only_path)
+    check('source json forces JSON rebuild even if skp_path exists') do
+        res_force_json['ok'] == true && res_force_json['source_used'] == 'json' && res_force_json['reused_definition'] == true
+    end
+    check('source skp refuses when no .skp exists') do
+        begin
+            DETAIL_LIB.place_from_library('vale_id' => '52_1099', 'source' => 'skp', 'json_path' => json_only_path)
+            false
+        rescue Na__ComponentEditorTools::Na__McpOperationsError => e
+            e.na_code == 'not_found'
+        end
+    end
+
+    # 7. Validation refusals
+    check('parallel x_axis and z_axis are refused') do
+        begin
+            DETAIL_LIB.place_from_library('vale_id' => '52_1006', 'skp_path' => short_skp, 'x_axis' => [0, 0, 1], 'z_axis' => [0, 0, 2])
+            false
+        rescue Na__ComponentEditorTools::Na__McpOperationsError => e
+            e.na_code == 'invalid_params'
+        end
+    end
+    check('zero scale is refused') do
+        begin
+            DETAIL_LIB.place_from_library('vale_id' => '52_1006', 'skp_path' => short_skp, 'scale' => 0)
+            false
+        rescue Na__ComponentEditorTools::Na__McpOperationsError => e
+            e.na_code == 'invalid_params'
+        end
+    end
+ensure
+    io_leaf = DETAIL_LIB.Na__ComponentEditorTools__IoPath(long_skp_path)
+    File.delete(io_leaf) if File.file?(io_leaf)
+    cur_d = deep_folder
+    while cur_d && cur_d.length > dl_tmp_base.length
+        io_d = DETAIL_LIB.Na__ComponentEditorTools__IoPath(cur_d)
+        Dir.rmdir(io_d) if File.directory?(io_d)
+        cur_d = File.dirname(cur_d)
+    end
+    FileUtils.rm_rf(dl_tmp_base)
+end
+
 puts "McpOperations unit: #{$na_checks - $na_failures.length}/#{$na_checks} checks passed."
 unless $na_failures.empty?
     $na_failures.each { |failure| warn "FAILED: #{failure}" }
