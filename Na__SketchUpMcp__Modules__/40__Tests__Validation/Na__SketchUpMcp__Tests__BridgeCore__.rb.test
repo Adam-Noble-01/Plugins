@@ -2463,7 +2463,16 @@ na_check('1.0.55: foliage_backface_audit & repair pure vertex-normal offset & re
     lbl_ok = fb.Na__Handlers__FoliageBackface__IsBotanicalLabel?('19_4__PottedFern') &&
              fb.Na__Handlers__FoliageBackface__IsBotanicalLabel?('MAT160__Foliage__Leaf') &&
              fb.Na__Handlers__FoliageBackface__IsBotanicalLabel?('Vase_Branches') &&
-             !fb.Na__Handlers__FoliageBackface__IsBotanicalLabel?('28__DiningTable_Oak')
+             !fb.Na__Handlers__FoliageBackface__IsBotanicalLabel?('28__DiningTable_Oak') &&
+             fb.Na__Handlers__FoliageBackface__IsSsotBotanicalMaterialName?('MAT160__Generic__PlantFoliage') &&
+             fb.Na__Handlers__FoliageBackface__IsSsotBotanicalMaterialName?('MAT160__Generic__PlantFoliage#2') &&
+             fb.Na__Handlers__FoliageBackface__IsSsotBotanicalMaterialName?('MAT165__Generic__FlowerPetals#1') &&
+             !fb.Na__Handlers__FoliageBackface__IsSsotBotanicalMaterialName?('Default') &&
+             !fb.Na__Handlers__FoliageBackface__IsSsotBotanicalMaterialName?(nil) &&
+             fb.Na__Handlers__FoliageBackface__IsTrueVisionValidValue?('true') &&
+             fb.Na__Handlers__FoliageBackface__IsTrueVisionValidValue?(true) &&
+             !fb.Na__Handlers__FoliageBackface__IsTrueVisionValidValue?('false') &&
+             !fb.Na__Handlers__FoliageBackface__IsTrueVisionValidValue?(nil)
 
     # Curved 2-face arched leaf sharing ridge vertices 2 & 3
     verts = {

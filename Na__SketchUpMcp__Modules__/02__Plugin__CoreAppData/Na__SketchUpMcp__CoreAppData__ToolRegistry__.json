@@ -12233,7 +12233,7 @@
                 "Sketchup::Face#material",
                 "Sketchup::ComponentDefinition#entities"
             ],
-            "description": "Read-only audit that recursively traverses visible furniture (28__ProposedBuilding__Furniture) and interior decor (29__ProposedBuilding__InteriorDecor) to arbitrary nesting depth (catching plants/vases inside sideboards, tables and niches), deduplicates by ComponentDefinition, and flags botanical open-sheet definitions (border_edges > 0) that do not yet contain a SUB__LeafBackSheet back-face group.",
+            "description": "Read-only audit that recursively traverses visible furniture (28__ProposedBuilding__Furniture) and interior decor (29__ProposedBuilding__InteriorDecor) to arbitrary nesting depth, deduplicates by ComponentDefinition, passes TrueVision-ready and SSOT double-sided botanical leaf/petal definitions (MAT160__Generic__PlantFoliage / MAT165__Generic__FlowerPetals on both front and back faces) untouched, and flags any botanical open-sheet faces missing SSOT foliage material on front/back or covered by a broken white (nil) SUB__LeafBackSheet.",
             "input_schema": {
                 "type": "object",
                 "additionalProperties": false,
@@ -12297,7 +12297,7 @@
                 "Sketchup::Edge#soft=",
                 "Sketchup::Edge#smooth="
             ],
-            "description": "Idempotently repairs open-sheet botanical leaves in ONE undo step across 28__ furniture and 29__ interior decor (to arbitrary nesting depth). Inside each flagged ComponentDefinition without SUB__LeafBackSheet, creates an Untagged child group SUB__LeafBackSheet with averaged-vertex-normal -offset_mm shifted reversed-winding faces (nil front/back material so pure-white front faces outward with zero red back-faces), softens interior edges <= soften_deg, and paints new edges with edge_colour. Supports dry_run: true.",
+            "description": "Idempotently repairs botanical open-sheet foliage in ONE undo step across 28__ furniture and 29__ interior decor (to arbitrary nesting depth). Leaves TrueVision-ready SSOT MAT160/MAT165 double-sided plants untouched, removes any broken white (nil) SUB__LeafBackSheet groups hiding green leaf undersides, and paints both front and back faces of flagged open-sheet leaves/petals with their canonical SSOT foliage/petal material (defaulting to MAT160__Generic__PlantFoliage). Supports dry_run: true.",
             "input_schema": {
                 "type": "object",
                 "additionalProperties": false,
