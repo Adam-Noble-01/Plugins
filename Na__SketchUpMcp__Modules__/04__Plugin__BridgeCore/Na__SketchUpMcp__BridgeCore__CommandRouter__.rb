@@ -142,7 +142,8 @@ module Na__SketchUpMcp
             'coplanar_seam_hide'    => [:Na__Handlers__CoplanarSeams, :Na__Handlers__CoplanarSeams__Hide],
             'door_animation_audit'  => [:Na__Handlers__DoorAudit, :Na__Handlers__DoorAudit__Audit],
             'foliage_backface_audit'  => [:Na__Handlers__FoliageBackface, :Na__Handlers__FoliageBackface__Audit],
-            'foliage_backface_repair' => [:Na__Handlers__FoliageBackface, :Na__Handlers__FoliageBackface__Repair]
+            'foliage_backface_repair' => [:Na__Handlers__FoliageBackface, :Na__Handlers__FoliageBackface__Repair],
+            'face_pattern_apply'      => [:Na__Handlers__FacePattern,     :Na__Handlers__FacePattern__Apply]
         }.freeze
 
         # Bridge commands that are not MCP tools in the registry.

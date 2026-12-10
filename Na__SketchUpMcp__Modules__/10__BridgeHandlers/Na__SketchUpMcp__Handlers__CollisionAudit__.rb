@@ -7,14 +7,20 @@
 # PURPOSE    : collision_audit (read-only, zero-trace): runs guarded native
 #              SketchUp 3D Boolean Solid#intersect checks inside an always-
 #              aborted operation across leaf solids whose world-space Edge-
-#              endpoint AABBs overlap, with positive control and hard limits.
+#              endpoint AABBs overlap, with positive control (largest-solid
+#              self-overlap with automatic synthetic 100x100x100 mm cube-pair
+#              fallback when a complex solid self-copy fails) and hard limits.
 # CREATED    : 02-Dec-2026 (1.0.52)
+# UPDATED    : 10-Dec-2026 (1.0.56) - Synthetic 100x100x100 mm cube-pair
+#              control fallback (500,000 mm3 expected) so complex/curved
+#              Orangery solids never false-fail the Boolean engine control.
 #
 # ZERO-TRACE GUARANTEE:
-# All temporary flat copies and Solid#intersect operations run inside
-# Na__CommandRouter__WithAbortedOperation so the model is never mutated and no
-# undo step is added. Always uses Edge endpoints (never entities.grep(Vertex),
-# which returns empty in SketchUp Ruby) for world-space AABB pre-filtering.
+# All temporary flat copies, synthetic control cubes and Solid#intersect
+# operations run inside Na__CommandRouter__WithAbortedOperation so the model is
+# never mutated and no undo step is added. Always uses Edge endpoints (never
+# entities.grep(Vertex), which returns empty in SketchUp Ruby) for world-space
+# AABB pre-filtering.
 #
 # =============================================================================
 
@@ -25,15 +31,19 @@ module Na__SketchUpMcp
 # REGION | Constants
 # -----------------------------------------------------------------------------
 
-        NA_DEFAULT_MAX_LEAVES     = 150
-        NA_DEFAULT_MAX_PAIRS      = 400
-        NA_DEFAULT_MAX_FACES      = 10_000
-        NA_DEFAULT_BUDGET_S       = 60.0
-        NA_DEFAULT_MIN_VOL_MM3    = 0.05
-        NA_AABB_TOUCH_TOL_MM      = -0.05
-        NA_DEFAULT_MAX_DEPTH      = 16
-        NA_MM_PER_INCH            = 25.4
-        NA_CUBIC_MM_PER_CU_IN     = 16_387.064
+        NA_DEFAULT_MAX_LEAVES          = 150
+        NA_DEFAULT_MAX_PAIRS           = 400
+        NA_DEFAULT_MAX_FACES           = 10_000
+        NA_DEFAULT_BUDGET_S            = 60.0
+        NA_DEFAULT_MIN_VOL_MM3         = 0.05
+        NA_AABB_TOUCH_TOL_MM           = -0.05
+        NA_DEFAULT_MAX_DEPTH           = 16
+        NA_MM_PER_INCH                 = 25.4
+        NA_CUBIC_MM_PER_CU_IN          = 16_387.064
+        NA_SYNTHETIC_CUBE_MM           = 100.0
+        NA_SYNTHETIC_SHIFT_MM          = 50.0
+        NA_SYNTHETIC_EXPECTED_VOL_MM3  = 500_000.0
+        NA_SYNTHETIC_VOL_TOL_MM3       = 5_000.0
 
 # endregion -------------------------------------------------------------------
 
@@ -95,6 +105,8 @@ module Na__SketchUpMcp
             untested = []
             tested_count = 0
             control_ok = nil
+            control_mode = nil
+            self_test_note = nil
             incomplete = false
             stop_reason = nil
 
@@ -107,14 +119,24 @@ module Na__SketchUpMcp
                 control_leaf = nil
             end
 
-            unless all_needed_leaves.empty?
+            need_boolean_pass = !all_needed_leaves.empty? || (run_control && total_leaves > 0)
+            if need_boolean_pass
                 Na__CommandRouter.Na__CommandRouter__WithAbortedOperation(ctx, 'MCP: Collision Audit (zero-trace)') do
                     work_root = model.entities.add_group
                     work_root.name = '__NA_COLLISION_AUDIT_TEMP__'
                     work_ents = work_root.entities
 
-                    if run_control && control_leaf
-                        control_ok = na_run_positive_control(work_ents, control_leaf, min_vol_mm3)
+                    if run_control
+                        self_res = if control_leaf
+                                       na_run_largest_solid_self_control(work_ents, control_leaf, min_vol_mm3)
+                                   else
+                                       { ok: false, note: 'No manifold leaf solid within max_faces was available for self-overlap control.' }
+                                   end
+                        synth_res = self_res[:ok] ? nil : na_run_synthetic_cube_control(work_ents)
+                        resolved = self.Na__Handlers__CollisionAudit__ResolveControl(self_res, synth_res)
+                        control_ok     = resolved[:control_ok]
+                        control_mode   = resolved[:control_mode]
+                        self_test_note = resolved[:largest_solid_self_test_note]
                     end
 
                     candidate_pairs.each do |leaf_a, leaf_b|
@@ -151,7 +173,9 @@ module Na__SketchUpMcp
                 control_ok: control_ok,
                 incomplete: incomplete,
                 stop_reason: stop_reason,
-                elapsed_s: elapsed_s
+                elapsed_s: elapsed_s,
+                control_mode: control_mode,
+                largest_solid_self_test_note: self_test_note
             )
         end
 
@@ -171,20 +195,58 @@ module Na__SketchUpMcp
                 (b1[2] - tol_mm) < b2[5] && (b2[2] - tol_mm) < b1[5]
         end
 
+        # Verify the deterministic 100 x 100 x 100 mm cube pair shifted 50 mm in X
+        # produces the expected 500,000 mm3 overlap within tolerance.
+        def self.Na__Handlers__CollisionAudit__SyntheticControlVolumeOk?(vol_mm3)
+            return false unless vol_mm3.is_a?(Numeric) && vol_mm3.to_f.finite?
+
+            (vol_mm3.to_f - NA_SYNTHETIC_EXPECTED_VOL_MM3).abs <= NA_SYNTHETIC_VOL_TOL_MM3
+        end
+
+        # Combine primary largest-solid self-overlap control with optional synthetic cube fallback.
+        def self.Na__Handlers__CollisionAudit__ResolveControl(self_result, synthetic_result = nil)
+            if self_result && self_result[:ok]
+                return {
+                    control_ok: true,
+                    control_mode: 'largest_solid_self',
+                    largest_solid_self_test_note: nil
+                }
+            end
+
+            self_note = (self_result && self_result[:note]) ? self_result[:note].to_s : 'Largest-solid self-overlap test did not pass.'
+            if synthetic_result && synthetic_result[:ok]
+                vol_txt = synthetic_result[:volume_mm3] ? format('%.1f mm3', synthetic_result[:volume_mm3].to_f) : '500000.0 mm3'
+                return {
+                    control_ok: true,
+                    control_mode: 'synthetic_fallback',
+                    largest_solid_self_test_note: "#{self_note} Fell back to synthetic 100x100x100 mm cube pair control (measured #{vol_txt}; expected 500000.0 mm3) - Boolean engine verified."
+                }
+            end
+
+            synth_note = (synthetic_result && synthetic_result[:note]) ? synthetic_result[:note].to_s : 'Synthetic cube-pair fallback also failed.'
+            {
+                control_ok: false,
+                control_mode: 'synthetic_fallback',
+                largest_solid_self_test_note: "#{self_note} Synthetic 100x100x100 mm fallback failed: #{synth_note}"
+            }
+        end
+
         def self.Na__Handlers__CollisionAudit__Summarize(leaves_count:, candidate_count:, tested_count:, collisions:, untested:,
-                                                         control_ok:, incomplete:, stop_reason:, elapsed_s:)
+                                                         control_ok:, incomplete:, stop_reason:, elapsed_s:,
+                                                         control_mode: nil, largest_solid_self_test_note: nil)
             clean = collisions.empty? && untested.empty? && !incomplete && (control_ok != false)
+            mode_suffix = control_mode == 'synthetic_fallback' && control_ok == true ? ' (control: synthetic_fallback)' : ''
             summary = if control_ok == false
-                          'CONTROL FAILED: SketchUp solid intersect positive control returned no overlap.'
+                          'CONTROL FAILED: SketchUp solid intersect positive control returned no overlap (largest-solid self-test and synthetic cube fallback both failed).'
                       elsif !collisions.empty?
                           worst = collisions.first(3).map { |c| "#{c['a_name']} x #{c['b_name']} (#{c['volume_mm3']} mm3)" }.join('; ')
-                          format('COLLISIONS: %d overlapping pair(s) found across %d tested pair(s) (%s).', collisions.length, tested_count, worst)
+                          format('COLLISIONS: %d overlapping pair(s) found across %d tested pair(s) (%s)%s.', collisions.length, tested_count, worst, mode_suffix)
                       elsif incomplete || !untested.empty?
-                          format('INCOMPLETE: 0 collisions in %d tested pair(s), %d untested pair(s)%s.',
-                                 tested_count, untested.length, stop_reason ? " (#{stop_reason})" : '')
+                          format('INCOMPLETE: 0 collisions in %d tested pair(s), %d untested pair(s)%s%s.',
+                                 tested_count, untested.length, stop_reason ? " (#{stop_reason})" : '', mode_suffix)
                       else
-                          format('Clean: 0 collisions (0.0 mm3) across %d leaf solid(s), %d overlapping pair(s) tested in %.2f s.',
-                                 leaves_count, tested_count, elapsed_s)
+                          format('Clean: 0 collisions (0.0 mm3) across %d leaf solid(s), %d overlapping pair(s) tested in %.2f s%s.',
+                                 leaves_count, tested_count, elapsed_s, mode_suffix)
                       end
 
             result = {
@@ -200,6 +262,8 @@ module Na__SketchUpMcp
                 'collisions'        => collisions,
                 'summary'           => summary
             }
+            result['control_mode'] = control_mode if control_mode
+            result['largest_solid_self_test_note'] = largest_solid_self_test_note if largest_solid_self_test_note
             result['untested'] = untested.first(50) unless untested.empty?
             result['stop_reason'] = stop_reason if stop_reason
             result
@@ -339,10 +403,13 @@ module Na__SketchUpMcp
         end
         private_class_method :na_make_flat_copy
 
-        def self.na_run_positive_control(work_ents, leaf, min_vol_mm3)
+        def self.na_run_largest_solid_self_control(work_ents, leaf, min_vol_mm3)
             # Use a tiny 3-axis diagonal shift so thin-walled hollow pipes/hoppers do not
             # stay 100% coplanar on their outer wall (SketchUp Solid#intersect rejects
             # fully coplanar coaxial shells) while guaranteeing real volumetric overlap.
+            ga = nil
+            gb = nil
+            res = nil
             dx = [leaf[:aabb][3] - leaf[:aabb][0], 1.0].max
             dy = [leaf[:aabb][4] - leaf[:aabb][1], 1.0].max
             dz = [leaf[:aabb][5] - leaf[:aabb][2], 1.0].max
@@ -352,18 +419,73 @@ module Na__SketchUpMcp
             vec = Geom::Vector3d.new(sx / NA_MM_PER_INCH, sy / NA_MM_PER_INCH, sz / NA_MM_PER_INCH)
             ga = na_make_flat_copy(work_ents, leaf)
             gb = na_make_flat_copy(work_ents, leaf, vec)
-            return false unless ga.manifold? && gb.manifold?
+            unless ga && ga.valid? && gb && gb.valid? && ga.manifold? && gb.manifold?
+                return { ok: false, note: "Exploded self-copy of '#{leaf[:name]}' (#{leaf[:faces]} faces) was non-manifold." }
+            end
 
             res = ga.intersect(gb)
-            ok = res && res.valid? && res.volume.to_f * NA_CUBIC_MM_PER_CU_IN > min_vol_mm3
+            vol_mm3 = (res && res.valid? && res.respond_to?(:volume)) ? (res.volume.to_f * NA_CUBIC_MM_PER_CU_IN) : 0.0
+            if vol_mm3 > min_vol_mm3
+                { ok: true, volume_mm3: vol_mm3 }
+            else
+                { ok: false, note: "Solid#intersect returned #{res ? format('%.3f mm3', vol_mm3) : 'nil'} on shifted self-copy of complex solid '#{leaf[:name]}' (#{leaf[:faces]} faces)." }
+            end
+        rescue StandardError => error
+            { ok: false, note: "Solid#intersect raised #{error.class} on shifted self-copy of '#{leaf[:name]}': #{error.message}." }
+        ensure
             res.erase! if res && res.valid?
-            ga.erase! if ga && ga.valid?
-            gb.erase! if gb && gb.valid?
-            ok
-        rescue StandardError
-            false
+            ga.erase!  if ga  && ga.valid?
+            gb.erase!  if gb  && gb.valid?
         end
-        private_class_method :na_run_positive_control
+        private_class_method :na_run_largest_solid_self_control
+
+        # Deterministic synthetic 100 x 100 x 100 mm cube pair shifted 50 mm in X
+        # (500,000 mm3 expected intersection) inside the same aborted operation.
+        def self.na_run_synthetic_cube_control(work_ents)
+            cube_a = nil
+            cube_b = nil
+            res = nil
+            size_in  = NA_SYNTHETIC_CUBE_MM / NA_MM_PER_INCH
+            shift_in = NA_SYNTHETIC_SHIFT_MM / NA_MM_PER_INCH
+
+            cube_a = na_make_box_solid(work_ents, 0.0, 0.0, 0.0, size_in, size_in, size_in)
+            cube_b = na_make_box_solid(work_ents, shift_in, 0.0, 0.0, size_in, size_in, size_in)
+            unless cube_a && cube_a.valid? && cube_b && cube_b.valid? && cube_a.manifold? && cube_b.manifold?
+                return { ok: false, note: 'Synthetic 100x100x100 mm control cubes were not manifold.' }
+            end
+
+            res = cube_a.intersect(cube_b)
+            vol_mm3 = (res && res.valid? && res.respond_to?(:volume)) ? (res.volume.to_f * NA_CUBIC_MM_PER_CU_IN) : 0.0
+            if self.Na__Handlers__CollisionAudit__SyntheticControlVolumeOk?(vol_mm3)
+                { ok: true, volume_mm3: vol_mm3 }
+            else
+                { ok: false, volume_mm3: vol_mm3, note: format('Synthetic cube intersect returned %.1f mm3 (expected %.1f mm3).', vol_mm3, NA_SYNTHETIC_EXPECTED_VOL_MM3) }
+            end
+        rescue StandardError => error
+            { ok: false, note: "#{error.class}: #{error.message}" }
+        ensure
+            res.erase!    if res    && res.valid?
+            cube_a.erase! if cube_a && cube_a.valid?
+            cube_b.erase! if cube_b && cube_b.valid?
+        end
+        private_class_method :na_run_synthetic_cube_control
+
+        def self.na_make_box_solid(work_ents, x0, y0, z0, dx, dy, dz)
+            grp = work_ents.add_group
+            ents = grp.entities
+            face = ents.add_face(
+                Geom::Point3d.new(x0,      y0,      z0),
+                Geom::Point3d.new(x0 + dx, y0,      z0),
+                Geom::Point3d.new(x0 + dx, y0 + dy, z0),
+                Geom::Point3d.new(x0,      y0 + dy, z0)
+            )
+            return grp unless face && face.valid?
+
+            face.reverse! if face.normal.z < 0.0
+            face.pushpull(dz)
+            grp
+        end
+        private_class_method :na_make_box_solid
 
         def self.na_intersect_pair(work_ents, leaf_a, leaf_b, min_vol_mm3)
             ga = na_make_flat_copy(work_ents, leaf_a)

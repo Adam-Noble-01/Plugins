@@ -19,7 +19,7 @@
     "server": {
         "name": "sketchup",
         "title": "Na SketchUp MCP",
-        "version": "1.0.55",
+        "version": "1.0.56",
         "description": "Inspect, model, paint, tag, view and capture a live SketchUp 2026 model. Built by Noble Architecture.",
         "instructions_file": "85__Docs__AgentReference/Na__SketchUpMcp__ServerInstructions__.md",
         "guide_file": "85__Docs__AgentReference/Na__SketchUpMcp__AgentGuide__.md"
@@ -108,7 +108,13 @@
         "match_photo.action=wireframe": "1.0.54",
         "match_photo.ids": "1.0.54",
         "match_photo.max_edges_per_group": "1.0.54",
-        "match_photo.include_soft": "1.0.54"
+        "match_photo.include_soft": "1.0.54",
+        "whitecard_detail_audit.checks=lantern_eaves_plate": "1.0.56",
+        "whitecard_detail_audit.checks=round_rwp_sharp_elbows": "1.0.56",
+        "whitecard_detail_audit.checks=hanging_tile_border_l40": "1.0.56",
+        "whitecard_detail_audit.min_lantern_overhang_mm": "1.0.56",
+        "whitecard_detail_audit.min_lantern_eaves_plate_mm": "1.0.56",
+        "whitecard_detail_audit.min_rwp_sharp_turn_deg": "1.0.56"
     },
     "common_schemas": {
         "frame": {
@@ -10786,9 +10792,13 @@
                 "Sketchup::Group#manifold?",
                 "Sketchup::Group#volume",
                 "Sketchup::Edge#start",
-                "Sketchup::Edge#end"
+                "Sketchup::Edge#end",
+                "Sketchup::Entities#add_face",
+                "Sketchup::Face#normal",
+                "Sketchup::Face#reverse!",
+                "Sketchup::Face#pushpull"
             ],
-            "description": "Read-only, zero-trace 3D Boolean solid collision audit across leaf solids under ids (or the whole model). Uses Edge-endpoint world AABBs to find overlapping pairs, runs a positive self-overlap control, and tests each pair with native Solid#intersect inside an always-aborted operation (zero undo steps). Optional cross_ids tests ids against cross_ids only. Enforces hard guards (max_leaves, max_pairs, max_faces, budget_s) and returns colliding pair names, volumes in mm3, and centroids.",
+            "description": "Read-only, zero-trace 3D collision audit using native SketchUp Solid#intersect inside an always-aborted operation. Finds all leaf solids under ids (or cross-pairs between ids and cross_ids), pre-filters by world-space Edge-endpoint AABB overlap, runs a positive self-overlap control on the largest leaf solid (automatically falling back to a deterministic 100x100x100 mm overlapping cube pair expecting 500,000 mm3 and reporting control_mode=\"synthetic_fallback\" plus largest_solid_self_test_note when a complex/curved solid self-copy fails), and checks overlapping pairs within strict max_leaves, max_pairs, max_faces and budget_s limits. Never mutates the model or adds an undo step.",
             "input_schema": {
                 "type": "object",
                 "additionalProperties": false,
@@ -11099,9 +11109,11 @@
                 "Sketchup::Face#outer_loop",
                 "Sketchup::Face#area",
                 "Sketchup::Loop#vertices",
-                "Sketchup::Loop#edges"
+                "Sketchup::Loop#edges",
+                "Sketchup::Entity#entityID",
+                "Sketchup::Drawingelement#material"
             ],
-            "description": "Read-only rule-based architectural QA gate for Vale whitecard models. Runs 4 geometric checks: (1) chimney_breaks_verge - flags flush gable chimneys where continuous sloped roof/verge edges bridge across the outer chimney face; (2) existing_velux_protrusion - flags existing host roof Veluxes protruding > max_velux_protrusion_mm (default 12 mm) instead of flat 2D linework; (3) rwp_cuts_plinth - flags straight vertical downpipes notching or sitting behind a projecting plinth instead of stepping outward with an elbow; (4) existing_roof_eaves_thickness - flags chunky plumb-cut eaves faces > max_eaves_thickness_mm (default 125 mm).",
+            "description": "Read-only rule-based architectural QA gate for Vale whitecard models. Runs 7 geometric checks: (1) chimney_breaks_verge - flush gable chimneys crossed by continuous sloped roof/verge edges; (2) existing_velux_protrusion - existing host roof Veluxes protruding > max_velux_protrusion_mm (default 12 mm); (3) rwp_cuts_plinth - downpipes notching/sitting behind a projecting plinth instead of stepping outward; (4) existing_roof_eaves_thickness - chunky plumb-cut eaves > max_eaves_thickness_mm (default 125 mm); (5) lantern_eaves_plate - overhanging lantern/orangery roofs (>= 20 mm) missing a vertical fascia eaves plate (>= 20 mm tall, Vale standard 30 mm); (6) round_rwp_sharp_elbows - round rainwater pipes with sharp unradiused mitre bends instead of smooth multi-segment elbow arcs; (7) hanging_tile_border_l40 - vertical wall-applied Na Face Pattern hanging tiles missing a Dark Grey (L40) defining border along their free bottom horizontal edge.",
             "input_schema": {
                 "type": "object",
                 "additionalProperties": false,
@@ -11117,17 +11129,20 @@
                     "checks": {
                         "type": "array",
                         "minItems": 1,
-                        "maxItems": 8,
+                        "maxItems": 10,
                         "items": {
                             "type": "string",
                             "enum": [
                                 "chimney_breaks_verge",
                                 "existing_velux_protrusion",
                                 "rwp_cuts_plinth",
-                                "existing_roof_eaves_thickness"
+                                "existing_roof_eaves_thickness",
+                                "lantern_eaves_plate",
+                                "round_rwp_sharp_elbows",
+                                "hanging_tile_border_l40"
                             ]
                         },
-                        "description": "Subset of checks to run (default: all 4)."
+                        "description": "Subset of checks to run (default: all 7)."
                     },
                     "include_hidden": {
                         "type": "boolean",
@@ -11168,6 +11183,27 @@
                         "minimum": 30,
                         "maximum": 400,
                         "default": 125
+                    },
+                    "min_lantern_overhang_mm": {
+                        "type": "number",
+                        "minimum": 5,
+                        "maximum": 300,
+                        "default": 20,
+                        "description": "Minimum eaves overhang past kerb/upstand in mm before lantern_eaves_plate requires a vertical fascia plate (default 20)."
+                    },
+                    "min_lantern_eaves_plate_mm": {
+                        "type": "number",
+                        "minimum": 5,
+                        "maximum": 150,
+                        "default": 20,
+                        "description": "Minimum vertical fascia eaves plate height in mm at overhanging lantern/orangery eaves (default 20; Vale standard 30)."
+                    },
+                    "min_rwp_sharp_turn_deg": {
+                        "type": "number",
+                        "minimum": 10,
+                        "maximum": 80,
+                        "default": 22,
+                        "description": "Minimum consecutive axial turn in degrees across a round RWP ring flagged as a sharp unradiused elbow (default 22)."
                     }
                 }
             }
@@ -12337,6 +12373,194 @@
                         "type": "boolean",
                         "default": false,
                         "description": "Report botanical definitions and face counts that would be repaired without changing the model (default false)."
+                    },
+                    "units": {
+                        "$use": "units"
+                    }
+                }
+            }
+        },
+        {
+            "name": "face_pattern_apply",
+            "title": "Apply Face Pattern",
+            "runs_on": "bridge",
+            "handler_key": "face_pattern_apply",
+            "mutates": true,
+            "operation": true,
+            "timeout_s": 120,
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "api": [
+                "Sketchup::Entities#add_group",
+                "Sketchup::Entities#add_face",
+                "Sketchup::Entities#add_line",
+                "Sketchup::Entities#add_instance",
+                "Sketchup::Entities#erase_entities",
+                "Sketchup::Face#outer_loop",
+                "Sketchup::Face#loops",
+                "Sketchup::Face#normal",
+                "Sketchup::Face#classify_point",
+                "Sketchup::Materials#add"
+            ],
+            "description": "Applies Adam's Na Noble3d Modelling Tools Face Pattern Generator (Rosemary plain tiles or Slate) in ONE SketchUp undo step (\"MCP: Apply Face Pattern\"). Accepts either face_id (an existing planar face, keeping holes and never mutating the host solid) or polygon (>= 3 coplanar world points, building and erasing a temporary host face inside the new wrapper group so gable walls stay intact). Paints all tile definition and loose trimmed edges with an SSOT MTE material (default MTE107__LineColour__LightGrey__L85, auto-created from DataLib for 0 unpainted edges), optionally strips loose boundary edges along strip_boundary_segments (preventing z-fighting against L20 verges), optionally draws/paints a Dark Grey L40 defining_border along the free bottom horizontal transition edge (\"bottom\" or explicit segments), and names placed instances Tile__001..NNN on Untagged.",
+            "input_schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "face_id": {
+                        "$use": "id",
+                        "description": "Persistent ID of an existing planar SketchUp::Face to tile (mutually exclusive with polygon). Host solid is never split or mutated."
+                    },
+                    "polygon": {
+                        "$use": "points",
+                        "minItems": 3,
+                        "maxItems": 500,
+                        "description": "Standalone planar polygon [[x,y,z], ...] in world units (default mm, >= 3 coplanar points; mutually exclusive with face_id). Uses a temporary face erased before return."
+                    },
+                    "parent_id": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Optional target parent container persistent ID (0 = model root; omit = active context for polygon, or sibling of face container for face_id)."
+                    },
+                    "path": {
+                        "$use": "path"
+                    },
+                    "group_name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Optional name for the outer wrapper group (default FacePattern__Rosemary or FacePattern__Slate)."
+                    },
+                    "pattern": {
+                        "type": "string",
+                        "enum": [
+                            "rosemary",
+                            "slate"
+                        ],
+                        "default": "rosemary",
+                        "description": "Face pattern family: rosemary (default, UK plain tiles) or slate."
+                    },
+                    "preset_key": {
+                        "type": "string",
+                        "description": "Optional preset key (default rosemary_265x165_65 for rosemary; slate_500x250_100 for slate)."
+                    },
+                    "tile_length_mm": {
+                        "type": "number",
+                        "minimum": 20,
+                        "maximum": 5000,
+                        "description": "Tile/slate length in mm (overrides preset_key)."
+                    },
+                    "tile_width_mm": {
+                        "type": "number",
+                        "minimum": 20,
+                        "maximum": 5000,
+                        "description": "Tile/slate width in mm (overrides preset_key)."
+                    },
+                    "headlap_mm": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 2000,
+                        "description": "Headlap in mm (visible gauge = (tile_length_mm - headlap_mm) / 2)."
+                    },
+                    "side_gap_mm": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 200,
+                        "default": 0,
+                        "description": "Horizontal side/shunt gap between tiles in mm (default 0)."
+                    },
+                    "base_thickness_mm": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 200,
+                        "default": 10,
+                        "description": "Visible tile end-thickness line above course bottom in mm for rosemary (default 10; 0 disables)."
+                    },
+                    "stagger": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "Half-bond stagger on alternate courses (default true)."
+                    },
+                    "offset_x_mm": {
+                        "type": "number",
+                        "minimum": -5000,
+                        "maximum": 5000,
+                        "default": 0,
+                        "description": "Horizontal pattern shift in mm (default 0)."
+                    },
+                    "offset_y_mm": {
+                        "type": "number",
+                        "minimum": -5000,
+                        "maximum": 5000,
+                        "default": 0,
+                        "description": "Course-direction pattern shift in mm (default 0)."
+                    },
+                    "trim_to_face": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "Trim boundary tiles to the face perimeter as loose edges (default true)."
+                    },
+                    "rotation_steps": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 3,
+                        "default": 0,
+                        "description": "90-degree clockwise pattern rotation steps (0..3, default 0)."
+                    },
+                    "lift_mm": {
+                        "type": "number",
+                        "minimum": -50,
+                        "maximum": 50,
+                        "default": 0,
+                        "description": "Outward normal offset in mm from the target plane (default 0)."
+                    },
+                    "edge_material": {
+                        "type": "string",
+                        "default": "MTE107__LineColour__LightGrey__L85",
+                        "description": "SSOT MTE edge material painted onto all tile edges (auto-created from DataLib if missing; default MTE107__LineColour__LightGrey__L85)."
+                    },
+                    "strip_boundary_segments": {
+                        "type": "array",
+                        "maxItems": 200,
+                        "items": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": {
+                                "$use": "point"
+                            }
+                        },
+                        "description": "Optional world segments [[p1, p2], ...] (e.g. sloped gable verges) along which loose light-grey edges are erased to prevent z-fighting against L20 mass edges."
+                    },
+                    "defining_border": {
+                        "type": [
+                            "boolean",
+                            "string",
+                            "array"
+                        ],
+                        "default": false,
+                        "items": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": {
+                                "$use": "point"
+                            }
+                        },
+                        "description": "Default false. Pass \"bottom\" (or true) to draw/paint a crisp defining border line along the free bottom horizontal transition edge, or pass explicit [[p1, p2], ...] world segments."
+                    },
+                    "defining_border_material": {
+                        "type": "string",
+                        "default": "MTE103__LineColour__DarkGrey__L40",
+                        "description": "SSOT MTE edge material for defining_border edges (default MTE103__LineColour__DarkGrey__L40)."
+                    },
+                    "name_instances": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "Name placed tile component instances Tile__001..NNN on Untagged so vv_root_audit has zero unnamed warnings (default true)."
                     },
                     "units": {
                         "$use": "units"

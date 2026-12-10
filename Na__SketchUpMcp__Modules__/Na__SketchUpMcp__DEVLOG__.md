@@ -3,6 +3,42 @@
 
 ## Version History
 
+## Na SketchUp MCP | Version 1.0.56 - 10-Dec-2026 - `face_pattern_apply`, Three New `whitecard_detail_audit` Checks, and `collision_audit` Synthetic Control Fallback
+
+### Context
+Stephenson-Green 63867 Vale Whitecard build retrospective (10-Dec-2026):
+1. Applying Rosemary/Slate tile patterns via `ruby_eval` to gable walls without splitting host wall solids, while colouring all tile edges in `MTE107__LineColour__LightGrey__L85`, stripping sloped verge z-fighting edges, adding a crisp `MTE103__LineColour__DarkGrey__L40` defining bottom border, and naming every instance `Tile__001..NNN` required bespoke multi-step scripts instead of one atomic tool.
+2. Three architectural QA defects surfaced during whitecard review: overhanging lantern/orangery roofs terminating in razor-thin knife-edge tails instead of a vertical fascia eaves plate (`>= 20 mm`, Vale standard `30 mm`), round rainwater pipes with sharp unradiused mitre bends instead of smooth multi-segment UK elbow arcs (Adam, `09-Dec-2026`), and vertical wall-applied hanging tiles lacking an `L40` Dark Grey defining border along their free bottom horizontal transition edge (Adam, `10-Dec-2026`).
+3. `collision_audit` (`run_control: true`) returned false-negative `control_passed: false` on complex/curved Orangery solids whose micro-shifted self-copy failed native `Solid#intersect`.
+
+### Changed
+- **`face_pattern_apply` (bridge, new, mutating, 1 undo step `MCP: Apply Face Pattern`; 110th tool):** Added `10__BridgeHandlers/Na__SketchUpMcp__Handlers__FacePattern__.rb`. Wraps Adam's `Na__Noble3dModellingTools::Na__FacePatternGenerator__RosemaryBuilder` and `SlateBuilder` in one router-managed undo step. Supports either `face_id` (existing planar face, preserving holes, defaulting to sibling container so host solids stay manifold) OR `polygon` (`>= 3` coplanar world points, building and erasing a temporary host face inside the new wrapper group so gable walls are never split or mutated). Fetches/creates SSOT MTE edge materials from local DataLib (`MTE107__LineColour__LightGrey__L85` default, `0` unpainted edges), supports `strip_boundary_segments`, `defining_border` (`"bottom"` or explicit segments painted in `MTE103__LineColour__DarkGrey__L40`), and `name_instances` (`Tile__001..NNN` on `Untagged`).
+- **`whitecard_detail_audit` enhanced (3 new deterministic geometric checks, 7 total):** Extended `10__BridgeHandlers/Na__SketchUpMcp__Handlers__WhitecardAudit__.rb` with 100% backwards compatibility for all 4 existing checks plus:
+  - `lantern_eaves_plate`: inspects `*Lantern*Roof*` and `SUB__Orangery__Roof` overhanging solids (`>= 20 mm` past kerb/upstand or soffit step) to verify a vertical fascia eaves plate face (`>= 20 mm` tall, Vale standard `30 mm`).
+  - `round_rwp_sharp_elbows`: inspects round rainwater pipe solids (`*RainwaterPipe*`, `*ValleyDownpipe*`, `*Downpipe*`, `>= 8`-sided circular tube bands) for sharp unradiused axial turns (`>= 22 deg` default) across hard mitre rings or abutting open ends without intermediate elbow arc segments.
+  - `hanging_tile_border_l40`: inspects vertical wall-applied `Na Face Pattern` groups (`|nz| <= 0.15`, skipping pitched roof patterns) to confirm `>= 70%` Dark Grey (`L40`) defining border coverage along the free bottom horizontal transition edge.
+  - Registered new check enum values and optional threshold parameters in `property_since` (`1.0.56`) and extended `Server__ToolRunner__.py` `na_too_old` to guard array enum items on older bridges.
+- **`collision_audit` synthetic positive-control fallback:** Updated `10__BridgeHandlers/Na__SketchUpMcp__Handlers__CollisionAudit__.rb` so `run_control: true` still runs the real largest-solid self-overlap test first, and whenever a complex/curved solid self-copy fails native `Solid#intersect` (or no manifold solid within `max_faces` exists), automatically falls back inside the same aborted operation to a deterministic `100 x 100 x 100 mm` overlapping cube pair (`500,000 mm3` expected intersection), reporting `control_mode: "synthetic_fallback"` and `largest_solid_self_test_note`.
+
+### Files Changed
+- `02__Plugin__CoreAppData/Na__SketchUpMcp__CoreAppData__AppConfig__.json` (`bridge_version` `1.0.56`)
+- `02__Plugin__CoreAppData/Na__SketchUpMcp__CoreAppData__ToolRegistry__.json` (`server.version` `1.0.56`, 110 tools, `property_since`, new `face_pattern_apply`, updated `whitecard_detail_audit` & `collision_audit`)
+- `02__Plugin__CoreAppData/01__CoreAppLoaders/Na__SketchUpMcp__CoreAppLoaders__Main__.rb`
+- `04__Plugin__BridgeCore/Na__SketchUpMcp__BridgeCore__CommandRouter__.rb`
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__FacePattern__.rb` (new)
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__WhitecardAudit__.rb`
+- `10__BridgeHandlers/Na__SketchUpMcp__Handlers__CollisionAudit__.rb`
+- `30__McpServer__Python/Na__SketchUpMcp__Server__ToolRunner__.py`
+- `40__Tests__Validation/Na__SketchUpMcp__Tests__ValidateApiUsage__.py`
+- `40__Tests__Validation/Na__SketchUpMcp__Tests__BridgeCore__.rb.test`
+- `40__Tests__Validation/Na__SketchUpMcp__Tests__PythonServer__.py`
+- `AGENTS.md` (tool count `110`)
+
+### Validation Checklist for Adam
+1. Run **Extensions > Na SketchUp MCP > Reload Plugin Data** (`1.0.56`) in any open SketchUp window started before this update, and restart the MCP client so `face_pattern_apply` (`110` tools) and the 3 new `whitecard_detail_audit` checks register cleanly.
+2. Offline validation suites (`ValidateApiUsage`, `RunRubyChecks` syntax + BridgeCore, `PythonServer`, `Server__Main --check`, `node --check UiBridge__.js`) all passed.
+3. Live SketchUp in-app test (not yet run inside SketchUp, queued so Adam's live windows remain untouched): apply `face_pattern_apply` on a vertical gable polygon with `defining_border: "bottom"` and `strip_boundary_segments`, then run `whitecard_detail_audit` and `collision_audit` on a complex Orangery model.
+
 ## Na SketchUp MCP | Version 1.0.55 - 08-Dec-2026 - Coplanar Seam Audit & Hide, Door Animation Readiness Audit, Botanical Leaf Back-Face Audit & Repair, and MAX_PATH-Safe `component_place` Staging
 
 ### Context

@@ -158,6 +158,7 @@ NA_ROOT = $NA_MODULES_ROOT
     10__BridgeHandlers/Na__SketchUpMcp__Handlers__CoplanarSeams__.rb
     10__BridgeHandlers/Na__SketchUpMcp__Handlers__DoorAudit__.rb
     10__BridgeHandlers/Na__SketchUpMcp__Handlers__FoliageBackface__.rb
+    10__BridgeHandlers/Na__SketchUpMcp__Handlers__FacePattern__.rb
 ].each { |relative| load File.join(NA_ROOT, relative) }
 
 # Keep test connection files and settings out of the real 91__UserConfig__LocalOnly.
@@ -961,7 +962,8 @@ na_check('registry: every property_since key names a real tool, parameter and va
         parameter, value = rest.to_s.split('=', 2)
         tool = aoh_tools[tool_name]
         property = tool && tool['input_schema']['properties'][parameter]
-        property && (value.nil? || Array(property['enum']).include?(value)) && (as_parts.call(version) <=> as_parts.call(bridge)) <= 0
+        allowed = property ? (Array(property['enum']) + Array(property.dig('items', 'enum'))) : []
+        property && (value.nil? || allowed.include?(value)) && (as_parts.call(version) <=> as_parts.call(bridge)) <= 0
     end
 end
 
@@ -2574,6 +2576,275 @@ na_check('1.0.55: component_place na_load_definition_maxpath_safe >= 265-char st
     ensure
         FileUtils.rm_rf('\\\\?\\' + File.expand_path(long_base).tr('/', '\\'))
     end
+end
+
+
+na_check('1.0.56: face_pattern_apply routed, validates payload/polygon/strip/border/SSOT, refuses unsupported cleanly') do
+    fp = Na__SketchUpMcp::Na__Handlers__FacePattern
+    routes = Na__SketchUpMcp::Na__CommandRouter::NA_HANDLER_ROUTES
+    tool = Na__SketchUpMcp::Na__ConfigLoader.Na__ConfigLoader__ToolByName('face_pattern_apply')
+
+    p_rose = fp.Na__Handlers__FacePattern__BuildBuilderPayload({}, 'rosemary')
+    p_slate_def = fp.Na__Handlers__FacePattern__BuildBuilderPayload({}, 'slate')
+    p_slate_ovr = fp.Na__Handlers__FacePattern__BuildBuilderPayload(
+        { 'tile_length_mm' => 600, 'tile_width_mm' => 300, 'headlap_mm' => 100 }, 'slate'
+    )
+    payload_ok = p_rose['preset_key'] == 'rosemary_265x165_65' &&
+                 p_rose['tile_length_mm'] == 265.0 && p_rose['tile_width_mm'] == 165.0 && p_rose['base_thickness_mm'] == 10.0 &&
+                 p_slate_def['preset_key'] == 'slate_500x250_100' &&
+                 p_slate_def['slate_length_mm'] == 500.0 && p_slate_def['slate_width_mm'] == 250.0 &&
+                 p_slate_ovr['slate_length_mm'] == 600.0 && p_slate_ovr['slate_width_mm'] == 300.0 &&
+                 na_refuses('invalid_params') { fp.Na__Handlers__FacePattern__BuildBuilderPayload({ 'preset_key' => 'nope' }, 'rosemary') } &&
+                 na_refuses('invalid_params') { fp.Na__Handlers__FacePattern__BuildBuilderPayload({ 'tile_length_mm' => 200, 'headlap_mm' => 200 }, 'rosemary') }
+
+    # Vertical gable pentagon on Y=0
+    gable_pts = [[0.0, 0.0, 2600.0], [4000.0, 0.0, 2600.0], [4000.0, 0.0, 3000.0], [2000.0, 0.0, 4600.0], [0.0, 0.0, 3000.0]]
+    v_ok = fp.Na__Handlers__FacePattern__ValidatePolygonMm(gable_pts)
+    poly_ok = v_ok[:points_mm].length == 5 && v_ok[:normal][1].abs > 0.99 &&
+              na_refuses('invalid_params') { fp.Na__Handlers__FacePattern__ValidatePolygonMm([[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0], [1000.0, 0.0, 1000.0], [0.0, 25.0, 1000.0]]) } &&
+              na_refuses('invalid_params') { fp.Na__Handlers__FacePattern__ValidatePolygonMm([[0.0, 0.0, 0.0], [100.0, 0.0, 0.0], [200.0, 0.0, 0.0]]) }
+
+    # Boundary stripping on sloped verge: matches collinear + lifted verge edge, skips horizontal course & interior parallel
+    verge_s1 = [0.0, 0.0, 3000.0]
+    verge_s2 = [2000.0, 0.0, 4600.0]
+    strip_ok = fp.Na__Handlers__FacePattern__EdgeOnSegment?([500.0, 0.0, 3400.0], [750.0, 0.0, 3600.0], verge_s1, verge_s2, 2.5) == true &&
+               fp.Na__Handlers__FacePattern__EdgeOnSegment?([500.0, -2.0, 3400.0], [750.0, -2.0, 3600.0], verge_s1, verge_s2, 3.5) == true &&
+               fp.Na__Handlers__FacePattern__EdgeOnSegment?([500.0, 0.0, 3400.0], [665.0, 0.0, 3400.0], verge_s1, verge_s2, 2.5) == false &&
+               fp.Na__Handlers__FacePattern__EdgeOnSegment?([500.0, 0.0, 3350.0], [750.0, 0.0, 3550.0], verge_s1, verge_s2, 2.5) == false
+
+    # Bottom horizontal defining border detection & parsing
+    bot_segs = fp.Na__Handlers__FacePattern__FindBottomHorizontalSegments(gable_pts)
+    inv_tri  = fp.Na__Handlers__FacePattern__FindBottomHorizontalSegments([[2000.0, 0.0, 1000.0], [4000.0, 0.0, 3000.0], [0.0, 0.0, 3000.0]])
+    b_none   = fp.Na__Handlers__FacePattern__ParseDefiningBorder({}, 'mm')
+    b_bot    = fp.Na__Handlers__FacePattern__ParseDefiningBorder({ 'defining_border' => 'bottom' }, 'mm')
+    b_true   = fp.Na__Handlers__FacePattern__ParseDefiningBorder({ 'defining_border' => true }, 'mm')
+    b_segs   = fp.Na__Handlers__FacePattern__ParseDefiningBorder({ 'defining_border' => [[[0.0, 0.0, 2600.0], [4000.0, 0.0, 2600.0]]] }, 'mm')
+    border_ok = bot_segs.length == 1 && inv_tri.empty? &&
+                b_none[:mode] == :none && b_bot[:mode] == :bottom && b_true[:mode] == :bottom &&
+                b_segs[:mode] == :segments && b_segs[:segments_mm].length == 1 &&
+                na_refuses('invalid_params') { fp.Na__Handlers__FacePattern__ParseDefiningBorder({ 'defining_border' => 'top' }, 'mm') }
+
+    # SSOT DataLib RGB lookup (L85 & L40)
+    rgb_l85 = fp.Na__Handlers__FacePattern__LookupSsotEdgeRgb('MTE107__LineColour__LightGrey__L85')
+    rgb_l40 = fp.Na__Handlers__FacePattern__LookupSsotEdgeRgb('MTE103__LineColour__DarkGrey__L40')
+    ssot_ok = rgb_l85 == ['MTE107__LineColour__LightGrey__L85', [217, 217, 217]] &&
+              rgb_l40 == ['MTE103__LineColour__DarkGrey__L40', [102, 102, 102]]
+
+    # Entry-point mutual exclusion and offline unsupported check
+    ctx = { model: nil, unit: 'mm', warnings: [] }
+    entry_ok = na_refuses('invalid_params') { fp.Na__Handlers__FacePattern__Apply({}, ctx) } &&
+               na_refuses('invalid_params') { fp.Na__Handlers__FacePattern__Apply({ 'face_id' => 1, 'polygon' => gable_pts }, ctx) } &&
+               na_refuses('unsupported')    { fp.Na__Handlers__FacePattern__Apply({ 'polygon' => gable_pts }, ctx) }
+
+    routes['face_pattern_apply'] == [:Na__Handlers__FacePattern, :Na__Handlers__FacePattern__Apply] &&
+        tool && tool['mutates'] == true && tool['operation'] == true && tool['title'] == 'Apply Face Pattern' &&
+        payload_ok && poly_ok && strip_ok && border_ok && ssot_ok && entry_ok
+end
+
+na_check('1.0.56: whitecard_detail_audit lantern_eaves_plate, round_rwp_sharp_elbows & hanging_tile_border_l40') do
+    wa = Na__SketchUpMcp::Na__Handlers__WhitecardAudit
+    t_wa = Na__SketchUpMcp::Na__ConfigLoader.Na__ConfigLoader__ToolByName('whitecard_detail_audit')
+    lm = Na__SketchUpMcp::Na__LinearMath
+
+    # --- 1. lantern_eaves_plate ---
+    mk_face = lambda do |pts|
+        xs = pts.map { |p| p[0] }; ys = pts.map { |p| p[1] }; zs = pts.map { |p| p[2] }
+        { pts: pts, normal: lm.Na__LinearMath__PolygonNormal(pts), box: [xs.min, ys.min, zs.min, xs.max, ys.max, zs.max] }
+    end
+    # Hipped lantern roof 3000 x 2000 (eaves at z=2600, ridge x=1000..2000 at y=1000, z=3400)
+    sloped_roof = [
+        mk_face.call([[0.0, 0.0, 2600.0], [3000.0, 0.0, 2600.0], [2000.0, 1000.0, 3400.0], [1000.0, 1000.0, 3400.0]]), # front (-Y)
+        mk_face.call([[3000.0, 2000.0, 2600.0], [0.0, 2000.0, 2600.0], [1000.0, 1000.0, 3400.0], [2000.0, 1000.0, 3400.0]]), # back (+Y)
+        mk_face.call([[0.0, 2000.0, 2600.0], [0.0, 0.0, 2600.0], [1000.0, 1000.0, 3400.0]]), # left (-X)
+        mk_face.call([[3000.0, 0.0, 2600.0], [3000.0, 2000.0, 2600.0], [2000.0, 1000.0, 3400.0]]) # right (+X)
+    ]
+    kerb_inset = [[100.0, 100.0, 2000.0, 2900.0, 1900.0, 2600.0]] # 100 mm overhang all 4 sides
+    kerb_flush = [[0.0, 0.0, 2000.0, 3000.0, 2000.0, 2600.0]]     # 0 mm overhang
+    mk_plates = lambda do |h|
+        z0 = 2600.0 - h
+        [
+            mk_face.call([[0.0, 0.0, z0], [3000.0, 0.0, z0], [3000.0, 0.0, 2600.0], [0.0, 0.0, 2600.0]]),
+            mk_face.call([[3000.0, 2000.0, z0], [0.0, 2000.0, z0], [0.0, 2000.0, 2600.0], [3000.0, 2000.0, 2600.0]]),
+            mk_face.call([[0.0, 2000.0, z0], [0.0, 0.0, z0], [0.0, 0.0, 2600.0], [0.0, 2000.0, 2600.0]]),
+            mk_face.call([[3000.0, 0.0, z0], [3000.0, 2000.0, z0], [3000.0, 2000.0, 2600.0], [3000.0, 0.0, 2600.0]])
+        ]
+    end
+    soffit_only = [mk_face.call([[0.0, 80.0, 2600.0], [3000.0, 80.0, 2600.0], [3000.0, 0.0, 2600.0], [0.0, 0.0, 2600.0]])]
+
+    lr_knife  = wa.Na__Handlers__WhitecardAudit__CheckLanternEavesPlate(sloped_roof, kerb_inset)
+    lr_thin   = wa.Na__Handlers__WhitecardAudit__CheckLanternEavesPlate(sloped_roof + mk_plates.call(10.0), kerb_inset)
+    lr_ok30   = wa.Na__Handlers__WhitecardAudit__CheckLanternEavesPlate(sloped_roof + mk_plates.call(30.0), kerb_inset)
+    lr_flush  = wa.Na__Handlers__WhitecardAudit__CheckLanternEavesPlate(sloped_roof, kerb_flush)
+    lr_soffit = wa.Na__Handlers__WhitecardAudit__CheckLanternEavesPlate(sloped_roof + soffit_only, [])
+
+    lantern_ok = !lr_knife.nil? && lr_knife['knife_edge_eaves'] == 4 && lr_knife['min_plate_height_mm'] == 0.0 &&
+                 !lr_thin.nil? && na_close(lr_thin['min_plate_height_mm'], 10.0) &&
+                 lr_ok30.nil? && lr_flush.nil? && !lr_soffit.nil?
+
+    # --- 2. round_rwp_sharp_elbows ---
+    # Exact swept circular tube mesh builder along a 3D polyline (mitred rings at internal joints).
+    build_swept_tube = lambda do |path_pts, radius_mm, sides, soft_rings: false, tag: 't'|
+        n_segs = path_pts.length - 1
+        dirs = (0...n_segs).map { |i| lm.Na__LinearMath__Normalize(lm.Na__LinearMath__Subtract(path_pts[i + 1], path_pts[i])) }
+        # Parallel-transport orthonormal frame (u, v) perpendicular to each segment direction
+        ref0 = dirs[0][0].abs < 0.9 ? [1.0, 0.0, 0.0] : [0.0, 1.0, 0.0]
+        u0 = lm.Na__LinearMath__Normalize(lm.Na__LinearMath__Cross(dirs[0], ref0))
+        v0 = lm.Na__LinearMath__Cross(dirs[0], u0)
+        # Build ring vertices at each path node i = 0..n_segs
+        rings = []
+        path_pts.each_with_index do |c, idx|
+            if idx == 0
+                d = dirs[0]
+                u = u0; v = v0
+                rings << (0...sides).map do |k|
+                    ang = 2.0 * Math::PI * k / sides
+                    lm.Na__LinearMath__Add(c, lm.Na__LinearMath__Add(lm.Na__LinearMath__Scale(u, radius_mm * Math.cos(ang)), lm.Na__LinearMath__Scale(v, radius_mm * Math.sin(ang))))
+                end
+            else
+                d_prev = dirs[idx - 1]
+                p_prev_ring = rings[idx - 1]
+                if idx < n_segs
+                    # Plane bisecting d_prev and d_next at node c
+                    d_next = dirs[idx]
+                    bis = lm.Na__LinearMath__Normalize(lm.Na__LinearMath__Add(d_prev, d_next))
+                    bis = d_prev if lm.Na__LinearMath__Length(bis) < 0.1
+                else
+                    bis = d_prev
+                end
+                # Project each previous ring vertex along d_prev onto the plane through c with normal bis
+                denom = lm.Na__LinearMath__Dot(d_prev, bis)
+                rings << p_prev_ring.map do |p0|
+                    t = lm.Na__LinearMath__Dot(lm.Na__LinearMath__Subtract(c, p0), bis) / denom
+                    lm.Na__LinearMath__Add(p0, lm.Na__LinearMath__Scale(d_prev, t))
+                end
+            end
+        end
+        faces_out = []
+        (0...n_segs).each do |si|
+            r0 = rings[si]
+            r1 = rings[si + 1]
+            sides.times do |k|
+                kn = (k + 1) % sides
+                pts = [r0[k], r0[kn], r1[kn], r1[k]]
+                norm = lm.Na__LinearMath__PolygonNormal(pts)
+                edges = [
+                    { key: "#{tag}_r_#{si}_#{k}",    p1: r0[k],  p2: r0[kn], soft: soft_rings },
+                    { key: "#{tag}_l_#{si}_#{kn}",   p1: r0[kn], p2: r1[kn], soft: true },
+                    { key: "#{tag}_r_#{si + 1}_#{k}", p1: r1[kn], p2: r1[k],  soft: soft_rings },
+                    { key: "#{tag}_l_#{si}_#{k}",    p1: r1[k],  p2: r0[k],  soft: true }
+                ]
+                faces_out << { pts: pts, normal: norm, edges: edges }
+            end
+        end
+        faces_out
+    end
+
+    straight_rwp = build_swept_tube.call([[0.0, 0.0, 0.0], [0.0, 0.0, 2500.0]], 34.0, 16, tag: 'st')
+    sharp_rwp    = build_swept_tube.call([[0.0, 0.0, 0.0], [0.0, 0.0, 1000.0], [0.0, -300.0, 1300.0], [0.0, -300.0, 2500.0]], 34.0, 16, tag: 'sh')
+    square_rwp   = build_swept_tube.call([[0.0, 0.0, 0.0], [0.0, 0.0, 1000.0], [0.0, -300.0, 1300.0], [0.0, -300.0, 2500.0]], 34.0, 4, tag: 'sq')
+    # Smooth 8-segment 90-deg arc elbow (R_bend = 120 mm, 11.25 deg per step)
+    arc_path = [[0.0, 0.0, 0.0], [0.0, 0.0, 1000.0]]
+    (1..8).each do |k|
+        a = (Math::PI * 0.5) * (k / 8.0)
+        arc_path << [0.0, -120.0 * (1.0 - Math.cos(a)), 1000.0 + (120.0 * Math.sin(a))]
+    end
+    arc_path << [0.0, -600.0, 1120.0]
+    smooth_rwp = build_swept_tube.call(arc_path, 34.0, 16, soft_rings: true, tag: 'sm')
+    # Two separate unconnected cylinders abutting at a sharp 90-deg open end
+    sep_rwp = build_swept_tube.call([[0.0, 0.0, 0.0], [0.0, 0.0, 1000.0]], 34.0, 16, tag: 'pa') +
+              build_swept_tube.call([[0.0, 0.0, 1000.0], [0.0, -500.0, 1000.0]], 34.0, 16, tag: 'pb')
+
+    rwp_st = wa.Na__Handlers__WhitecardAudit__CheckRoundRwpSharpElbows(straight_rwp)
+    rwp_sh = wa.Na__Handlers__WhitecardAudit__CheckRoundRwpSharpElbows(sharp_rwp)
+    rwp_sm = wa.Na__Handlers__WhitecardAudit__CheckRoundRwpSharpElbows(smooth_rwp)
+    rwp_sq = wa.Na__Handlers__WhitecardAudit__CheckRoundRwpSharpElbows(square_rwp)
+    rwp_sp = wa.Na__Handlers__WhitecardAudit__CheckRoundRwpSharpElbows(sep_rwp)
+
+    rwp_ok = rwp_st.nil? &&
+             !rwp_sh.nil? && rwp_sh['sharp_bends'] == 2 && rwp_sh['max_turn_deg'] > 40.0 && rwp_sh['hard_ring_edges'] >= 16 &&
+             rwp_sm.nil? && rwp_sq.nil? &&
+             !rwp_sp.nil? && rwp_sp['sharp_bends'] == 1 && rwp_sp['max_turn_deg'] > 85.0
+
+    # --- 3. hanging_tile_border_l40 ---
+    l85 = 'MTE107__LineColour__LightGrey__L85'
+    l40 = 'MTE103__LineColour__DarkGrey__L40'
+    # Vertical gable wall pattern on Y=0, X=0..4000, Z=2600..4000
+    wall_tiles_bare = [
+        { p1: [0.0, 0.0, 2600.0],    p2: [4000.0, 0.0, 2600.0], material: l85 },
+        { p1: [0.0, 0.0, 2700.0],    p2: [4000.0, 0.0, 2700.0], material: l85 },
+        { p1: [0.0, 0.0, 3500.0],    p2: [4000.0, 0.0, 3500.0], material: l85 },
+        { p1: [0.0, 0.0, 2600.0],    p2: [0.0, 0.0, 4000.0],    material: l85 },
+        { p1: [4000.0, 0.0, 2600.0], p2: [4000.0, 0.0, 4000.0], material: l85 }
+    ]
+    wall_tiles_l40 = wall_tiles_bare + [
+        { p1: [0.0, 0.0, 2600.0], p2: [4000.0, 0.0, 2600.0], material: l40 }
+    ]
+    wall_tiles_partial = wall_tiles_bare + [
+        { p1: [0.0, 0.0, 2600.0], p2: [1000.0, 0.0, 2600.0], material: l40 }
+    ]
+    # Pitched 35-deg roof tile pattern (should NOT trigger vertical wall check)
+    roof_tiles_bare = [
+        { p1: [0.0, 0.0, 2600.0],    p2: [4000.0, 0.0, 2600.0],    material: l85 },
+        { p1: [0.0, 1000.0, 3300.0], p2: [4000.0, 1000.0, 3300.0], material: l85 },
+        { p1: [0.0, 0.0, 2600.0],    p2: [0.0, 1000.0, 3300.0],    material: l85 },
+        { p1: [4000.0, 0.0, 2600.0], p2: [4000.0, 1000.0, 3300.0], material: l85 }
+    ]
+
+    ht_bare = wa.Na__Handlers__WhitecardAudit__CheckHangingTileBorderL40(wall_tiles_bare)
+    ht_l40  = wa.Na__Handlers__WhitecardAudit__CheckHangingTileBorderL40(wall_tiles_l40)
+    ht_part = wa.Na__Handlers__WhitecardAudit__CheckHangingTileBorderL40(wall_tiles_partial)
+    ht_roof = wa.Na__Handlers__WhitecardAudit__CheckHangingTileBorderL40(roof_tiles_bare)
+
+    tile_ok = !ht_bare.nil? && ht_bare['l40_coverage_pct'] == 0.0 &&
+              ht_l40.nil? &&
+              !ht_part.nil? && ht_part['l40_coverage_pct'] < 30.0 &&
+              ht_roof.nil?
+
+    t_wa && t_wa['input_schema']['properties']['checks']['items']['enum'] == wa::NA_ALL_CHECKS &&
+        wa::NA_ALL_CHECKS.length == 7 && lantern_ok && rwp_ok && tile_ok
+end
+
+na_check('1.0.56: collision_audit synthetic 100x100x100 mm cube fallback & control_mode reporting') do
+    ca = Na__SketchUpMcp::Na__Handlers__CollisionAudit
+
+    vol_ok = ca.Na__Handlers__CollisionAudit__SyntheticControlVolumeOk?(500_000.0) == true &&
+             ca.Na__Handlers__CollisionAudit__SyntheticControlVolumeOk?(498_500.0) == true &&
+             ca.Na__Handlers__CollisionAudit__SyntheticControlVolumeOk?(0.0) == false &&
+             ca.Na__Handlers__CollisionAudit__SyntheticControlVolumeOk?(250_000.0) == false
+
+    r_primary = ca.Na__Handlers__CollisionAudit__ResolveControl({ ok: true, volume_mm3: 1200.0 }, nil)
+    r_fb_pass = ca.Na__Handlers__CollisionAudit__ResolveControl(
+        { ok: false, note: "Solid#intersect returned nil on shifted self-copy of complex solid 'SUB__Orangery__Cornice' (1840 faces)." },
+        { ok: true, volume_mm3: 500_000.0 }
+    )
+    r_fb_fail = ca.Na__Handlers__CollisionAudit__ResolveControl(
+        { ok: false, note: 'Complex solid self-copy returned nil.' },
+        { ok: false, note: 'Synthetic cube intersect returned 0.0 mm3.' }
+    )
+
+    s_fb_clean = ca.Na__Handlers__CollisionAudit__Summarize(
+        leaves_count: 14, candidate_count: 8, tested_count: 8, collisions: [], untested: [],
+        control_ok: r_fb_pass[:control_ok], incomplete: false, stop_reason: nil, elapsed_s: 1.25,
+        control_mode: r_fb_pass[:control_mode],
+        largest_solid_self_test_note: r_fb_pass[:largest_solid_self_test_note]
+    )
+    s_fb_broken = ca.Na__Handlers__CollisionAudit__Summarize(
+        leaves_count: 14, candidate_count: 8, tested_count: 8, collisions: [], untested: [],
+        control_ok: r_fb_fail[:control_ok], incomplete: false, stop_reason: nil, elapsed_s: 1.25,
+        control_mode: r_fb_fail[:control_mode],
+        largest_solid_self_test_note: r_fb_fail[:largest_solid_self_test_note]
+    )
+
+    vol_ok &&
+        r_primary[:control_ok] == true && r_primary[:control_mode] == 'largest_solid_self' && r_primary[:largest_solid_self_test_note].nil? &&
+        r_fb_pass[:control_ok] == true && r_fb_pass[:control_mode] == 'synthetic_fallback' &&
+        r_fb_pass[:largest_solid_self_test_note].include?('SUB__Orangery__Cornice') &&
+        r_fb_pass[:largest_solid_self_test_note].include?('500000.0 mm3') &&
+        r_fb_fail[:control_ok] == false && r_fb_fail[:control_mode] == 'synthetic_fallback' &&
+        s_fb_clean['clean'] == true && s_fb_clean['control_passed'] == true &&
+        s_fb_clean['control_mode'] == 'synthetic_fallback' &&
+        s_fb_clean['summary'].include?('synthetic_fallback') &&
+        s_fb_broken['clean'] == false && s_fb_broken['control_passed'] == false
 end
 
 # endregion -------------------------------------------------------------------

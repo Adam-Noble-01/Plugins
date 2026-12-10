@@ -209,6 +209,12 @@ class Na__ToolRunner:
                     version = since.get('%s.%s=%s' % (name, key, value))
                     if version and na_version(version):
                         needed.append(('%s %s "%s"' % (name, key, value), version))
+                elif isinstance(value, list):                    # an enum array value added later, e.g. whitecard_detail_audit.checks=lantern_eaves_plate
+                    for item in value:
+                        if isinstance(item, str):
+                            version = since.get('%s.%s=%s' % (name, key, item))
+                            if version and na_version(version):
+                                needed.append(('%s %s "%s"' % (name, key, item), version))
         if not needed:
             return None
         response = self.na_bridge.Na__BridgeClient__Request('ping', {}, 10, pid=pid)

@@ -321,7 +321,7 @@ class NaMcpServerTests(unittest.TestCase):
 
     def test_tools_list(self):
         tools = self.session.request('tools/list')['result']['tools']
-        self.assertEqual(len(tools), 109)
+        self.assertEqual(len(tools), 110)
         for tool in tools:
             self.assertEqual(tool['inputSchema']['type'], 'object')
             self.assertNotIn('$use', json.dumps(tool['inputSchema']))
@@ -1837,6 +1837,89 @@ class NaWindowChoiceTests(unittest.TestCase):
         })['result']
         self.assertFalse(r5['isError'], r5['content'][0]['text'])
         self.assertEqual(json.loads(r5['content'][0]['text'])['echo_command'], 'foliage_backface_repair')
+
+
+    def test_1056_face_pattern_apply_whitecard_checks_and_collision_control(self):
+        self.first.bridge_version = '1.0.56'
+        session = self.session()
+        tools = {tool['name']: tool for tool in session.request('tools/list')['result']['tools']}
+
+        # 1. face_pattern_apply registered, schema hygiene, per-call pid
+        self.assertIn('face_pattern_apply', tools)
+        fp = tools['face_pattern_apply']
+        self.assertLessEqual(len(fp['description']), 2048)
+        fp_props = fp['inputSchema']['properties']
+        self.assertIn('pid', fp_props)
+        self.assertEqual(fp_props['pattern']['enum'], ['rosemary', 'slate'])
+        self.assertEqual(fp_props['edge_material']['default'], 'MTE107__LineColour__LightGrey__L85')
+        self.assertEqual(fp_props['defining_border_material']['default'], 'MTE103__LineColour__DarkGrey__L40')
+        self.assertIs(fp_props['name_instances']['default'], True)
+
+        # Schema rejects bad pattern and < 3 polygon points
+        self.assertTrue(session.call('face_pattern_apply', {'pattern': 'brick', 'face_id': 1})['result']['isError'])
+        self.assertTrue(session.call('face_pattern_apply', {'polygon': [[0, 0, 0], [100, 0, 0]]})['result']['isError'])
+
+        # Forwarding in both face_id and polygon modes (with strip_boundary_segments and defining_border)
+        r_poly = session.call('face_pattern_apply', {
+            'polygon': [[0, 0, 2600], [4000, 0, 2600], [2000, 0, 4600]],
+            'parent_id': 50,
+            'group_name': 'SUB__Gable__HangingTiles',
+            'pattern': 'rosemary',
+            'preset_key': 'rosemary_265x165_65',
+            'strip_boundary_segments': [[[0, 0, 2600], [2000, 0, 4600]]],
+            'defining_border': 'bottom',
+            'pid': self.FIRST,
+        })['result']
+        self.assertFalse(r_poly['isError'], r_poly['content'][0]['text'])
+        rp_data = json.loads(r_poly['content'][0]['text'])
+        self.assertEqual(rp_data['echo_command'], 'face_pattern_apply')
+        self.assertNotIn('pid', rp_data['echo_params'])
+        self.assertEqual(rp_data['echo_params']['defining_border'], 'bottom')
+
+        r_face = session.call('face_pattern_apply', {
+            'face_id': 777,
+            'pattern': 'slate',
+            'defining_border': [[[0, 0, 2600], [4000, 0, 2600]]],
+        })['result']
+        self.assertFalse(r_face['isError'], r_face['content'][0]['text'])
+        self.assertEqual(json.loads(r_face['content'][0]['text'])['echo_command'], 'face_pattern_apply')
+
+        # 2. whitecard_detail_audit has all 7 checks and property_since gates old 1.0.55 bridges
+        wda = tools['whitecard_detail_audit']
+        self.assertLessEqual(len(wda['description']), 2048)
+        self.assertEqual(
+            wda['inputSchema']['properties']['checks']['items']['enum'],
+            [
+                'chimney_breaks_verge',
+                'existing_velux_protrusion',
+                'rwp_cuts_plinth',
+                'existing_roof_eaves_thickness',
+                'lantern_eaves_plate',
+                'round_rwp_sharp_elbows',
+                'hanging_tile_border_l40',
+            ],
+        )
+        ok_new = session.call('whitecard_detail_audit', {
+            'checks': ['lantern_eaves_plate', 'round_rwp_sharp_elbows', 'hanging_tile_border_l40'],
+            'min_lantern_eaves_plate_mm': 20.0,
+        })['result']
+        self.assertFalse(ok_new['isError'], ok_new['content'][0]['text'])
+
+        # Old 1.0.55 bridge refuses new 1.0.56 checks/params cleanly with Reload Plugin Data hint
+        self.first.bridge_version = '1.0.55'
+        old_check = session.call('whitecard_detail_audit', {'checks': ['lantern_eaves_plate']})['result']
+        self.assertTrue(old_check['isError'])
+        self.assertIn('1.0.56', old_check['content'][0]['text'])
+        old_param = session.call('whitecard_detail_audit', {'min_rwp_sharp_turn_deg': 20.0})['result']
+        self.assertTrue(old_param['isError'])
+        self.assertIn('1.0.56', old_param['content'][0]['text'])
+        # Original checks still pass on 1.0.55 bridge
+        old_ok = session.call('whitecard_detail_audit', {'checks': ['chimney_breaks_verge']})['result']
+        self.assertFalse(old_ok['isError'], old_ok['content'][0]['text'])
+
+        # 3. collision_audit description stays within limit and forwards cleanly
+        self.assertLessEqual(len(tools['collision_audit']['description']), 2048)
+        self.assertIn('synthetic_fallback', tools['collision_audit']['description'])
 
 # endregion -------------------------------------------------------------------
 

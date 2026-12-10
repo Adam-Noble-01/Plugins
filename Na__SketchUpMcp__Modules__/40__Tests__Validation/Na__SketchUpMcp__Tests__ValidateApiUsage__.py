@@ -93,6 +93,11 @@ NA_ORTHO_CHECKED = ['*PointCloudOrtho*.rb']
 NA_PATTERN_BAKER_ROOT = os.path.join(os.path.dirname(NA_MODULES_ROOT), 'Na__Noble3dModellingTools__Modules__', '10__PluginModules',
                                      '37__SourceCode__PatternTextureBaker')
 NA_PATTERN_BAKER_CHECKED = ['*RasterEngine*.rb', '*DataSerializer*.rb', '*Engine*.rb']
+
+# face_pattern_apply (1.0.56) wraps Noble 3D Tools' FacePatternGenerator (RosemaryBuilder / SlateBuilder):
+# every def in it counts as defined.
+NA_FACE_PATTERN_ROOT = os.path.join(os.path.dirname(NA_MODULES_ROOT), 'Na__Noble3dModellingTools__Modules__', '10__PluginModules',
+                                    '20__SourceCode__FacePatternGenerator')
 NA_SKETCHUP_TOP_LEVEL = re.compile(r'\b(PAGE_[A-Z_]+|MF_[A-Z]+|TB_[A-Z_]+|IDOK|IDCANCEL|TextAlign[A-Za-z]+|SnapTo_[A-Za-z]+|IDENTITY|ORIGIN|[XYZ]_AXIS)\b')
 
 # Method names allowed although the index does not list them, each with its reason.
@@ -297,9 +302,10 @@ def na_main():
     tracer_all, tracer_checked = na_partner_files(NA_TRACER_ROOT, NA_TRACER_CHECKED)
     ortho_all, ortho_checked = na_partner_files(NA_ORTHO_ROOT, NA_ORTHO_CHECKED)
     baker_all, baker_checked = na_partner_files(NA_PATTERN_BAKER_ROOT, NA_PATTERN_BAKER_CHECKED)
+    face_pat_all = sorted(glob.glob(os.path.join(NA_FACE_PATTERN_ROOT, '**', '*.rb'), recursive=True)) if os.path.isdir(NA_FACE_PATTERN_ROOT) else []
     api_count = na_check_registry_api(api, registry_raw, failures)
     call_count = na_check_method_calls(api, files + partner_checked + studio_checked + viewer_checked + glb_checked + outliner_checked + tracer_checked + ortho_checked + baker_checked,
-                                       failures, partner_all + studio_all + viewer_all + tagutils_all + glb_all + outliner_all + tracer_all + ortho_all + baker_all)
+                                       failures, partner_all + studio_all + viewer_all + tagutils_all + glb_all + outliner_all + tracer_all + ortho_all + baker_all + face_pat_all)
     constant_count = na_check_constants(api, files + partner_checked + studio_checked + viewer_checked + glb_checked + outliner_checked + tracer_checked + ortho_checked + baker_checked,
                                         failures)
     route_count = na_check_routes(registry_raw, files, failures)
@@ -343,6 +349,10 @@ def na_main():
         print('Partner: %d PatternTextureBaker file(s) checked, %d defining.' % (len(baker_checked), len(baker_all)))
     else:
         print('Partner: PatternTextureBaker not found at %s; pattern_texture_bake calls into it are unchecked.' % NA_PATTERN_BAKER_ROOT)
+    if face_pat_all:
+        print('Partner: %d FacePatternGenerator file(s) defining (face_pattern_apply).' % len(face_pat_all))
+    else:
+        print('Partner: FacePatternGenerator not found at %s; face_pattern_apply calls into it are unchecked.' % NA_FACE_PATTERN_ROOT)
     if failures:
         print('FAILED (%d):' % len(failures))
         for failure in failures:
