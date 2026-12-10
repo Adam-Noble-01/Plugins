@@ -1,0 +1,288 @@
+# =============================================================================
+# NA SKETCHUP NOTEPAD - DEV TESTS - CORE SUITE (OFFLINE, NO SKETCHUP)
+# =============================================================================
+#
+# FILE       : Na__SketchUpNotepad__DevTests__Core__Suite__.rb.test
+# AUTHOR     : Noble Architecture
+# PURPOSE    : Proves CORE's Ruby against the skill's SketchUp doubles: the
+#              constants, the undo contract, model tokens, the pre-save
+#              re-assert, the observers, the dialog handshake, saves, links,
+#              the one Ruby-to-page funnel, the 1.0.0 shim and the loader
+# CREATED    : 10-Dec-2026
+#
+# DESCRIPTION:
+# - NOT .rb, so Reload Plugin Data never loads it into SketchUp.
+# - SIDE-EFFECT FREE: loads ONLY CORE's files (it sets NA_LOAD_MANIFEST first,
+#   which the reload guard keeps) and drives two fake systems, one of them
+#   broken, so no other system's code runs and nothing touches the clipboard,
+#   the caches or the user dictionary. Writes one scratch file to %TEMP%.
+# - Run (one line):
+#   python <skill>/scripts/su_ruby.py run <this file> --harness <skill>/assets/offline-ruby-harness
+#   --modules-root "<Plugins>/Na__SketchUpNotepad__Modules__"
+#
+# =============================================================================
+
+load File.join($NA_HARNESS_DIR, 'doubles.rb')
+require 'json'
+
+# ---- Extra doubles this plugin needs -------------------------------------------------
+module Sketchup
+    class Model
+        attr_accessor :na_valid, :na_guid, :na_set_raises
+        def valid?; @na_valid.nil? ? true : @na_valid; end
+        def guid; @na_guid ||= "guid-#{object_id}"; end
+        def path; ''; end
+        alias_method :na_orig_set_attribute, :set_attribute
+        def set_attribute(dict, key, value)
+            raise 'set_attribute failed (test)' if @na_set_raises
+            ($NA_SETS ||= []) << [dict, key, value]
+            na_orig_set_attribute(dict, key, value)
+        end
+        attr_reader :na_aborts
+        alias_method :na_orig_abort_operation, :abort_operation
+        def abort_operation; @na_aborts = (@na_aborts || 0) + 1; na_orig_abort_operation; end
+        def na_open?; !@open.nil?; end
+    end
+    def self.add_observer(o); ($NA_APP_OBSERVERS ||= []) << o; true; end
+end
+
+module UI
+    class HtmlDialog
+        STYLE_DIALOG = 0
+        attr_reader :options, :file, :callbacks, :scripts, :fronted, :on_closed
+        def initialize(options); @options = options; @callbacks = {}; @scripts = []; @visible = false; @fronted = 0; ($NA_DIALOGS ||= []) << self; end
+        def set_file(f); @file = f; end
+        def add_action_callback(name, &b); raise "callback #{name} registered twice" if @callbacks.key?(name); @callbacks[name] = b; end
+        def execute_script(s); @scripts << s; true; end
+        def show; @visible = true; end
+        def visible?; @visible; end
+        def bring_to_front; @fronted += 1; end
+        def set_on_closed(&b); @on_closed = b; end
+        def close; @visible = false; @on_closed.call if @on_closed; end
+        def fire(name, raw = nil); @callbacks.fetch(name).call(Object.new, raw); end
+    end
+    class Command
+        attr_accessor :tooltip, :status_bar_text, :menu_text
+        attr_reader :block, :name
+        def initialize(name, &b); @name = name; @block = b; ($NA_COMMANDS ||= []) << self; end
+    end
+    class Menu; def add_item(c); ($NA_MENU_ITEMS ||= []) << c; c; end; end
+    def self.menu(*_a); Menu.new; end
+    def self.openURL(u); ($NA_URLS ||= []) << u; true; end
+    def self.start_timer(_s, _r = false, &b)
+        if $NA_RUN_TIMERS then b.call if b else ($NA_TIMERS ||= []) << b end
+        0
+    end
+end
+
+def na_run_timers; list = ($NA_TIMERS || []).dup; $NA_TIMERS = []; list.each(&:call); end
+def na_scripts_since(dialog, from); dialog.scripts[from..] || []; end
+
+# ---- Load the plugin ----------------------------------------------------------------
+$NA_MODEL = Sketchup::Model.new
+main = File.join($NA_MODULES_ROOT, '02__Src__AppModules', '01__AppCore', 'Na__SketchUpNotepad__AppCore__Main__.rb')
+module Na__SketchUpNotepad                                                     # <-- CORE's files only (the reload guard keeps this list)
+    NA_LOAD_MANIFEST = [
+        '02__AppData/Na__SketchUpNotepad__AppData__Constants__.rb',
+        '01__AppCore/Na__SketchUpNotepad__AppCore__ModelNotes__.rb',
+        '01__AppCore/Na__SketchUpNotepad__AppCore__DialogManager__.rb',
+        '99__Missing/Na__SketchUpNotepad__NotBuilt__Main__.rb'
+    ].freeze
+end
+require main
+NS = Na__SketchUpNotepad
+NOTES = NS::Na__ModelNotes
+DM = NS::Na__DialogManager
+AD = NS::Na__AppData
+
+report = NS.Na__Load__Report
+loaded = report.select { |r| r[0] == :loaded }.map { |r| r[1] }
+check('1 Constants, ModelNotes, DialogManager loaded', loaded.length == 3)
+check('1 a file not built yet is skipped quietly', report.any? { |r| r[0] == :skipped && r[1].include?('NotBuilt') })
+real_list = File.read(main)[/NA_LOAD_MANIFEST = \[(.*?)\]/m, 1].to_s.scan(/'([^']+\.rb)'/).flatten
+contract  = %w[AppData__Constants AppUtils__JsonHouseStyle AppUtils__Clipboard AppCore__ModelNotes AppCore__DialogManager SpellCheck__Main ImageStore__Encoder ImageStore__Main ViewAndShare__Main AgentCapture__Main LibraryAsset__Main]
+check('1 the real manifest lists every Ruby file in the contract, in order', real_list.map { |f| f[/SketchUpNotepad__(.+)__\.rb/, 1] } == contract)
+check('1 the real system list matches the contract', DM::NA_SYSTEM_MODULES.sort == %i[Na__Clipboard Na__ImageEncoder Na__SpellCheck Na__ImageStore Na__ViewAndShare Na__AgentCapture Na__LibraryAsset].sort)
+
+# Two fake systems stand in for the real ones: one works, one raises everywhere
+module Na__SketchUpNotepad
+    module Na__FakeGood
+        def self.register_callbacks(d); d.add_action_callback('Na__Notepad__Fake__Ping') { |_c, _p| ($NA_PINGS ||= []) << 1 }; end
+        def self.on_dialog_ready(d); ($NA_READY_CALLS ||= []) << d; end
+    end
+    module Na__FakeBroken
+        def self.register_callbacks(_d); raise 'broken system (test)'; end
+        def self.on_dialog_ready(_d); raise 'broken system (test)'; end
+    end
+end
+DM.send(:remove_const, :NA_SYSTEM_MODULES)
+DM.const_set(:NA_SYSTEM_MODULES, %i[Na__FakeBroken Na__FakeGood].freeze)
+
+# ---- 2. Constants ----------------------------------------------------------------------
+check('2 version 1.0.3 under both names', AD::NA_VERSION == '1.0.3' && AD::VERSION == '1.0.3')
+check('2 modules root resolved from the file', File.basename(AD::NA_PATH_MODULES_ROOT) == 'Na__SketchUpNotepad__Modules__')
+check('2 UiLayout exists', File.exist?(AD::NA_PATH_UI_LAYOUT))
+check('2 1.0.0 keys kept', AD::NA_NOTES_DICTIONARY == 'na_notebook_dictionary' && AD::NA_NOTES_KEY == 'notes' && AD::NA_DIALOG_TITLE == 'Noble Architecture | Notepad' && AD::NA_PREFERENCES_KEY == 'com.noble-architecture.notepad')
+check('2 cache folders under 90__UserData__UserFiles', AD::NA_PATH_CACHE_IMAGES.end_with?('90__UserData__UserFiles/01__AppCache__NotepadImages') && AD::NA_PATH_CACHE_PDFS.end_with?('90__UserData__UserFiles/02__AppCache__BakedPdfs'))
+check('2 reload safe (no constant warning on a second load)', begin; $stderr_old = $stderr; require 'stringio'; $stderr = StringIO.new; load File.join($NA_MODULES_ROOT, '02__Src__AppModules', '02__AppData', 'Na__SketchUpNotepad__AppData__Constants__.rb'); out = $stderr.string; $stderr = $stderr_old; out.empty?; end)
+
+# ---- 3. Model notes: the undo contract -------------------------------------------------
+m = $NA_MODEL
+m.na_orig_set_attribute('na_notebook_dictionary', 'notes', "1.0.0 note\nLINE TWO")
+check('3 a 1.0.0 note reads unchanged', NOTES.Na__Notes__Read(m) == "1.0.0 note\nLINE TWO")
+m.start_operation('Push/Pull', true); m.commit_operation                      # <-- Adam's last modelling step
+steps_before = m.undo_stack.length
+ops_before   = m.ops.length
+r = NOTES.Na__Notes__Write(m, "1.0.0 note\nLINE TWO")
+check('3 unchanged text: no operation at all', r[:ok] && !r[:changed] && m.ops.length == ops_before)
+r = NOTES.Na__Notes__Write(m, "new text")
+check('3 changed text written', r[:changed] && m.get_attribute('na_notebook_dictionary', 'notes') == 'new text')
+check('3 one operation, named Save Notebook Notes', m.ops.length == ops_before + 1 && m.ops.last == 'Save Notebook Notes')
+check('3 transparent: no new undo step', m.undo_stack.length == steps_before)
+check('3 no operation left open', !m.na_open?)
+m.na_set_raises = true
+raised = begin; NOTES.Na__Notes__Write(m, 'boom'); false; rescue RuntimeError; true; end
+m.na_set_raises = false
+check('3 a failure inside still COMMITS, never aborts', raised && !m.na_open? && (m.na_aborts || 0) == 0)
+bad = "caf\xE9 \xFF".dup
+r = NOTES.Na__Notes__Write(m, bad)
+check('3 bad bytes scrubbed, still valid UTF-8', r[:ok] && m.get_attribute('na_notebook_dictionary', 'notes').valid_encoding?)
+gone = Sketchup::Model.new; gone.na_valid = false
+check('3 a closed model refuses cleanly', NOTES.Na__Notes__Write(gone, 'x')[:ok] == false)
+
+# ---- 4. Tokens and saves across models -------------------------------------------------
+a = $NA_MODEL
+b = Sketchup::Model.new
+ta = NOTES.Na__Notes__TokenFor(a)
+tb = NOTES.Na__Notes__TokenFor(b)
+check('4 one token per model, stable', ta != tb && NOTES.Na__Notes__TokenFor(a) == ta)
+twin = Sketchup::Model.new; twin.na_guid = a.guid
+check('4 a second wrapper of one model gets the same token', NOTES.Na__Notes__TokenFor(twin) == ta)
+res = NOTES.Na__Notes__SaveFromDialog({ 'text' => 'note for B', 'modelToken' => tb })
+check('4 a late save lands in ITS model, not the active one', res[:ok] && b.get_attribute('na_notebook_dictionary', 'notes') == 'note for B' && a.get_attribute('na_notebook_dictionary', 'notes') != 'note for B')
+res = NOTES.Na__Notes__SaveFromDialog({ 'text' => 'from before a restart', 'modelToken' => 'M999' })
+check('4 an unknown token falls back to the active model', res[:ok] && a.get_attribute('na_notebook_dictionary', 'notes') == 'from before a restart' && res[:modelToken] == ta)
+b.na_valid = false
+res = NOTES.Na__Notes__SaveFromDialog({ 'text' => 'B closed', 'modelToken' => tb })
+check('4 a closed model answers ok:false with a message', res[:ok] == false && res[:message].to_s.include?('closed'))
+b.na_valid = true
+
+# ---- 5. Pre-save re-assert (after a Ctrl+Z rolled a write back) ------------------------
+NOTES.Na__Notes__SaveFromDialog({ 'text' => 'held text', 'modelToken' => ta })
+a.na_orig_set_attribute('na_notebook_dictionary', 'notes', 'rolled back by undo')
+NOTES::NotepadModelObserver.new.onPreSaveModel(a)
+check('5 onPreSaveModel writes the held text back', a.get_attribute('na_notebook_dictionary', 'notes') == 'held text')
+ops_mark = a.ops.length
+NOTES::NotepadModelObserver.new.onPreSaveModel(a)
+check('5 and does nothing when the model already holds it', a.ops.length == ops_mark)
+
+# ---- 6. Observers ----------------------------------------------------------------------
+$NA_TIMERS = []
+NOTES.instance_variable_set(:@na_app_observer, nil)
+NOTES.Na__Observers__InstallSoon
+na_run_timers
+check('6 one app observer installed (via a timer)', ($NA_APP_OBSERVERS || []).count { |o| o.is_a?(NOTES::NotepadAppObserver) } == 1)
+check('6 the active model carries a pre-save observer', a.observers.any? { |o| o.is_a?(NOTES::NotepadModelObserver) })
+NOTES.Na__Observers__Install
+check('6 never installed twice', ($NA_APP_OBSERVERS || []).count { |o| o.is_a?(NOTES::NotepadAppObserver) } == 1)
+NOTES.Na__Observers__AttachModel(a)
+check('6 a model is never given two observers', a.observers.count { |o| o.is_a?(NOTES::NotepadModelObserver) } == 1)
+check('6 startup notices requested', NOTES::NotepadAppObserver.new.expectsStartupModelNotifications == true)
+
+# ---- 7. Dialog: open, handshake, saves -------------------------------------------------
+$NA_DIALOGS = []
+a.na_orig_set_attribute('na_notebook_dictionary', 'notes', %(He said "it's </script> fine"\né ’ LINE))
+d = DM.Na__Dialog__Show
+check('7 one dialog, built from the UiLayout file', $NA_DIALOGS.length == 1 && d.file == AD::NA_PATH_UI_LAYOUT)
+check('7 1.0.0 title and preferences key', d.options[:dialog_title] == 'Noble Architecture | Notepad' && d.options[:preferences_key] == 'com.noble-architecture.notepad')
+check('7 CORE callbacks registered', %w[Na__Notepad__Core__Ready Na__Notepad__Core__SaveNotes Na__Notepad__Core__OpenUrl].all? { |n| d.callbacks.key?(n) })
+check('7 a broken system does not stop a working one registering', d.callbacks.key?('Na__Notepad__Fake__Ping'))
+DM.Na__Dialog__Show
+check('7 a second open brings it forward, builds nothing', $NA_DIALOGS.length == 1 && d.fronted == 1)
+check('7 nothing sent before the page is ready', DM.Na__Dialog__CallJs('Na__Notepad.Editor.receiveNotes', {}) == false && d.scripts.empty?)
+d.fire('Na__Notepad__Core__Ready', '{"version":"1.0.3"}')
+recv = d.scripts.find { |s| s.include?('receiveNotes') }
+check('7 Ready answers with the model note', !recv.nil? && recv.include?(JSON.generate(a.get_attribute('na_notebook_dictionary', 'notes'))))
+check('7 the token the page shows is the active model', DM.Na__Dialog__ModelToken == ta && DM.Na__Dialog__Model.equal?(a))
+check('7 on_dialog_ready follows Ready, past a broken system', ($NA_READY_CALLS || []).length == 1 && $NA_READY_CALLS[0].equal?(d))
+from = d.scripts.length
+d.fire('Na__Notepad__Core__SaveNotes', JSON.generate({ text: 'typed in the dialog', modelToken: ta }))
+check('7 SaveNotes writes the model', a.get_attribute('na_notebook_dictionary', 'notes') == 'typed in the dialog')
+check('7 and answers markSaved ok', na_scripts_since(d, from).any? { |s| s.include?('markSaved') && s.include?('"ok":true') })
+from = d.scripts.length
+d.fire('Na__Notepad__Core__SaveNotes', '{not json')
+check('7 a broken payload never raises, never empties the note', a.get_attribute('na_notebook_dictionary', 'notes') == 'typed in the dialog')
+d.fire('Na__Notepad__Core__SaveNotes', nil)
+check('7 a nil payload never raises, never empties the note', a.get_attribute('na_notebook_dictionary', 'notes') == 'typed in the dialog')
+check('7 and the page is told nothing was saved', na_scripts_since(d, from).count { |s| s.include?('markSaved') && s.include?('"ok":false') } == 2)
+d.fire('Na__Notepad__Core__SaveNotes', JSON.generate({ text: '', modelToken: ta }))
+check('7 an empty String IS a cleared note and is written', a.get_attribute('na_notebook_dictionary', 'notes') == '')
+d.fire('Na__Notepad__Core__SaveNotes', JSON.generate({ text: 'typed in the dialog', modelToken: ta }))
+a.na_set_raises = true
+from = d.scripts.length
+d.fire('Na__Notepad__Core__SaveNotes', JSON.generate({ text: 'will fail', modelToken: ta }))
+a.na_set_raises = false
+check('7 a failing save shows a red status, page not locked', na_scripts_since(d, from).any? { |s| s.include?('Status.show') && s.include?('"kind":"error"') })
+
+# ---- 8. Model switch -------------------------------------------------------------------
+c = Sketchup::Model.new
+c.na_orig_set_attribute('na_notebook_dictionary', 'notes', 'model C note')
+$NA_MODEL = c
+from = d.scripts.length
+DM.Na__Dialog__OnModelChanged
+sent = na_scripts_since(d, from).select { |s| s.include?('receiveNotes') }
+check('8 a model switch sends the new note with a new token', sent.length == 1 && sent[0].include?('model C note') && DM.Na__Dialog__ModelToken != ta)
+check('8 and calls on_dialog_ready again', ($NA_READY_CALLS || []).length == 2)
+from = d.scripts.length
+DM.Na__Dialog__OnModelChanged
+check('8 the same model again sends nothing', na_scripts_since(d, from).none? { |s| s.include?('receiveNotes') })
+$NA_MODEL = a
+DM.Na__Dialog__OnModelChanged
+check('8 back to model A: its token again', DM.Na__Dialog__ModelToken == ta)
+
+# ---- 9. Links ----------------------------------------------------------------------------
+$NA_URLS = []; $NA_TIMERS = []
+from = d.scripts.length
+d.fire('Na__Notepad__Core__OpenUrl', JSON.generate({ url: 'javascript:alert(1)' }))
+na_run_timers
+check('9 a javascript: link is refused', $NA_URLS.empty? && na_scripts_since(d, from).any? { |s| s.include?('Only web and mail links') })
+d.fire('Na__Notepad__Core__OpenUrl', JSON.generate({ url: 'https://www.noble-architecture.com' }))
+check('9 a web link waits for a timer (leaves the callback first)', $NA_URLS.empty?)
+na_run_timers
+check('9 then opens once', $NA_URLS == ['https://www.noble-architecture.com'])
+
+# ---- 10. Every script Ruby sends is valid JavaScript -----------------------------------
+DM.Na__Dialog__CallJs('Na__Notepad.Editor.receiveNotes', { text: "a b c </script><script>alert(1)</script> \\ ' \" `${x}`", modelToken: 'M1' })
+DM.Na__Dialog__CallJs('Na__Notepad.Bad-Name();alert(1)//.go', { x: 1 })
+DM.Na__Dialog__Status("quote ' and \" and \n newline", 'error')
+js_file = File.join(ENV['TEMP'] || '.', 'na_notepad_core_scripts.js')
+File.write(js_file, d.scripts.map { |s| "// ---\n#{s}\n" }.join)
+check('10 scripts written for node --check', File.size(js_file) > 0)
+puts "scripts file: #{js_file}"
+inj = d.scripts.find { |s| s.include?('BadName') }
+check('10 a hostile target name is stripped to identifier characters', !inj.nil? && !inj.include?('alert(1)//') )
+
+# ---- 11. Close, reopen, shim -----------------------------------------------------------
+a.na_orig_set_attribute('na_notebook_dictionary', 'notes', 'rolled back by a Ctrl+Z')
+d.close
+check('11 closing re-asserts the held text', a.get_attribute('na_notebook_dictionary', 'notes') == 'typed in the dialog')
+check('11 closed: nothing more is sent', DM.Na__Dialog__CallJs('Na__Notepad.Status.show', 'x') == false)
+NotepadPlugin.Na__SketchUpNotepad__Run
+check('11 1.0.0 shim opens a NEW dialog after a close', $NA_DIALOGS.length == 2 && $NA_DIALOGS.last.visible?)
+check('11 each callback registered once on the new dialog', $NA_DIALOGS.last.callbacks.key?('Na__Notepad__Core__Ready'))
+
+# ---- 12. Loader: one menu item, 1.0.0's words ------------------------------------------
+$NA_COMMANDS = []; $NA_MENU_ITEMS = []
+def file_loaded?(_f); false; end
+load File.join(File.dirname($NA_MODULES_ROOT), 'Na__SketchUpNotepad__Loader__.rb')
+cmd = $NA_COMMANDS.last
+check('12 one menu item added', $NA_MENU_ITEMS.length == 1)
+check('12 menu text, tooltip and status are 1.0.0\'s', cmd.menu_text == 'Na__SketchUpNotepad' && cmd.tooltip == 'Open SketchUp Notepad' && cmd.status_bar_text == 'Open model-persistent notepad')
+before = $NA_DIALOGS.length
+$NA_DIALOGS.last.close
+cmd.block.call
+check('12 the menu command opens the notepad', $NA_DIALOGS.length == before + 1)
+check('12 the 1.0.0 file is no longer at the root', !File.exist?(File.join(File.dirname($NA_MODULES_ROOT), 'Na__SketchUpNotepad__ModelPersistent__Main__.rb')))
+check('12 the 1.0.0 file is archived', File.exist?(File.join($NA_MODULES_ROOT, '00__Archive', 'Na__SketchUpNotepad__ModelPersistent__Main__.RedundantScript')))
+
+puts "#{$NA_PASS} passed, #{$NA_FAIL} failed"

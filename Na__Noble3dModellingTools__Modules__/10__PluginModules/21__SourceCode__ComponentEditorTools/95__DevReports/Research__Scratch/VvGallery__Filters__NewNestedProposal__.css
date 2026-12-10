@@ -1,0 +1,55 @@
+/* NEW DESIGN, not in ValeVision Gallery. Nested filter groups and chips, drawn with the gallery's tokens and timings. */
+.na-filters {
+    display            : grid;
+    grid-template-rows : 0fr;                      /* collapsed: animates height with no magic max-height */
+    opacity            : 0;
+    visibility         : hidden;                   /* also takes it out of the tab order */
+    transition         : grid-template-rows 0.3s ease, opacity 0.25s ease, visibility 0s linear 0.3s;
+}
+.na-filters--open {
+    grid-template-rows : 1fr;
+    opacity            : 1;
+    visibility         : visible;
+    transition         : grid-template-rows 0.3s ease, opacity 0.25s ease, visibility 0s;
+}
+.na-filters__inner  { overflow: hidden; min-height: 0; }
+.na-filters__card   { margin-top: 7px; padding: 4px 14px 8px; background: #fff; border: 2px solid #ccc; border-radius: 7.2px;
+                      max-height: 60vh; overflow-y: auto; }
+
+.na-group + .na-group      { border-top: 1px solid #e8e8e8; }
+.na-group__head            { display: flex; align-items: center; gap: 6px; width: 100%; padding: 7.2px 0; border: 0; background: none;
+                             font: 600 12.6px 'Open Sans', 'Segoe UI', sans-serif; color: #172b3a; cursor: pointer; text-align: left; }
+.na-group__chevron         { width: 12px; height: 12px; transition: transform 0.3s ease; }
+.na-group--open > .na-group__head .na-group__chevron,
+.na-sub--open > .na-row .na-group__chevron { transform: rotate(90deg); }
+.na-group__body, .na-sub__body {
+    display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden;
+    transition: grid-template-rows 0.3s ease, opacity 0.25s ease, visibility 0s linear 0.3s;
+}
+.na-group--open > .na-group__body, .na-sub--open > .na-sub__body {
+    grid-template-rows: 1fr; opacity: 1; visibility: visible;
+    transition: grid-template-rows 0.3s ease, opacity 0.25s ease, visibility 0s;
+}
+.na-group__body > div, .na-sub__body > div { overflow: hidden; min-height: 0; }
+.na-sub__body > div        { padding-left: 24px; }
+.na-sub__body .na-option   { width: 100%; }
+
+.na-row                    { display: flex; align-items: center; gap: 4px; }
+.na-row__expand            { width: 20px; height: 24px; border: 0; background: none; cursor: pointer; padding: 0; color: #172b3a; }
+.na-row__spacer            { width: 20px; flex: 0 0 20px; }
+.na-option                 { display: flex; flex: 1; justify-content: space-between; gap: 12px; padding: 5px 8px; margin: 1px 0;
+                             border: 2px solid transparent; border-radius: 7.2px; background: none; cursor: pointer;
+                             font: 400 12.6px 'Open Sans', 'Segoe UI', sans-serif; color: #172b3a; text-align: left; transition: all 0.15s ease; }
+.na-option:hover           { border-color: #172b3a; }
+.na-option--on             { background: #172b3a; border-color: #172b3a; color: #fff; }
+.na-option__count          { opacity: 0.6; }
+
+.na-chips                  { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.na-chips:empty            { display: none; }
+.na-chip, .na-clear        { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 4px; cursor: pointer;
+                             font: 400 10.8px 'Open Sans', 'Segoe UI', sans-serif; transition: all 0.15s ease; }
+.na-chip                   { background: #172b3a; border: 1px solid #172b3a; color: #fff; animation: na-chip-in 0.2s ease; }
+.na-chip:hover             { background: #0f1e28; }
+.na-clear                  { background: #fff; border: 1px solid #ccc; color: #172b3a; }
+.na-clear:hover            { border-color: #172b3a; }
+@keyframes na-chip-in      { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }

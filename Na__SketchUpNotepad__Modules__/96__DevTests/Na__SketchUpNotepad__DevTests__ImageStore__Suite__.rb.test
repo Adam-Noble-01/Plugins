@@ -1,0 +1,432 @@
+# =============================================================================
+# NA SKETCHUP NOTEPAD - DEV TESTS - IMAGE STORE SUITE (OFFLINE RUBY)
+# =============================================================================
+#
+# FILE       : Na__SketchUpNotepad__DevTests__ImageStore__Suite__.rb.test
+# AUTHOR     : Adam Noble / Noble Architecture
+# PURPOSE    : Proves Na__ImageEncoder and Na__ImageStore offline, on
+#              SketchUp's own Ruby, against the skill's Model double
+# CREATED    : 10-Dec-2026
+#
+# DESCRIPTION:
+# - The .rb.test ending keeps Reload Plugin Data from loading it.
+# - Self-contained: makes its own PNG, carries a tiny JPEG, puts the cache in
+#   a fresh temp folder (a space in its name, for file_url) and deletes it.
+#   The clipboard is stubbed: it never touches Adam's clipboard.
+# - Covers the encoder (records, chunks, refusals, tampering), the store (one
+#   named operation, id-first names), M4 (a deleted, wrong-sized or purged
+#   cache file rebuilt byte-identical; used files touched before the 30-day
+#   purge), every Ruby callback (pieces out of order, refusals, a closed
+#   model's token), Copy steps, Remove Unused with undo, Adopt.
+#
+# RUN (from the sketchup-ruby-plugin-development-expert skill folder):
+#   python scripts/su_ruby.py run "<Modules>/96__DevTests/Na__SketchUpNotepad__DevTests__ImageStore__Suite__.rb.test"
+#          --harness assets/offline-ruby-harness --modules-root "<Modules>"
+#   10-Dec-2026: 91 passed, 0 failed (Ruby 3.2.2).
+#
+# =============================================================================
+
+$NA_PASS = 0
+$NA_FAIL = 0
+def check(label, cond)
+  if cond then $NA_PASS += 1; puts "PASS #{label}" else $NA_FAIL += 1; puts "FAIL #{label}" end
+end
+
+require 'json'
+require 'digest'
+require 'fileutils'
+load File.join($NA_HARNESS_DIR, 'doubles.rb')
+
+require 'tmpdir'
+DIR     = Dir.mktmpdir('Na__ImageStoreSuite')
+CACHE   = File.join(DIR, 'cache with space')                     # <-- A space, so file_url is tested
+FileUtils.mkdir_p(CACHE)
+
+# ---- CORE stand-ins --------------------------------------------------------
+module Na__SketchUpNotepad
+  module Na__AppData
+    NA_PATH_CACHE_IMAGES = CACHE
+  end
+end
+
+# ---- The Model double, plus attribute dictionaries and attribute undo ------
+module Sketchup
+  class NaFakeDict
+    attr_reader :name
+    def initialize(name, hash); @name = name; @hash = hash; end
+    def [](k); @hash[k]; end
+    def keys; @hash.keys; end
+  end
+  class NaFakeDicts
+    def initialize(attrs); @attrs = attrs; end
+    def each; @attrs.keys.each { |n| yield NaFakeDict.new(n, @attrs[n]) }; end
+    def [](name); h = @attrs[name]; h && NaFakeDict.new(name, h); end
+    def delete(d); @attrs.delete(d.is_a?(String) ? d : d.name); end
+  end
+  module NaAttrUndo
+    def attribute_dictionaries; @attrs.empty? ? nil : NaFakeDicts.new(@attrs); end
+    def attrs_raw; @attrs; end
+    def start_operation(name, *rest)
+      @na_attr_snap = Marshal.load(Marshal.dump(@attrs)); super
+    end
+    def commit_operation
+      (@na_attr_undo ||= []) << @na_attr_snap; super
+    end
+    def abort_operation
+      @attrs.replace(@na_attr_snap) if @na_attr_snap; super
+    end
+    def undo_attrs
+      snap = (@na_attr_undo ||= []).pop
+      @attrs.replace(snap) if snap
+      !snap.nil?
+    end
+    def set_attribute(dict, key, value)
+      raise 'refused (test)' if @na_refuse_after && (@na_writes = (@na_writes || 0) + 1) > @na_refuse_after
+      super
+    end
+    def refuse_writes_after(n); @na_refuse_after = n; @na_writes = 0; end
+  end
+  class Model
+    prepend NaAttrUndo
+  end
+end
+
+$NA_MODEL = Sketchup::Model.new
+MODULES   = $NA_MODULES_ROOT
+load File.join(MODULES, '02__Src__AppModules', '30__System__ImageStore', 'Na__SketchUpNotepad__ImageStore__Main__.rb')
+ENC = Na__SketchUpNotepad::Na__ImageEncoder
+IS  = Na__SketchUpNotepad::Na__ImageStore
+CB  = Na__SketchUpNotepad::Na__Clipboard
+
+# ---- Clipboard stub: capture the steps, answer at once ---------------------
+$CLIP = []
+def CB.run_sequence(steps, delay_ms = 700, &done)
+  $CLIP << { steps: steps, delay: delay_ms }
+  done&.call({ ok: true, job_id: 'NJ_test0001', steps_done: steps.length, steps_total: steps.length, history_enabled: true, message: '' })
+  'NJ_test0001'
+end
+
+# ---- A fake dialog ----------------------------------------------------------
+class FakeDialog
+  attr_reader :callbacks, :scripts
+  def initialize; @callbacks = {}; @scripts = []; end
+  def add_action_callback(name, &blk); @callbacks[name] = blk; end
+  def execute_script(s); @scripts << s; end
+  def visible?; true; end
+  def call(name, payload); @callbacks.fetch(name).call(nil, JSON.generate(payload)); end
+  def js_calls(fn)
+    @scripts.map { |s| s[/Images\.#{fn}\((\{.*\})\);\z/m, 1] }.compact.map { |j| JSON.parse(j) }
+  end
+end
+
+def sha(path); Digest::SHA256.hexdigest(File.binread(path)); end
+def make_png(w, h)                                                  # <-- A real RGBA PNG: a see-through corner, an opaque rest
+  rows = (0...h).map { |y| "\x00".b + (0...w).map { |x| x < 20 && y < 20 ? [0, 0, 0, 0].pack('C4') : [23, 43, 58, 255].pack('C4') }.join }.join
+  chunk = ->(type, data) { [data.bytesize].pack('N') + type + data + [Zlib.crc32(type + data)].pack('N') }
+  "\x89PNG\r\n\x1A\n".b + chunk.call('IHDR'.b, [w, h, 8, 6, 0, 0, 0].pack('NNCCCCC')) + chunk.call('IDAT'.b, Zlib::Deflate.deflate(rows)) + chunk.call('IEND'.b, ''.b)
+end
+require 'zlib'
+PNG  = make_png(320, 200)
+JPG  = <<~B64.delete("\n").unpack1('m0')                            # <-- 64 x 48 JPEG made by System.Drawing
+/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQ
+ERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU
+FBQUFBQUFBQUFBQUFBT/wAARCAAwAEADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAA
+AgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6
+Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXG
+x8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREA
+AgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5
+OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPE
+xcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD9Av2iP2iPDn7NHgqy8T+J7LVL+wu9QTTU
+j0iKOSUSNHLICRJIg24ibnOckcenzx/w9q+EP/QueNv/AABs/wD5Ko/4K1f8m5eHP+xrtv8A0jvK+2K2SioptXuYNylJpO1j
+4n/4e1fCH/oXPG3/AIA2f/yVR/w9q+EP/QueNv8AwBs//kqvtiijmh/L+I+Wf834HxP/AMPavhD/ANC542/8AbP/AOSqP+Ht
+Xwh/6Fzxt/4A2f8A8lV9sUUc0P5fxDln/N+B8T/8PavhD/0Lnjb/AMAbP/5Kr2z9mz9rXwh+1J/wkX/CKabren/2F9m+0/2x
+BDFv87zdmzy5ZM48ls5x1GM849sr4n/YN/5ON/aw/wCxrX/0s1Kn7kotpWsK84ySbvcP+CtX/JuXhz/sa7b/ANI7yvtivif/
+AIK1f8m5eHP+xrtv/SO8r7YqZfBH5jj/ABJfIKKKKyNgooooAK+J/wBg3/k439rD/sa1/wDSzUq+2K+J/wBg3/k439rD/sa1
+/wDSzUq1h8Ev66mM/jj8/wAg/wCCtX/JuXhz/sa7b/0jvK+2K8T/AGtf2bP+GpPhxpvhT/hIv+EZ+x6tHqn2v7D9r37IZo9m
+zzI8Z87Oc/w4xzkeJ/8ADBvxe/6Ow8bf98Xn/wAn1S5ZQSbtYXvRm2le59sUV8T/APDBvxe/6Ow8bf8AfF5/8n0f8MG/F7/o
+7Dxt/wB8Xn/yfS5IfzfmPnn/AC/kfbFFfE//AAwb8Xv+jsPG3/fF5/8AJ9H/AAwb8Xv+jsPG3/fF5/8AJ9HJD+b8w55/y/kf
+bFfE/wCwb/ycb+1h/wBjWv8A6WalR/wwb8Xv+jsPG3/fF5/8n16j+yd+ydefs0al441DUPHE/ji/8VS21xcXVzYm3lEkZnZ3
+d2mkMjOZySSQcgnnPD92MWk73F70pJtWsf/Z
+B64
+def big_png(bytes)                                                  # <-- A valid PNG header and 2 MB of noise: the encoder reads only the header
+  ihdr = [1200, 900, 8, 6, 0, 0, 0].pack('NNCCCCC')
+  "\x89PNG\r\n\x1A\n".b + [13].pack('N') + 'IHDR'.b + ihdr + [Zlib.crc32('IHDR' + ihdr)].pack('N') + Random.new(7).bytes(bytes)
+end
+require 'zlib'
+
+# 1. Encoder: PNG record
+enc = ENC.encode_bytes(PNG, id: 'IMG_0000aaaa', source_name: 'Alpha.png', created_utc: '2026-12-10T09:00:00Z')
+rec = enc['record']
+check('1.1 PNG sniffed',                       rec['NotepadImage__Record__Format'] == 'png' && rec['NotepadImage__Record__MimeType'] == 'image/png')
+check('1.2 PNG size from IHDR 320x200',        rec['NotepadImage__Record__WidthPx'] == 320 && rec['NotepadImage__Record__HeightPx'] == 200)
+check('1.3 byte count and SHA-256',            rec['NotepadImage__Record__ByteCount'] == PNG.bytesize && rec['NotepadImage__Record__Sha256'] == Digest::SHA256.hexdigest(PNG))
+b64len = [PNG].pack('m0').length
+check('1.4 chunk count = ceil(len/16000)',     rec['NotepadImage__Record__ChunkCount'] == (b64len / 16000.0).ceil && enc['chunks'].length == rec['NotepadImage__Record__ChunkCount'])
+check('1.5 every chunk at most 16,000 chars',  enc['chunks'].all? { |c| c.length <= 16_000 })
+check('1.6 schema 1, base64, no line breaks',  rec['NotepadImage__Record__Schema'] == 1 && enc['chunks'].join !~ /\s/)
+check('1.7 decode_bytes is byte-identical',    ENC.decode_bytes(rec, enc['chunks']) == PNG.b)
+
+# 2. Encoder: JPEG and a big picture
+encj = ENC.encode_bytes(JPG, id: 'IMG_0000bbbb')
+check('2.1 JPEG sniffed, 64x48 from SOF',      encj['record']['NotepadImage__Record__Format'] == 'jpg' && encj['record']['NotepadImage__Record__WidthPx'] == 64 && encj['record']['NotepadImage__Record__HeightPx'] == 48)
+BIG = big_png(2_000_000)
+encb = ENC.encode_bytes(BIG, id: 'IMG_0000cccc')
+check('2.2 2 MB picture cut into 167 chunks',  encb['chunks'].length == ([BIG].pack('m0').length / 16000.0).ceil && encb['chunks'].length == 167)
+check('2.3 2 MB picture round-trips',          ENC.decode_bytes(encb['record'], encb['chunks']) == BIG)
+check('2.4 JPEG size past an APPn segment',    ENC.dimensions("\xFF\xD8\xFF\xE1\x00\x08ABCDEF\xFF\xC2\x00\x11\x08\x01\x2C\x01\x90\x03".b + ("\x00" * 12).b) == [400, 300])
+
+# 3. Encoder refusals
+def raises(&b); b.call; nil; rescue ArgumentError => e; e.message; end
+check('3.1 empty refused',                     raises { ENC.encode_bytes('', id: 'IMG_0000aaaa') }.to_s.include?('empty'))
+check('3.2 GIF refused (PNG and JPEG only)',   raises { ENC.encode_bytes("GIF89a\x01\x00\x01\x00".b, id: 'IMG_0000aaaa') }.to_s.include?('PNG and JPEG'))
+check('3.3 over the size limit refused',       raises { ENC.encode_bytes(BIG, id: 'IMG_0000aaaa', max_bytes: 1_000_000) }.to_s.include?('MB'))
+check('3.4 a bad id refused',                  raises { ENC.encode_bytes(PNG, id: 'IMG_XYZ') }.to_s.include?('id'))
+check('3.5 a cut-short PNG header refused',    raises { ENC.encode_bytes(PNG[0, 20], id: 'IMG_0000aaaa') }.to_s.include?('header'))
+
+# 4. Decode refusals (tampering is caught)
+bad = enc['chunks'].dup; bad[0] = bad[0].sub(/\A./) { |c| c == 'A' ? 'B' : 'A' }
+check('4.1 one changed character fails SHA-256', raises { ENC.decode_bytes(rec, bad) }.to_s =~ /SHA-256|bytes/)
+check('4.2 a missing chunk is named',          raises { ENC.decode_bytes(encb['record'], encb['chunks'][0..-2]) }.to_s.include?('166 of 167'))
+check('4.3 a nil chunk is named',              raises { ENC.decode_bytes(encb['record'], encb['chunks'].each_with_index.map { |c, i| i == 4 ? nil : c }) }.to_s.include?('chunk 5'))
+newer = rec.merge('NotepadImage__Record__Schema' => 2)
+check('4.4 a newer schema refused, not crashed', raises { ENC.decode_bytes(newer, enc['chunks']) }.to_s.include?('newer'))
+check('4.5 an unknown format refused',         raises { ENC.validate_record(rec.merge('NotepadImage__Record__Format' => 'webp')) }.to_s.include?('format'))
+
+# 5. Portable JSON
+port = ENC.to_portable_json(enc)
+back = ENC.from_portable_json(port)
+check('5.1 portable JSON parses, holds chunks', JSON.parse(port)['NotepadImage__Data__Chunks'].length == enc['chunks'].length)
+check('5.2 portable JSON round-trips',          ENC.decode_bytes(back['record'], back['chunks']) == PNG.b)
+outp = File.join(DIR, 'decoded_out.png'); File.delete(outp) if File.file?(outp)
+ENC.decode(rec, enc['chunks'], outp)
+check('5.3 decode writes the file, no .writing left', sha(outp) == Digest::SHA256.hexdigest(PNG) && !File.exist?("#{outp}.writing"))
+
+# 6. Store: cache file, then the model, in one named operation
+model = $NA_MODEL
+ops_before = model.ops.length
+entry = IS.store_bytes(model, PNG, source_name: 'Alpha.png')
+id1   = entry['id']
+dname = "#{id1}__Na__SketchUpNotepad__ImageData"
+check('6.1 new id is IMG_ + 8 hex',            id1 =~ /\AIMG_[0-9a-f]{8}\z/)
+check('6.2 cache file named id first',         File.file?(File.join(CACHE, "#{id1}__NotepadImage__.png")))
+check('6.3 cache file is the pasted bytes',    sha(File.join(CACHE, "#{id1}__NotepadImage__.png")) == Digest::SHA256.hexdigest(PNG))
+check('6.4 one dictionary, named id first',    model.attrs_raw.keys == [dname])
+keys = model.attrs_raw[dname].keys
+check('6.5 Record + Chunk__0001.. keys',       keys.first == 'Record' && keys[1..] == (1..rec['NotepadImage__Record__ChunkCount']).map { |i| format('Chunk__%04d', i) })
+check('6.6 exactly one operation, named',      model.ops[ops_before..] == ['Notepad: Add Image'])
+check('6.7 entry: size, format, cached, url',  entry['width'] == 320 && entry['format'] == 'png' && entry['cached'] == true && entry['url'].start_with?('file:///'))
+check('6.8 url encodes the space, keeps C:',   entry['url'].include?('cache%20with%20space') && entry['url'] =~ %r{\Afile:///[A-Za-z]:/})
+check('6.9 ids_in_model lists it',             IS.ids_in_model(model) == [id1])
+check('6.10 record stored as JSON text',       JSON.parse(model.get_attribute(dname, 'Record'))['NotepadImage__Record__Id'] == id1)
+
+# 7. M4: rebuild from the model, byte-identical
+cfile = File.join(CACHE, "#{id1}__NotepadImage__.png")
+File.delete(cfile)
+path = IS.ensure_cached(id1, model)
+check('7.1 deleted cache file rebuilt',        path == cfile.tr('\\', '/') && File.file?(cfile))
+check('7.2 rebuilt file byte-identical (SHA-256)', sha(cfile) == Digest::SHA256.hexdigest(PNG))
+File.binwrite(cfile, 'truncated')
+IS.ensure_cached(id1, model)
+check('7.3 a wrong-sized cache file rebuilt',  sha(cfile) == Digest::SHA256.hexdigest(PNG))
+check('7.4 unknown id gives nil',              IS.ensure_cached('IMG_deadbeef', model).nil?)
+big_entry = IS.store_bytes(model, BIG, source_name: 'Big.png')
+bfile = File.join(CACHE, "#{big_entry['id']}__NotepadImage__.png")
+File.delete(bfile)
+IS.manifest(model)
+check('7.5 manifest rebuilds a missing 2 MB picture, identical', File.file?(bfile) && sha(bfile) == Digest::SHA256.hexdigest(BIG))
+check('7.6 manifest has both, sorted by created', IS.manifest(model).map { |e| e['id'] }.sort == [id1, big_entry['id']].sort)
+
+# 8. M4: purge (cache only, never model data)
+old  = Time.now - 31 * 86_400
+keep = Time.now - 29 * 86_400
+orphan = File.join(CACHE, 'IMG_0badf00d__NotepadImage__.png'); File.binwrite(orphan, PNG); File.utime(old, old, orphan)
+young  = File.join(CACHE, 'IMG_0000f00d__NotepadImage__.jpg'); File.binwrite(young, JPG); File.utime(keep, keep, young)
+other  = File.join(CACHE, 'Readme.txt'); File.write(other, 'not mine'); File.utime(old, old, other)
+stale  = File.join(CACHE, 'IMG_0000beef__NotepadImage__.png.writing'); File.binwrite(stale, 'x'); File.utime(old, old, stale)
+File.utime(old, old, cfile)
+n = IS.purge_cache(30)
+check('8.1 31-day-old cache files deleted',    !File.exist?(orphan) && !File.exist?(cfile))
+check('8.2 29-day-old file kept',              File.exist?(young))
+check('8.3 a file not named by the store kept', File.exist?(other))
+check('8.4 a stale .writing file deleted',     !File.exist?(stale))
+check('8.5 purge count',                       n == 3)
+check('8.6 model data untouched by the purge', IS.ids_in_model(model).include?(id1) && model.attrs_raw[dname].key?('Chunk__0001'))
+IS.ensure_cached(id1, model)
+check('8.7 purged picture rebuilt from the model, identical', sha(cfile) == Digest::SHA256.hexdigest(PNG))
+check('8.8 purge of 0 days does nothing',      IS.purge_cache(0) == 0)
+
+# 9. on_dialog_ready: touch what the model uses BEFORE purging, then send the manifest
+dlg = FakeDialog.new
+IS.register_callbacks(dlg)
+File.utime(old, old, cfile)
+orphan2 = File.join(CACHE, 'IMG_00000bad__NotepadImage__.png'); File.binwrite(orphan2, PNG); File.utime(old, old, orphan2)
+IS.instance_variable_set(:@na_purged_day, nil)
+$DECODES = 0
+class << ENC
+  alias_method :na_test_decode, :decode
+  def decode(*a); $DECODES += 1; na_test_decode(*a); end
+end
+IS.on_dialog_ready(dlg)
+check('9.1 used file touched, so it survives', File.exist?(cfile) && File.mtime(cfile) > Time.now - 60)
+check('9.1b ...touched, not purged and rebuilt', $DECODES == 0)
+check('9.2 an old orphan purged on open',      !File.exist?(orphan2))
+man = dlg.js_calls('receiveManifest').last
+check('9.3 manifest sent, parses, schema 1',   man && man['schema'] == 1 && man['images'].length == 2)
+check('9.4 manifest carries the config',       man['config']['pngKeepMaxBytes'] == 1_500_000 && man['config']['maxEdgePx'] == 4096 && man['config']['purgeAfterDays'] == 30)
+check('9.5 manifest entry has the contract fields', (%w[id url path format width height bytes created caption cached] - man['images'][0].keys).empty?)
+check('9.6 every callback registered',         (%w[Na__Notepad__Images__Store Na__Notepad__Images__Copy Na__Notepad__Images__Adopt Na__Notepad__Images__RemoveUnused Na__Notepad__Images__RequestManifest Na__Notepad__Images__OpenCacheFolder] - dlg.callbacks.keys).empty?)
+File.delete(cfile)
+File.delete(bfile) if File.file?(bfile)
+IS.on_dialog_ready(dlg)
+check('9.8 M4: cache files deleted, notepad reopened: both back, byte-identical', sha(cfile) == Digest::SHA256.hexdigest(PNG) && sha(bfile) == Digest::SHA256.hexdigest(BIG))
+check('9.9 ...and the manifest says cached with file URLs', dlg.js_calls('receiveManifest').last['images'].all? { |e| e['cached'] && e['url'].start_with?('file:///') })
+check('9.7 every script guards the namespace', dlg.scripts.all? { |s| s.start_with?('window.Na__Notepad && window.Na__Notepad.Images && typeof') })
+
+# 10. The Store callback: one piece, pieces out of order, refusals
+b64 = [JPG].pack('m0')
+dlg.call('Na__Notepad__Images__Store', { requestId: 'r1', base64: b64, name: 'Photo.jpg' })
+st = dlg.js_calls('onStored').last
+check('10.1 one piece stored, onStored ok',    st['requestId'] == 'r1' && st['ok'] == true && st['id'] =~ /\AIMG_/ && st['image']['format'] == 'jpg')
+check('10.2 a manifest follows the store',     dlg.js_calls('receiveManifest').last['images'].any? { |e| e['id'] == st['id'] })
+third = (b64.length / 3.0).ceil
+pieces = [b64[0, third], b64[third, third], b64[2 * third..]]
+count = dlg.js_calls('onStored').length
+dlg.call('Na__Notepad__Images__Store', { requestId: 'r2', part: 2, parts: 3, base64: pieces[2], name: 'P.jpg' })
+dlg.call('Na__Notepad__Images__Store', { requestId: 'r2', part: 0, parts: 3, base64: pieces[0], name: 'P.jpg' })
+check('10.3 nothing answered while pieces wait', dlg.js_calls('onStored').length == count)
+dlg.call('Na__Notepad__Images__Store', { requestId: 'r2', part: 1, parts: 3, base64: pieces[1], name: 'P.jpg' })
+st2 = dlg.js_calls('onStored').last
+check('10.4 pieces out of order assemble once', st2['requestId'] == 'r2' && st2['ok'] && dlg.js_calls('onStored').length == count + 1)
+check('10.5 assembled picture byte-identical',  sha(st2['image']['path']) == Digest::SHA256.hexdigest(JPG))
+dlg.call('Na__Notepad__Images__Store', { requestId: 'r3', base64: 'not base64 !!' })
+check('10.6 bad base64 answered ok false',     dlg.js_calls('onStored').last.values_at('requestId', 'ok') == ['r3', false])
+dlg.call('Na__Notepad__Images__Store', { requestId: 'r4', base64: [ 'GIF89a' ].pack('m0') })
+check('10.7 a GIF answered with the reason',   dlg.js_calls('onStored').last['message'].include?('PNG and JPEG'))
+dlg.call('Na__Notepad__Images__Store', { requestId: 'r5', part: 0, parts: 2, base64: 'AAAA' })
+dlg.call('Na__Notepad__Images__Store', { requestId: 'r5', part: 0, parts: 3, base64: 'AAAA' })
+check('10.8 mismatched pieces refused',        dlg.js_calls('onStored').last['message'].include?('did not match'))
+check('10.9 the half upload is dropped',       IS.instance_variable_get(:@na_uploads).empty? || !IS.instance_variable_get(:@na_uploads).key?('r5'))
+dlg.call('Na__Notepad__Images__Store', { requestId: 'r6', part: 0, parts: 999, base64: 'AAAA' })
+check('10.10 too many pieces refused',         dlg.js_calls('onStored').last['message'].include?('too many'))
+
+# 11. Model token: a paste for a closed model is refused
+module Na__SketchUpNotepad
+  module Na__ModelNotes
+    def self.Na__Notes__ModelForToken(t); t == 'M1' ? $NA_MODEL : nil; end
+  end
+end
+n_dicts = model.attrs_raw.length
+dlg.call('Na__Notepad__Images__Store', { requestId: 'r7', base64: b64, modelToken: 'M9' })
+check('11.1 closed model refused, nothing written', dlg.js_calls('onStored').last['message'].include?('closed') && model.attrs_raw.length == n_dicts)
+dlg.call('Na__Notepad__Images__Store', { requestId: 'r8', base64: b64, modelToken: 'M1' })
+check('11.2 the token\'s model accepted',     dlg.js_calls('onStored').last['ok'] == true && model.attrs_raw.length == n_dicts + 1)
+
+# 12. A refused model write aborts the operation and leaves no orphan
+n_dicts = model.attrs_raw.length
+n_files = Dir.glob(File.join(CACHE, 'IMG_*')).length
+model.refuse_writes_after(1)
+err = begin; IS.store_bytes(model, PNG); nil; rescue RuntimeError => e; e.message; end
+model.refuse_writes_after(nil)
+check('12.1 the failure is raised',            err == 'refused (test)')
+check('12.2 operation aborted: no half dictionary', model.attrs_raw.length == n_dicts)
+check('12.3 no orphan cache file',             Dir.glob(File.join(CACHE, 'IMG_*')).length == n_files)
+
+# 13. Copy: one picture, several, rebuilt, unknown
+$CLIP.clear
+dlg.call('Na__Notepad__Images__Copy', { requestId: 'c1', ids: [id1] })
+cp = dlg.js_calls('onCopied').last
+check('13.1 one picture: one image step, no pause', $CLIP.last[:steps] == [{ kind: :image, path: cfile.tr('\\', '/') }] && $CLIP.last[:delay] == 0 && cp['ok'] && cp['count'] == 1)
+ids3 = [id1, big_entry['id'], st['id']]
+File.delete(bfile)
+dlg.call('Na__Notepad__Images__Copy', { requestId: 'c2', ids: ids3 })
+cp = dlg.js_calls('onCopied').last
+steps = $CLIP.last[:steps]
+check('13.2 several: each image, then a file list', steps.length == 4 && steps[0..2].all? { |s| s[:kind] == :image } && steps[3][:kind] == :files && steps[3][:paths].length == 3)
+check('13.3 several: the 700 ms pause',        $CLIP.last[:delay] == 700)
+check('13.4 a missing cache file rebuilt for the copy', cp['rebuilt'] == 1 && File.file?(bfile) && sha(bfile) == Digest::SHA256.hexdigest(BIG))
+check('13.5 order kept as selected',           steps[0..2].map { |s| File.basename(s[:path])[0, 12] } == ids3)
+dlg.call('Na__Notepad__Images__Copy', { requestId: 'c3', ids: ['IMG_deadbeef'] })
+check('13.6 an unknown picture answered ok false', dlg.js_calls('onCopied').last['ok'] == false && dlg.js_calls('onCopied').last['message'].include?('IMG_deadbeef'))
+dlg.call('Na__Notepad__Images__Copy', { requestId: 'c4', ids: [] })
+check('13.7 nothing selected answered',        dlg.js_calls('onCopied').last['message'].include?('Nothing'))
+
+# 14. Remove unused: only what the text no longer names; undoable; cache kept
+text  = "Intro\n![Front](nbimg:#{id1})\nmore ![](nbimg:#{id1}) and ![x](nbimg:IMG_ffffffff)"
+check('14.1 ids_in_text: in order, once each', IS.ids_in_text(text) == [id1, 'IMG_ffffffff'])
+before = IS.ids_in_model(model)
+dlg.call('Na__Notepad__Images__RemoveUnused', { ids: [id1, big_entry['id']], text: text })
+rm = dlg.js_calls('onRemoved').last
+check('14.2 only the unnamed picture removed', rm['removed'] == [big_entry['id']] && IS.ids_in_model(model) == (before - [big_entry['id']]))
+check('14.3 one operation, named',             model.ops.last == 'Notepad: Remove Unused Images')
+check('14.4 its cache file stays (for an undo)', File.file?(bfile))
+model.undo_attrs
+check('14.5 undo brings the picture back',     IS.ids_in_model(model).include?(big_entry['id']) && IS.ensure_cached(big_entry['id'], model))
+dlg.call('Na__Notepad__Images__RemoveUnused', { ids: [id1], text: text })
+check('14.6 a picture the text names is never removed', dlg.js_calls('onRemoved').last['removed'] == [] && IS.ids_in_model(model).include?(id1))
+
+# 15. Adopt: a note pasted into another model keeps its pictures
+model_b = Sketchup::Model.new
+res = IS.adopt(model_b, [id1, 'IMG_ffffffff', 'bad id'])
+check('15.1 a cached picture adopted, a missing one reported', res[:adopted] == [id1] && res[:missing] == ['IMG_ffffffff'])
+check('15.2 the second model holds it, identical', (p2 = IS.ensure_cached(id1, model_b)) && sha(p2) == Digest::SHA256.hexdigest(PNG))
+check('15.3 adopting again adds nothing',      IS.adopt(model_b, [id1])[:adopted] == [] && model_b.ops.count('Notepad: Keep Image With This Model') == 1)
+
+# 16. Ids: a taken id is never reused
+taken = id1.sub('IMG_', '')
+seq = [taken, 'abcdef01']
+orig_hex = SecureRandom.method(:hex)
+SecureRandom.define_singleton_method(:hex) { |_n = nil| seq.shift || orig_hex.call(4) }
+check('16.1 a taken id is skipped',            IS.new_id(model) == 'IMG_abcdef01')
+SecureRandom.define_singleton_method(:hex) { |n = nil| orig_hex.call(n) }
+
+# 17. The config sidecar is read
+cfg = IS.config(true)
+check('17.1 sidecar read: 30 days, 700 ms, 12 MB', cfg[:purge_after_days] == 30 && cfg[:sequence_delay_ms] == 700 && cfg[:max_image_bytes] == 12_000_000 && cfg[:end_with_file_list] == true)
+
+# 18. Through CORE's real Na__DialogManager: AddCallback, CallJs, Na__Dialog__Model
+# (sections 1 to 17 ran without CORE: the store's own fallback path)
+load File.join(MODULES, '02__Src__AppModules', '01__AppCore', 'Na__SketchUpNotepad__AppCore__DialogManager__.rb')
+DM = Na__SketchUpNotepad::Na__DialogManager
+def core_calls(dialog, fn)                                           # <-- CORE's CallJs wrapper: ...{o.fn(json);}}catch(e)...
+  dialog.scripts.map { |s| s[/\{o\.#{fn}\((.*)\);\}\}catch\(e\)/m, 1] }.compact.map { |j| JSON.parse(j) }
+end
+cdlg = FakeDialog.new
+DM.instance_variable_set(:@na_dialog, cdlg)
+DM.instance_variable_set(:@na_page_ready, true)
+DM.instance_variable_set(:@na_dialog_token, 'M1')
+other = Sketchup::Model.new                                          # <-- The ACTIVE model is another tab's, not the one the page shows
+other_entry = IS.store_bytes(other, JPG, source_name: 'OtherTab.jpg')
+Sketchup.define_singleton_method(:active_model) { other }
+IS.register_callbacks(cdlg)
+check('18.1 all six callbacks registered on the dialog',  %w[Store Copy Adopt RemoveUnused RequestManifest OpenCacheFolder].all? { |n| cdlg.callbacks.key?("Na__Notepad__Images__#{n}") })
+cdlg.call('Na__Notepad__Images__Store', { requestId: 'k1', base64: [PNG].pack('m0'), modelToken: 'M1' })
+k1 = core_calls(cdlg, 'onStored').last
+check('18.2 Store answered through CORE\'s CallJs',      k1 && k1['requestId'] == 'k1' && k1['ok'] == true && cdlg.scripts.all? { |s| s.include?("catch(e){console.error('[Na Notepad] Na__Notepad.Images.") })
+check('18.3 the picture went to the page\'s model',     model.get_attribute("#{k1['id']}__Na__SketchUpNotepad__ImageData", 'Record') && !other.get_attribute("#{k1['id']}__Na__SketchUpNotepad__ImageData", 'Record'))
+check('18.4 the manifest followed, page\'s model only', core_calls(cdlg, 'receiveManifest').last['images'].map { |e| e['id'] }.include?(k1['id']) && !core_calls(cdlg, 'receiveManifest').last['images'].map { |e| e['id'] }.include?(other_entry['id']))
+File.delete(IS.cache_path(k1['id'], 'png'))
+File.delete(IS.cache_path(other_entry['id'], 'jpg'))
+check('18.5 ensure_cached uses Na__Dialog__Model, never active_model', IS.ensure_cached(k1['id']) && IS.ensure_cached(other_entry['id']).nil?)
+DM.instance_variable_set(:@na_dialog_token, 'M9')                    # <-- The page's model has closed
+check('18.6 page\'s model closed: an empty manifest', IS.manifest_payload['images'].empty? && IS.manifest_payload['modelTitle'] == '')
+DM.instance_variable_set(:@na_dialog_token, 'M1')
+n_err = core_calls(cdlg, 'onError').length
+cdlg.call('Na__Notepad__Images__RemoveUnused', { ids: [k1['id']], text: '', modelToken: 'M9' })
+err = core_calls(cdlg, 'onError').last
+check('18.7 a failure inside a CORE callback reaches the page', core_calls(cdlg, 'onError').length == n_err + 1 && err['action'] == 'RemoveUnused' && err['message'].include?('closed'))
+cdlg.callbacks.fetch('Na__Notepad__Images__Copy').call(nil, { 'requestId' => 'k2', 'ids' => [k1['id']], 'modelToken' => 'M1' })
+check('18.8 a Hash payload (not JSON text) is accepted too', core_calls(cdlg, 'onCopied').last.values_at('requestId', 'ok') == ['k2', true])
+before = cdlg.scripts.length
+IS.on_dialog_ready(cdlg)
+check('18.9 on_dialog_ready sends the manifest through CORE', cdlg.scripts.length == before + 1 && core_calls(cdlg, 'receiveManifest').last['images'].any? { |e| e['id'] == k1['id'] })
+DM.instance_variable_set(:@na_page_ready, false)
+before = cdlg.scripts.length
+check('18.10 page not ready: nothing sent',            IS.na_js('receiveManifest', {}) == false && cdlg.scripts.length == before)
+DM.instance_variable_set(:@na_page_ready, true)
+
+FileUtils.rm_rf(DIR)
+puts "#{$NA_PASS} passed, #{$NA_FAIL} failed"
+
+# =============================================================================
+# END OF FILE
+# =============================================================================

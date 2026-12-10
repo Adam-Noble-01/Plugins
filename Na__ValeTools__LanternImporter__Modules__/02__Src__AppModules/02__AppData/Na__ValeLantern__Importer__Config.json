@@ -3,7 +3,7 @@
 
     "Na__ValeLantern__Importer__Config__Meta": {
         "ConfigName"        : "Na__ValeLantern__Importer__Config",
-        "ConfigVersion"     : "1.7.1",
+        "ConfigVersion"     : "1.7.2",
         "ConfigVersionNote" : "Tracks the plugin version that introduced the current shape of this file. A key added here is readable by an older plugin, which simply ignores it; a key REMOVED needs the plugin's fallback defaults checked first, because a missing key falls back rather than failing.",
         "ReloadNote"        : "Read through Na__ConfigLoader.na_get / na_soften_rule_for, never by parsing this file directly. The loader caches on first read and is reset by every run of the plugin loader and every lantern reload, so an edit here is picked up without restarting SketchUp."
     },
@@ -155,5 +155,21 @@
     "Na__ValeLantern__Importer__Config__Materials": {
         "WhitecardMode"     : false,
         "WhitecardModeNote" : "Default false preserves full VGH paint/lead/powder-coat swatches on standalone lantern imports. Set true (or pass choices[:WhitecardMaterials] = true from MCP/Ruby) for Vale MaxModels and Whitecards so non-glass parts stay unpainted (nil) and only SSOT MAT###__ glazing (MAT101__Glass__ClearDefault) is applied to front and back faces of lantern glass panels."
+    },
+
+    "Na__ValeLantern__Importer__Config__RoofVentInteraction": {
+        "Enabled"                 : true,
+        "DoorClosedTag"           : "Na__Door__Closed",
+        "RotationPivotsTag"       : "02__DoorHelpers__RotationPivots",
+        "RotationPivotsColorRgb"  : [255, 0, 0],
+        "RotationPivotsLineStyle" : "Dash",
+        "HelperEdgeMaterialId"    : "MTE201__LineColour__Red",
+        "CrosshairHalfMm"         : 50.0,
+        "PivotCrosshairHalfMm"    : 30.0,
+        "ClevisCrosshairHalfMm"   : 25.0,
+        "ArcRadiusMm"             : 250.0,
+        "ArcSegments"             : 12,
+        "ArrowheadMm"             : 18.0,
+        "RoofVentInteractionNote" : "Builds each placed roof vent carrying GroupInteraction (payload schema 1.4.0+) as a ValeVision-ready ADR__RoofVentFixture__* container with Kerb__Stationary (Layer0), MOD001__ROT__*-Deg__RoofVentSash (Na__Door__Closed), ROT001__RotationPoint__RoofVentHingeCentre (Layer0 group with internal red helper edges on 02__DoorHelpers__RotationPivots), PIV001/PIV002 mechanism markers (Layer0), and MCH__* mechanism follower groups (Na__Door__Closed, hiding retracted chain links at 0 deg while keeping them force-exportable for GLB Builder). Older 1.3.1 payloads without GroupInteraction import flat as before."
     }
 }

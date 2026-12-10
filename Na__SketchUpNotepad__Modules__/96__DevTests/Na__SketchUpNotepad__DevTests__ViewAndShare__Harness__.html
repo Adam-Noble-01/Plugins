@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<!--
+=============================================================================
+NA SKETCHUP NOTEPAD - DEV TEST HARNESS - VIEW AND SHARE
+=============================================================================
+FILE    : Na__SketchUpNotepad__DevTests__ViewAndShare__Harness__.html
+PURPOSE : Runs SHARE's tab alone in a plain browser. Fakes stand in for CORE
+          (Editor, Tabs, Bridge, Status), MARKDOWN (render, extractImages) and
+          IMAGES (resolveUrl) only when their real files are not loaded, so the
+          same page tests the real ones once they land.
+          ?autotest=1 presses Copy All and Bake to PDF and writes what the
+          stubbed Ruby received into #Na__DevTests__Result (read it with
+          msedge --headless --dump-dom).
+=============================================================================
+-->
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Na Notepad | View and Share Harness</title>
+    <link rel="stylesheet" href="../03__Style__AppStylesheets/Na__SketchUpNotepad__Style__Main__.css">
+    <link rel="stylesheet" href="../03__Style__AppStylesheets/Na__SketchUpNotepad__Style__RenderedDocument__.css">
+    <link rel="stylesheet" href="../03__Style__AppStylesheets/Na__SketchUpNotepad__Style__ShareTab__.css">
+    <style>
+        :root { --na-primary: #787369; --na-primary-hover: #555041; --na-border-color: #d0d0d0; --na-border-radius: 4px; }
+        body  { margin: 20px; font-family: 'Open Sans', 'Segoe UI', sans-serif; background: #f8f8f8; color: #333; }
+        #Na__Notepad__Panel__Share { height: 640px; }
+        .NA_Notepad_button { background: var(--na-primary); color: #fff; border: none; padding: 12px 20px;
+                             border-radius: 4px; font-weight: 600; font-size: 11pt; cursor: pointer; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <div id="Na__Notepad__Panel__Share"></div>
+
+    <script>
+    // FAKES | Only what the real files have not provided
+    (function () {
+        const NS = window.Na__Notepad = window.Na__Notepad || {};
+        const sample = [
+            'PERFORMANCE REPORT  =  9/10',
+            '',
+            '## VALE ORANGERY 9/10',
+            '',
+            'Vale Orangery Issues',
+            '- Gable Panel was set too far forward so the returned wing clashed',
+            '- See the Front elevation below',
+            '',
+            '![Front elevation](nbimg:IMG_0a1b2c3d)',
+            '',
+            '```json',
+            '{ "Camera": "Scene 01", "Eye__Mm": [1200, -4500, 1600] }',
+            '```',
+            '',
+            'And the Left side: ![](nbimg:IMG_4e5f6071)'
+        ].join('\n');
+
+        function swatch(colour, label) {
+            const c = document.createElement('canvas'); c.width = 320; c.height = 180;
+            const g = c.getContext('2d'); g.fillStyle = colour; g.fillRect(0, 0, 320, 180);
+            g.fillStyle = '#fff'; g.font = 'bold 28px Segoe UI'; g.fillText(label, 20, 100);
+            return c.toDataURL('image/png');
+        }
+        const fakeImages = { IMG_0a1b2c3d: swatch('#787369', 'IMG_0a1b2c3d'), IMG_4e5f6071: swatch('#172b3a', 'IMG_4e5f6071') };
+
+        let text = sample; const changeFns = []; const showFns = {};
+        NS.Editor = NS.Editor || {
+            getText  : function () { return text; },
+            setText  : function (t) { text = t; changeFns.forEach(function (f) { f(text); }); },
+            onChange : function (f) { changeFns.push(f); }
+        };
+        NS.Tabs = NS.Tabs || {
+            onShow : function (name, f) { (showFns[name] = showFns[name] || []).push(f); },
+            show   : function (name) { (showFns[name] || []).forEach(function (f) { f(); }); }
+        };
+        NS.Bridge = NS.Bridge || {
+            call : function (name, payload) { window.sketchup[name](JSON.stringify(payload)); }
+        };
+        NS.Images = NS.Images || { resolveUrl: function (id) { return fakeImages[id] || null; } };
+        const IMG = /!\[([^\]]*)\]\(nbimg:(IMG_[0-9a-f]{8})\)/g;
+        NS.Markdown = NS.Markdown || {
+            render : function (t, opts) {
+                let n = 0; const seen = {};
+                const esc = function (s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+                return '<div>' + esc(t).replace(IMG, function (m, alt, id) {
+                    if (!seen[id]) seen[id] = ++n;
+                    const label = 'Image-' + String(seen[id]).padStart(2, '0');
+                    return '<figure><img src="' + opts.resolveImage(id) + '" alt="' + alt + '"><figcaption>' + label + (alt ? ': ' + alt : '') + '</figcaption></figure>';
+                }).replace(/\n/g, '<br>') + '</div>';
+            },
+            extractImages : function (t) {
+                let n = 0; const seen = {}; const images = [];
+                const out = t.replace(IMG, function (m, alt, id) {
+                    if (!seen[id]) { seen[id] = ++n; images.push({ n: n, label: 'Image-' + String(n).padStart(2, '0'), id: id, alt: alt }); }
+                    return '{{Image-' + String(seen[id]).padStart(2, '0') + '}}';
+                });
+                return { text: out, images: images };
+            }
+        };
+    })();
+    </script>
+    <script src="Na__SketchUpNotepad__DevTests__Stubs__ViewAndShare__.js"></script>
+    <script src="../02__Src__AppModules/50__System__ViewAndShare/Na__SketchUpNotepad__ViewAndShare__ShareTab__.js"></script>
+    <script>
+        window.addEventListener('load', function () {
+            window.Na__Notepad.Tabs.show('share');
+            if (!/autotest=1/.test(location.search)) return;
+            setTimeout(function () {
+                document.getElementById('Na__Notepad__Share__CopyAll').click();
+                const lockedCopy = document.getElementById('Na__Notepad__Share__CopyAll').disabled;
+                setTimeout(function () {
+                    document.getElementById('Na__Notepad__Share__BakePdf').click();
+                    setTimeout(function () {
+                        const out = document.createElement('pre'); out.id = 'Na__DevTests__Result';
+                        out.textContent = JSON.stringify({
+                            lockedWhileCopying : lockedCopy,
+                            unlockedAfter      : !document.getElementById('Na__Notepad__Share__CopyAll').disabled &&
+                                                 !document.getElementById('Na__Notepad__Share__BakePdf').disabled,
+                            status             : document.getElementById('Na__Notepad__Share__Status').textContent,
+                            figures            : document.querySelectorAll('#Na__Notepad__Share__View img').length,
+                            calls              : window.Na__DevTests__ShareCalls.map(function (c) {
+                                return { callback: c.callback, text: c.payload.text, images: c.payload.images,
+                                         imageIds: c.payload.imageIds, bodyChars: (c.payload.bodyHtml || '').length };
+                            })
+                        }, null, 1);
+                        document.body.appendChild(out);
+                    }, 400);
+                }, 400);
+            }, 100);
+        });
+    </script>
+</body>
+</html>

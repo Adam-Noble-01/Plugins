@@ -6,6 +6,10 @@
 # Large binary, rebuildable from the source LAS on each PC.
 **/90__AppCache__PointCloudCache/
 
+# Na SketchUp Notepad: pasted-image cache (purged after 30 days) and baked PDFs. Rebuildable on each PC.
+**/90__UserData__UserFiles/01__AppCache__NotepadImages/
+**/90__UserData__UserFiles/02__AppCache__BakedPdfs/
+
 # Na PainterlyNPR Assets: each project's local NPR cache (GLBs, scene, look) and PainterlyNPR downloaded from GitHub.
 # Rebuildable on each PC.
 **/92__UserProjects__ProjectCache/

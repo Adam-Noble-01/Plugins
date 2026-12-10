@@ -8,6 +8,22 @@
 ## Version History
 
 # ---------------------------------------------------------
+### GLB Builder Utility - Version 2.16.7 - 10-Dec-2026
+#### Always Export `ROT###` and `PIV###` Pivot Markers as Transform-Only Nodes (Even When Tagged `02__DoorHelpers__RotationPivots`)
+
+- On `Harvey__MaxModel__0.3.0__.skp`, both exterior double door assemblies (`ADR001` and `ADR002`) had their `ROT001` and `ROT002` hinge-pivot groups tagged `02__DoorHelpers__RotationPivots` (which is `Glb__FullyExcluded: true` in DataLib and hidden in SketchUp).
+- `DoorObjectHandling` (`Na__DoorHandler__ChildExportDecision`) previously fell through to `tag_in_exclusion_list` for any `ROT` group whose container carried `02__DoorHelpers__RotationPivots`, silently stripping `ROT001` and `ROT002` from `ProposedDoors__MeshModel__.glb` and `ProposedDoors__LineworkModel__.glb`. Without `ROT002`, ValeVision 3D fell back to the ADR origin `[0, 0, 0]`, causing the right-hand French door leaf to swing inward from the left jamb.
+- Added `DOOR_PIV_PREFIX = "PIV"`, `Na__DoorHandler__IsPivotMarker?(entity)`, and Guard 3 (`pivot_marker_forced_transform_only`) in `DoorObjectHandling` (`v2.2.3`) so `ROT###` and `PIV###` direct children of every `ADR` are unconditionally exported as empty transform-only glTF nodes (with geometry and linework extraction skipped so red SketchUp debug helpers can never leak into Mesh or Linework GLBs), regardless of container tag or hidden state.
+
+# ---------------------------------------------------------
+### GLB Builder Utility - Version 2.16.6 - 10-Dec-2026
+#### Force-Export Coupled `MCH__*` Roof-Vent Mechanism Nodes on `Na__Door__Closed` (Including Hidden Retracted Chain Links)
+
+- Animated Vale roof vents (`ADR__RoofVentFixture__*` inside `08__RoofVents` on `23__ProposedBuilding__Roofs`) carry direct `MCH__ETR__*` and `MCH__MAN__*` mechanism follower groups tagged `Na__Door__Closed`. In the closed `0 deg` SketchUp pose, the 15 retracted push-chain links (`MCH__ETR__ChainLink__02` to `16`) carry `group.hidden = true` so they do not clutter the SketchUp viewport while parked inside the motor casing.
+- `DoorObjectHandling` (`Na__DoorHandler__ChildExportDecision` Guard 2) previously only force-exported `Na__Door__Closed` children whose names began with `MOD` (`MOD###__ROT__*`), so `MCH__*` nodes fell through to `return [false, "entity_hidden_in_sketchup"] if entity.hidden?` (and `unless entity.layer.visible?` when `Na__Door__Closed` was toggled off), dropping all 15 retracted chain links from both the Mesh and Linework GLBs.
+- Added `DOOR_MECH_PREFIX = "MCH__"` and `Na__DoorHandler__IsClosedRuntimeMechanism?(entity)`, extending Guard 2 so direct `ADR` children named `MCH__*` on tag `Na__Door__Closed` are force-exported into both Mesh and Linework GLBs alongside `MOD001`, while `ROT001`, `PIV001`, and `PIV002` on `Layer0` continue to export as clean zero-mesh glTF pivot nodes with their internal `02__DoorHelpers__RotationPivots` helper edges stripped.
+
+# ---------------------------------------------------------
 ### GLB Builder Utility - Version 2.16.5 - 01-Dec-2026
 #### A Definition Holding a Door Assembly Is Never Instanced (Openable Cabinet Fronts Animate in Every Copy)
 Adam: "There should be a toggle that allows you to make a cabinet interactive or not. If you make it interactive, you should be able to open doors, slide doors, open drawers, etc." (01-Dec-2026, SK02 Ascott Gardens: the plant store's boiler cupboard and Bedroom 3's wardrobes).

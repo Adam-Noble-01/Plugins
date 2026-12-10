@@ -26,6 +26,107 @@ Parent migration entry: main devlog **Version 0.5.1** (16-Jun-2026).
 # =============================================================================
 
 # Na Noble3d Modelling Tools - Component Editor Tools
+## Version 0.6.13 - 10-Dec-2026 - Send to Notepad: Library Parts in the SketchUp Notepad, and Back to the Gallery
+
+- **What Adam asked for.** "create an api and right click handling to pass a component from my component library to the notebook ... style the chip in the same way as the other and if its clicked it opens the asset browser to that item so there is two way interactivability, on the agent side make it easy for agents to locate the asset being referenced so create a helpful json block etc like the camera tool but to optimise for rapid asset id and retrieval". Built in one session, without WORKERs.
+- **Send to Notepad (right-click, Gallery and Index).** Third in both menus, after the two inserts, with its own icon (a spiral pad with an arrow going in, `UiIcons__DialogIcons/Icon__ComponentEditor__SendToNotepad__.svg`; 49 icons now).
+  - The page sends the entry's path and the Gallery's own 2D verdict (`na_componenteditortools_send_to_notepad`). Ruby builds the record and hands it to the Notepad: `Na__SketchUpNotepad::Na__LibraryAsset.Na__LibraryAsset__Insert` (Notepad 1.0.3), which shows it as one card.
+  - The status line says whether it went. A Notepad that is not loaded, or a part not in the library the Gallery read last, is said plainly.
+- **The record agents read (`13__AssetLink`, new).** `Na__AssetLink__Record(entry, hints)` writes, in this order:
+  - `SketchUp__LibraryAsset__Record`: the code without its trailing underscores, the name (gallery name, else the definition without its code), definition, category, type, 2D (true, false or null), description, file name, path inside the library, full path, the SketchUp that saved it, library root, set, folder, the thumbnail path (only if the file exists) and when it was sent;
+  - `..AssetLibraryGet` and `..AssetLibraryBrowse`: the SketchUp MCP `asset_library` arguments that read it in one call (get by the path inside the library; browse by the code in its set);
+  - `..ComponentPlace`: the `component_place` arguments (the full path and a name);
+  - `..AgentNote`: one sentence on using them, and that the paths are this PC's.
+- **Back to the Gallery (the Notepad card's click).** `Na__AssetLink__Reveal(ref)` finds the entry by path, then path inside the library, then code, file name and definition name, so a path beats an old duplicate that shares its code. It sets the Gallery tab, then opens the dialog or brings it forward.
+  - An open window gets the reveal at once (`Na__ComponentEditorTools__RevealAsset`).
+  - A new window: Ruby keeps the reveal and the page asks for it once it has loaded (`na_componenteditortools_take_pending_reveal`), so nothing is pushed into a page still loading. One older than a minute is dropped.
+  - The Gallery leaves the landing page, clears the search and the folder, sets the part's category and type (and 2D, for a 2D part), draws far enough to reach it, scrolls it to the middle and rings it: a steady blue ring with three soft pulses over 2.6 s, shown whether or not Windows asks for reduced motion. It stays armed for 2.5 s, so the tab's own refresh cannot lose it; any filter, search, 2D or Home change cancels it.
+  - A part not in the library: the Gallery searches for its code or name, and the status line says so.
+- **Files.**
+  - New: `13__AssetLink/Na__ComponentEditorTools__AssetLink__Main__.rb`, `tests/asset_link_unit.rb.test`, `tests/asset_link_page_check.py` and the icon.
+  - Changed: `01__AppCore/...AppCore__Main__.rb` (require), `...DialogManager__.rb` (two callbacks and `Na__ComponentEditorTools__LibraryData`, the library read last, from memory or its disk copy), `05__UserInterface/...UiBridge__.js`, `...Tab__Gallery__.js`, `...Tab__Index__.js` and `...Styles__Gallery__.css`.
+- **Validation.**
+  - `tests/asset_link_unit.rb.test`: 67 of 67, the whole round trip included through the REAL Notepad module: the block it writes, its JSON read back, the card's reveal and the Gallery's push, a Notepad still loading. Four planted faults (code before path, open and closed windows swapped, waiting blocks at the caret, the heading words) each fail it.
+  - `tests/asset_link_page_check.py`, the real page in headless Edge with the real 771-entry library result: 19 of 19. The menu item is third with its icon; the path and 2D are sent from the Gallery and the Index; the landing page gives way; the card is drawn, ringed, in view, and the ring goes after its pulses; a 2D part turns 2D on; a missing part is searched by its code; a new window asks once and opens on the Gallery; no page errors.
+  - The module's suites: syntax 30 files, advanced 31, detail library 34, MCP operations 102, placement 95, placement bridge 7. `tests/standards_unit.rb.test` still stops at "32 real material recipes loaded", as before; `tests/standards_ui.test.js` needs jsdom, which this PC does not have.
+  - `su_ruby.py syntax` (Ruby 3.2.2) and `su_lint.py` clean (0 errors, 0 warnings); `node --check` on every changed script.
+
+### Validation Checklist
+- [ ] Restart SketchUp (the Notepad has no Reload Plugin Data of its own, and reads its part and file lists once), then open the Notepad and the Component Editor's Gallery.
+- [ ] Right-click a gallery card: Send to Notepad is third, with its icon. Click it: an Asset card appears at the Notepad's caret, and the Gallery's status line says it was sent.
+- [ ] Close the Notepad and send another: the Notepad opens and the card goes at the end of the note.
+- [ ] The same from the Index tab's right-click menu.
+- [ ] Click the Asset card in the Notepad: the Gallery opens on that component, ringed. Then try it with the Component Editor closed.
+- [ ] The card's Open button shows the JSON, and its "Show in component library" does the same as the click.
+
+Status: IMPLEMENTED - NOT YET VERIFIED IN SKETCHUP 2027
+
+# Na Noble3d Modelling Tools - Component Editor Tools
+## Version 0.6.12 - 10-Dec-2026 - Gallery Upgrade: Landing Page, Nested Filters, 2D Hidden by Default, SVG Icons on Every Button
+
+- **What Adam asked for.** "update the component gallery in na componenet editor tools": SVG icons on every button, "a better filters UI", 2D assets filtered out "unless untoggled", and a new landing page, "first card = All then do building parts, then fixtures by rooms then furniture by rooms, then vale stuff etc", with search and All going to the gallery grid "(but with 2d pre filtered unless toggled off)". The filters to copy the ValeVision Gallery's "filtering nested menu and its animations", because "the dropdowns are so slow and pinfull".
+- **How it was made.** A MANAGER session with two graphic designer WORKERs (button icons, landing cards), an ASSISTANT researching the ValeVision Gallery's filters (read only) and a VALIDATOR (gates V1 to V6). Their contract, board, notes, research and error console are in `95__DevReports/`.
+- **Landing page (new, `Gallery__Landing__.js`).**
+  - All Components first, with its count and how many 2D assets are hidden.
+  - Then Building Parts, Fixtures by Room, Furniture by Room, Vale Garden Houses, the other taxonomy categories, any extra data category A to Z, and Unclassified.
+  - One card per type that holds components, each with its own picture and count. A type that holds only 2D assets shows dimmed, with "N in 2D".
+  - A card opens the grid filtered to it; "See all" opens the whole category; typing in the search opens the grid; Home comes back.
+- **Filters (new, `Gallery__FilterPanel__.js`), in place of the three dropdowns.**
+  - The ValeVision funnel toggle with its own motion: the label folds over 0.3 s and fades over 0.2 s; the panel opens over 0.3 s (ease) with a 0.25 s fade.
+  - Inside, nested one-click lists: Categories with their types, and Library folders as set, section and series. Each choice shows how many components it would give, with the other filters applied.
+  - Picking a category clears its type, picking a type sets its category, and a second click clears a choice.
+  - Chips under the title show what is on (with Clear all), the toggle's badge counts them, and Escape or a click outside closes the panel.
+  - The ValeVision Gallery's own drawer holds plain dropdowns, so the nesting, counts and chips are new here (the researcher's proposal, section 6.2).
+- **2D hidden by default.** The 2D switch in the gallery toolbar is off every time the dialog opens and is never saved.
+  - 2D means: a folder named `...2dAssets` or ending `__2D`; a file name part `2D`, `Plan2D`, `Elevation2D` or `Section2D`; or a type with "2D" in it. Names such as `FloorShaker2Drawer` stay in.
+  - On the 30-Nov library cache that hides 231 of 771: 208 in `Na__CoreLib__2dAssets`, 3 site vegetation and 20 entourage people.
+  - The grid's header says how many are hidden. A grid left empty by the switch offers "Show N 2D assets".
+- **Search.** Every word must match one of: the code, gallery name, definition name, file name, description, category or type. It runs 120 ms after typing, and Escape clears it.
+- **Icons on every button.** 48 house line icons in `UiIcons__DialogIcons/Icon__ComponentEditor__<Id>__.svg`.
+  - Ruby reads them (`na_componenteditortools_get_icons`, `Na__ComponentEditorTools__IconSet`) and `Na__ComponentEditorTools__UiIcons__.js` puts them inline, so CSS colours them: navy on white, white on the blue active state (plugin skill L071).
+  - The tabs are icon-led: the active tab also shows its name, and every name is in the tooltip and the aria-label (plugin skill L070).
+  - The page's own 30 buttons have icons, and so do the Index and Settings rows, Copy Stats, Monitor Selection, the context menu and the Advanced editor's row buttons.
+- **Card pictures.** 53 illustrations in `UiIcons__GalleryCards/Card__<Category>__<Type>__.svg`, drawn in the house line style from the library's own families where they exist (the range cooker, the pedestal sink, the scroll-arm sofa, Vale's column, finial and hopper). Home Office borrows Office. A type without its own picture borrows the nearest one, or else Generic.
+- **The 260-character path limit (found and fixed in this version).**
+  - With the first, longer folder names, the dialog's browser could not open 17 cards with paths of 260 to 273 characters (`net::ERR_FILE_NOT_FOUND`), so they showed the plain picture. The icons were only 5 characters inside the limit.
+  - Both folders and the card names were shortened, so every icon and card path is now 235 characters or fewer.
+  - The icon reader skips and names any icon over the limit, instead of losing the whole set (plugin skill L187).
+- **Smaller changes.**
+  - A click on a button's icon or label lands on the button, which keeps the four delegated "Enable Monitor Selection" buttons working (L188).
+  - In a narrow dialog the gallery tools wrap onto their own line, and the grid's header stays pinned while scrolling.
+- **Found in passing, not changed.** The main stylesheet `Na__ComponentEditorTools__Styles__.css`, untouched by this version, uses three colours it never defines: `--naComponentEditor_TabPanel` (line 686), `--naComponentEditor_Muted` (lines 1477, 1514 and 1649) and `--naComponentEditor_BgAlt` (line 1519). Those lines draw with no background, or in the normal text colour instead of the muted one. The fix is three definitions in its `:root` block, left for Adam to decide. The new gallery styles use only defined colours, and none of ValeVision's (its `--Vale_BorderMedium` is undefined there too, so its own borders never draw).
+- **Files.**
+  - New in `05__UserInterface/`: `Na__ComponentEditorTools__UiIcons__.js`, `...Gallery__Landing__.js`, `...Gallery__FilterPanel__.js`, `...Styles__Icons__.css` and `...Styles__Gallery__.css`.
+  - New folders: `UiIcons__DialogIcons` (48) and `UiIcons__GalleryCards` (53).
+  - Changed: `...UiLayout__.html`, `...Tab__Gallery__.js` (rewritten), `...Tab__Index__.js`, `...Tab__Settings__.js`, `...Tab__Advanced__.js`, `...GeometryClipboard__.js`, `...UiBridge__.js`, `01__AppCore/...DialogManager__.rb` and `...PathResolver__.rb`.
+  - The Index tab's own filters are unchanged.
+- **Validation.**
+  - The page driven offline in headless Edge (Playwright) with the real 771-entry cache:
+    - 540 shown with 231 2D hidden;
+    - Bathroom Fixtures 142, or 212 with 2D on (70 badged 2D);
+    - People offers "Show 20 2D assets", and showing them gives 20;
+    - the folder Vale Garden Houses, Columns gives 40, and the search "sofa" gives 71;
+    - Escape and a click outside close the panel, and the grid's header stays pinned after a 900 px scroll;
+    - 156 of 156 icon holders painted, every visible button on all 8 tabs and all 3,859 Index row buttons have their icons;
+    - no failed file loads, no page errors.
+  - VALIDATOR gates V1 to V6 PASS: icons, cards, the 20-Series copies, code, the page, and the module's suites. Its path-length FAIL was raised at 12:34 and closed at 12:41.
+  - `tests/standards_unit.rb.test` still stops at "32 real material recipes loaded", as it did before this job.
+  - `su_ruby.py syntax` and `su_lint.py` clean on both Ruby files (0 errors, 0 warnings), and `node --check` clean on every changed script.
+
+### Validation Checklist
+- [ ] Reload Plugin Data (Settings, Reload Plugin), then open the Gallery tab.
+- [ ] The landing page lists All Components, then Building Parts, Fixtures by Room, Furniture by Room and Vale Garden Houses, every card with its own picture (none with the plain cube except "Other").
+- [ ] Bathroom Fixtures opens the grid with 142 and no 2D; the 2D switch shows all 212.
+- [ ] Close and reopen the dialog: the 2D switch is off again.
+- [ ] Filters: open, expand Fixtures by Room, pick a type, and check the chip and the badge; Escape and a click outside close it.
+- [ ] Type a word in the search on the landing page: the grid opens with the matches; Home goes back.
+- [ ] Every tab shows its icon, the active tab its name too, and hovering shows each name.
+- [ ] Right-click a card: the menu items have icons, and Insert At Cursor places it.
+- [ ] The Ruby Console shows no "[Na__ComponentEditorTools] Icon ... skipped" line.
+
+Status: IMPLEMENTED - NOT YET VERIFIED IN SKETCHUP 2027
+
+# Na Noble3d Modelling Tools - Component Editor Tools
 ## Version 0.6.11 - 04-Dec-2026 - Two-Way 06__Profiles Export, ProfileSweepInstance Assemblies & Governance Defaults
 
 - **What changed.** Extended `12__McpOperations/Na__ComponentEditorTools__McpOperations__DetailLibrary__.rb` (`Na__McpDetailLibrary`) and `Main__.rb` (`1.1.0`) for Object Library 2.2 (`06__Profiles` and `ProfileSweepInstance` roof/lantern members):

@@ -1,0 +1,208 @@
+# NA SKETCHUP NOTEPAD - DEV TESTS - AGENT CAPTURE (offline Ruby suite, 55 checks)
+# Run from the plugin skill folder (never named .rb: Reload Plugin Data would load it):
+#   python scripts/su_ruby.py run "<this file>" --harness assets/offline-ruby-harness --modules-root "<Plugins>/Na__SketchUpNotepad__Modules__"
+load File.join($NA_HARNESS_DIR, 'doubles.rb')
+require 'json'
+
+module Sketchup
+    class << self
+        attr_accessor :status_text
+    end
+end
+
+# ---- stand-ins -------------------------------------------------------------
+class TCam
+    attr_accessor :eye, :target, :up, :persp, :fov, :height, :aspect_ratio, :image_width, :focal_length, :is2d, :fih
+    def initialize(eye, target, up, persp: true, fov: 35.0, height: 200.0, aspect: 0.0, fih: nil)
+        @eye, @target, @up, @persp, @fov, @height, @aspect_ratio = eye, target, up, persp, fov, height, aspect
+        @image_width = 36.0; @focal_length = 57.0; @is2d = false; @fih = fih
+    end
+    def perspective?; @persp; end
+    def direction; (@target - @eye).normalize; end
+    def yaxis; d = direction; x = d.cross(Geom::Vector3d.new(0, 0, 1)); x = Geom::Vector3d.new(1, 0, 0) if x.length < 1e-9; x.normalize.cross(d).normalize; end
+    def fov_is_height?; @fih.nil? ? @aspect_ratio.zero? : @fih; end
+    def is_2d?; @is2d; end
+end
+class TView
+    attr_accessor :camera
+    def initialize(c); @camera = c; end
+    def vpwidth; 1600; end
+    def vpheight; 900; end
+end
+class TPage
+    attr_accessor :name, :camera, :use_cam
+    def initialize(n, c, use = true); @name, @camera, @use_cam = n, c, use; end
+    def use_camera?; @use_cam; end
+end
+class TPages
+    attr_accessor :selected_page
+end
+class TSel
+    def initialize(list); @list = list; end
+    def to_a; @list; end
+end
+class TModel
+    attr_accessor :active_view, :pages, :title, :path, :selection
+    def initialize(view); @active_view = view; @pages = TPages.new; @title = 'Abbasi 64589'; @path = 'D:\\Jobs\\Abbasi.skp'; @selection = TSel.new([]); end
+end
+class TDialog
+    attr_reader :callbacks, :scripts
+    def initialize; @callbacks = {}; @scripts = []; end
+    def add_action_callback(name, &b); @callbacks[name] = b; end
+    def execute_script(s); @scripts << s; end
+end
+
+P = ->(x, y, z) { Geom::Point3d.new(x.mm, y.mm, z.mm) }
+V = ->(x, y, z) { Geom::Vector3d.new(x, y, z) }
+
+load File.join($NA_MODULES_ROOT, '02__Src__AppModules', '60__System__AgentCapture', 'Na__SketchUpNotepad__AgentCapture__Main__.rb')
+AC = Na__SketchUpNotepad::Na__AgentCapture
+
+# ---- 1. perspective, scene matches --------------------------------------------
+cam   = TCam.new(P.(-5000, -8000, 1700), P.(1200, 300, 900), V.(0, 0, 1))
+model = TModel.new(TView.new(cam))
+page  = TPage.new('Scene 03 - Garden View', TCam.new(P.(-5000, -8000, 1700), P.(1200, 300, 900), V.(0, 0, 1)))
+model.pages.selected_page = page
+rec = AC.Na__AgentCapture__CameraRecord(model)
+r   = rec['SketchUp__CameraCapture__Record']
+vs  = rec['SketchUp__CameraCapture__ViewSet']
+check('eye in world mm',            r['Camera__EyeMm'] == [-5000.0, -8000.0, 1700.0])
+check('target in world mm',         r['Camera__TargetMm'] == [1200.0, 300.0, 900.0])
+check('projection perspective',     r['Camera__Projection'] == 'perspective')
+check('fov reported',               r['Camera__FovDeg'] == 35.0)
+check('no ortho height in persp',   r['Camera__OrthoHeightMm'].nil?)
+check('scene name',                 r['Scene__Name'] == 'Scene 03 - Garden View')
+check('scene matches',              r['Scene__MatchesView'] == true)
+check('view size',                  r['View__WidthPx'] == 1600 && r['View__HeightPx'] == 900)
+check('view_set has fov not ortho', vs.key?('fov') && !vs.key?('ortho_height') && vs['perspective'] == true)
+check('view_set eye = record eye',  vs['eye'] == r['Camera__EyeMm'])
+dist = Math.sqrt(6200**2 + 8300**2 + 800**2)
+check('distance mm',                near(r['Camera__DistanceMm'], dist, 0.06))
+check('direction unit',             near(Math.sqrt(r['Camera__Direction'].map { |v| v * v }.sum), 1.0, 1e-5))
+check('vertical fov = fov (height)', r['Camera__VerticalFovDeg'] == 35.0)
+
+# ---- 2. view moved since the scene ------------------------------------------
+cam.eye = P.(-5000, -8000, 1702)       # 2 mm up: beyond the 1 mm tolerance
+r2 = AC.Na__AgentCapture__CameraRecord(model)['SketchUp__CameraCapture__Record']
+check('moved view does not match',  r2['Scene__MatchesView'] == false)
+check('moved note says live view',  r2['Scene__MatchNote'].include?('moved'))
+cam.eye = P.(-5000, -8000, 1700.5)     # half a mm: still the scene
+check('within tolerance matches',   AC.Na__AgentCapture__CameraRecord(model)['SketchUp__CameraCapture__Record']['Scene__MatchesView'] == true)
+cam.eye = P.(-5000, -8000, 1700)
+cam.fov = 40.0
+check('fov change does not match',  AC.Na__AgentCapture__CameraRecord(model)['SketchUp__CameraCapture__Record']['Scene__MatchesView'] == false)
+cam.fov = 35.0
+
+# ---- 3. scene without a camera, no scenes --------------------------------------
+page.use_cam = false
+r3 = AC.Na__AgentCapture__CameraRecord(model)['SketchUp__CameraCapture__Record']
+check('scene not using camera',     r3['Scene__UsesCamera'] == false && r3['Scene__MatchesView'].nil?)
+page.use_cam = true
+model.pages.selected_page = nil
+r4 = AC.Na__AgentCapture__CameraRecord(model)['SketchUp__CameraCapture__Record']
+check('no scene: name nil',         r4['Scene__Name'].nil? && r4['Scene__MatchesView'].nil?)
+check('no scene: heading',          AC.Na__AgentCapture__CameraResult(model)['text'].start_with?('#### Camera Capture: no scene'))
+
+# ---- 4. parallel camera ------------------------------------------------------
+pcam   = TCam.new(P.(0, -20000, 1500), P.(0, 0, 1500), V.(0, 0, 1), persp: false, height: 6000.mm)
+pmodel = TModel.new(TView.new(pcam))
+pr     = AC.Na__AgentCapture__CameraRecord(pmodel)
+check('parallel projection',        pr['SketchUp__CameraCapture__Record']['Camera__Projection'] == 'parallel')
+check('ortho height mm',            pr['SketchUp__CameraCapture__Record']['Camera__OrthoHeightMm'] == 6000.0)
+check('no fov in parallel',         pr['SketchUp__CameraCapture__Record']['Camera__FovDeg'].nil? && pr['SketchUp__CameraCapture__Record']['Camera__FocalLengthMm'].nil?)
+check('view_set ortho_height',      pr['SketchUp__CameraCapture__ViewSet']['ortho_height'] == 6000.0 && !pr['SketchUp__CameraCapture__ViewSet'].key?('fov') && pr['SketchUp__CameraCapture__ViewSet']['perspective'] == false)
+pmodel.pages.selected_page = TPage.new('Front Elevation', TCam.new(P.(0, -20000, 1500), P.(0, 0, 1500), V.(0, 0, 1), persp: false, height: 6000.mm))
+check('parallel scene matches',     AC.Na__AgentCapture__CameraRecord(pmodel)['SketchUp__CameraCapture__Record']['Scene__MatchesView'] == true)
+pcam.height = 6100.mm
+check('parallel zoom breaks match', AC.Na__AgentCapture__CameraRecord(pmodel)['SketchUp__CameraCapture__Record']['Scene__MatchesView'] == false)
+pmodel.pages.selected_page.camera = TCam.new(P.(0, -20000, 1500), P.(0, 0, 1500), V.(0, 0, 1), persp: true)
+check('projection change no match', AC.Na__AgentCapture__CameraRecord(pmodel)['SketchUp__CameraCapture__Record']['Scene__MatchesView'] == false)
+
+# ---- 5. horizontal fov and degenerate up ---------------------------------------
+hcam = TCam.new(P.(0, 0, 0), P.(1000, 0, 0), V.(0, 0, 1), fov: 60.0, aspect: 16.0 / 9.0)
+hr   = AC.Na__AgentCapture__CameraRecord(TModel.new(TView.new(hcam)))['SketchUp__CameraCapture__Record']
+expected = 2.0 * Math.atan(Math.tan(30.0 * Math::PI / 180) / (16.0 / 9.0)) * 180 / Math::PI
+check('fov is width',               hr['Camera__FovIsHeight'] == false)
+check('vertical fov from width',    near(hr['Camera__VerticalFovDeg'], expected, 1e-3))
+dcam = TCam.new(P.(0, 0, 5000), P.(0, 0, 0), V.(0, 0, 1))          # looking straight down: up parallel to direction
+dr   = AC.Na__AgentCapture__CameraRecord(TModel.new(TView.new(dcam)))['SketchUp__CameraCapture__Record']
+up   = dr['Camera__Up']
+check('degenerate up replaced',     near(Math.sqrt(up.map { |v| v * v }.sum), 1.0, 1e-5) && up != [0.0, 0.0, 1.0])
+check('no negative zero',           !Na__SketchUpNotepad::Na__JsonHouseStyle.Na__Json__Dump(dr).include?('-0.0'))
+
+# ---- 6. house JSON ---------------------------------------------------------------
+txt  = AC.Na__AgentCapture__CameraResult(model)['text']
+json = txt[/```json\n(.*)\n```/m, 1]
+check('fenced json present',        !json.nil?)
+parsed = (JSON.parse(json) rescue nil)
+check('fenced json parses',         parsed.is_a?(Hash) && parsed.keys.length == 3)
+rec_lines = json.split('"SketchUp__CameraCapture__ViewSet"').first.lines.select { |l| l.start_with?('        "') }
+cols = rec_lines.map { |l| l.index(' : ') }.uniq
+check('inner colons line up',       cols.length == 1)
+check('blank line between roots',   json.include?("},\n\n    \"SketchUp__CameraCapture__ViewSet\""))
+check('agent note names view_set',  parsed && parsed['SketchUp__CameraCapture__AgentNote'].include?('view_set'))
+
+# ---- 7. objects for agents -------------------------------------------------------
+o = AC.Na__AgentCapture__ObjectResult(model)
+check('no outliner: clear message', o['ok'] == false && o['message'].include?('not loaded'))
+module Na__AgentOutliner
+    module Na__CopyForAgent
+        def self.Na__CopyForAgent__Targets(model); model.selection.to_a; end
+        def self.Na__CopyForAgent__Text(model, targets); "SketchUp Agent Outliner: #{targets.length} objects\n1. Wall - Front   [Group, id 4211]\nUse the ids with the SketchUp MCP."; end
+    end
+end
+o = AC.Na__AgentCapture__ObjectResult(model)
+check('nothing selected: message',  o['ok'] == false && o['message'].include?('select a group'))
+model.selection = TSel.new([:a, :b])
+o = AC.Na__AgentCapture__ObjectResult(model)
+check('objects: ok',                o['ok'] == true && o['text'].start_with?('#### Objects for Agents: 2 objects'))
+check('objects: outliner text used', o['text'].include?("```text\nSketchUp Agent Outliner: 2 objects") && o['text'].end_with?("MCP.\n```"))
+module Na__AgentOutliner::Na__CopyForAgent
+    def self.Na__CopyForAgent__Text(_m, _t); "has ``` a fence\nand ```` four"; end
+end
+check('longer fence when needed',   AC.Na__AgentCapture__ObjectResult(model)['text'].include?("`````text\n"))
+
+# ---- 7b. JSON writer options ---------------------------------------------------
+JH = Na__SketchUpNotepad::Na__JsonHouseStyle
+words = { 'CustomDictionary__Meta' => { 'Meta__FileName' => 'x.json', 'Meta__Version' => '0.0.1' }, 'CustomDictionary__Words' => %w[orangery cill mullion] }
+one = JH.Na__Json__Dump(words, scalar_lists: :one_per_line)
+check('one per line: each word its own line', one.include?("[\n        \"orangery\",\n        \"cill\",\n        \"mullion\"\n    ]"))
+check('one per line parses back',             JSON.parse(one) == words)
+check('default keeps lists inline',           JH.Na__Json__Dump(words).include?('["orangery", "cill", "mullion"]'))
+hug = JH.Na__Json__Dump(words, pad_root_keys: false)
+check('root keys can hug their colon',        hug.include?("    \"CustomDictionary__Words\": [") && hug.include?("\"Meta__FileName\" : "))
+check('blank line between root blocks',       one.include?("},\n\n    \"CustomDictionary__Words\""))
+check('bad option refused',                   (begin; JH.Na__Json__Dump(words, scalar_lists: :wrong); false; rescue ArgumentError; true; end))
+check('nested empty containers',              JSON.parse(JH.Na__Json__Dump({ 'A' => {}, 'B' => [] })) == { 'A' => {}, 'B' => [] })
+check('unicode and quotes escaped',           JSON.parse(JH.Na__Json__Dump({ 'K' => "Adam's \"cill\" \u00e9" }))['K'] == "Adam's \"cill\" \u00e9")
+
+# ---- 8. bridge (through CORE's DialogManager, stood in for here) -------------------
+module Na__SketchUpNotepad
+    module Na__DialogManager
+        class << self
+            attr_accessor :model, :js
+            def Na__Dialog__AddCallback(dialog, name, &block)
+                dialog.add_action_callback(name) { |_ctx, raw = nil| block.call(raw ? JSON.parse(raw) : {}) }
+            end
+            def Na__Dialog__CallJs(target, payload); (@js ||= []) << [target, JSON.parse(JSON.generate(payload))]; true; end
+            def Na__Dialog__Model; @model; end
+        end
+    end
+end
+DM  = Na__SketchUpNotepad::Na__DialogManager
+dlg = TDialog.new
+AC.register_callbacks(dlg)
+check('two callbacks',               dlg.callbacks.keys.sort == %w[Na__Notepad__Capture__Camera Na__Notepad__Capture__Object])
+$NA_MODEL = TModel.new(TView.new(TCam.new(P.(0, 0, 0), P.(1, 0, 0), V.(0, 0, 1))))    # <-- active_model: NOT the page's model
+DM.model  = model
+dlg.callbacks['Na__Notepad__Capture__Camera'].call(nil, '{"kind":"camera"}')
+target, payload = DM.js.last
+check('answer goes to onResult',     target == 'Na__Notepad.Capture.onResult')
+check('answer payload ok',           payload['ok'] == true && payload['kind'] == 'camera')
+check('uses the page model, not active_model', payload['text'].include?('"Camera__EyeMm"           : [-5000.0, -8000.0, 1700.0]'))
+check('status bar told',             Sketchup.status_text.to_s.include?('inserted'))
+DM.model = nil
+dlg.callbacks['Na__Notepad__Capture__Object'].call(nil, nil)
+check('no model: graceful',          DM.js.last[1]['ok'] == false && DM.js.last[1]['message'].include?('no model'))
+
+puts "#{$NA_PASS} passed, #{$NA_FAIL} failed"

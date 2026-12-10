@@ -10,8 +10,12 @@
         if (className) item.className = className;
         return item;
     }
-    function button(text, handler) {
+    // icon (0.6.12): an id from UiIcons__DialogIcons, shown beside the words
+    function button(text, handler, icon) {
         var b = node('button', text, 'naComponentEditor__Button');
+        if (icon && typeof window.Na__ComponentEditorTools__SetButtonContent === 'function') {
+            window.Na__ComponentEditorTools__SetButtonContent(b, icon, text);
+        }
         b.type = 'button'; b.disabled = busy; b.addEventListener('click', handler); return b;
     }
     function status(message, error) {
@@ -58,7 +62,7 @@
         var apply = button(kind === 'tags' ? 'Retag all uses' : 'Swap all uses', function () {
             if (!select.value) return;
             request(kind === 'tags' ? 'retag_ssot' : 'swap_material_ssot', { id: row.id, existing_name: row.name, standard_key: select.value });
-        });
+        }, kind === 'tags' ? 'Tags' : 'Materials');
         function selectionChanged() {
             standardChoices[row.id] = select.value;
             var entry = standards.find(function (item) { return item.key === select.value; });
@@ -102,7 +106,7 @@
                 var swatch = node('span', '', 'naAdvanced__Swatch'); swatch.style.backgroundColor = row.color; title.prepend(swatch);
             }
             card.append(title, node('p', detail(row)));
-            card.appendChild(button('Edit', function () { editorOpen = true; renderList(); controls(); var input = document.getElementById('na-advanced-name-' + row.id); if (input) { input.focus(); input.scrollIntoView({ block: 'nearest' }); } }));
+            card.appendChild(button('Edit', function () { editorOpen = true; renderList(); controls(); var input = document.getElementById('na-advanced-name-' + row.id); if (input) { input.focus(); input.scrollIntoView({ block: 'nearest' }); } }, 'Edit'));
             el('list').appendChild(card);
             if (!editorOpen) return;
             var edit = node('div', undefined, 'naAdvanced__EditRow');
@@ -116,10 +120,10 @@
             input.addEventListener('input', function () { drafts[row.id] = input.value; });
             label.appendChild(input); edit.appendChild(label);
             var actions = node('div', undefined, 'naAdvanced__Actions');
-            var save = button('Save', function () { request('rename', { id: row.id, existing_name: row.name, name: input.value }); });
+            var save = button('Save', function () { request('rename', { id: row.id, existing_name: row.name, name: input.value }); }, 'SaveFile');
             save.dataset.protected = String(!!row.default); actions.appendChild(save);
             if (kind === 'tags') {
-                var remove = button('Delete → Untagged', function () { request('delete_tag', { id: row.id, existing_name: row.name }); });
+                var remove = button('Delete → Untagged', function () { request('delete_tag', { id: row.id, existing_name: row.name }); }, 'Delete');
                 remove.dataset.protected = String(!!row.default); actions.appendChild(remove);
             }
             if (row.default) edit.appendChild(node('small', 'SketchUp default tag — protected'));

@@ -1,0 +1,93 @@
+/* =============================================================================
+   NA SKETCHUP NOTEPAD - VIEW AND SHARE TAB STYLES
+   =============================================================================
+
+   FILE       : Na__SketchUpNotepad__Style__ShareTab__.css
+   AUTHOR     : Adam Noble / Noble Architecture
+   PURPOSE    : The View & Share tab's bar (Copy All, Bake to PDF, status) and
+                the frame of its rendered view. The rendered document itself is
+                styled by MARKDOWN's Na__SketchUpNotepad__Style__RenderedDocument__.css
+                (scoped to .Na__Notepad__Rendered), which the PDF uses too.
+
+   Colours fall back to the 1.0.0 Noble Architecture palette when CORE's
+   variables are not on :root.
+   ============================================================================= */
+
+
+/* ========================== PANEL ========================== */
+.Na__Notepad__Share__Panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;                                                               /* Lets the view scroll inside the panel */
+    height: 100%;
+}
+
+.Na__Notepad__Share__Panel[hidden] {
+    display: none;                                                               /* display:flex beats [hidden] otherwise */
+}
+
+
+/* ========================== BAR ========================== */
+.Na__Notepad__Share__Bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    flex: 0 0 auto;
+    padding-bottom: 10px;
+}
+
+.Na__Notepad__Share__Button {
+    margin-top: 0;                                                               /* CORE's .na-notepad__button gives the look */
+}
+
+.Na__Notepad__Share__Button:disabled {
+    opacity: 0.55;
+    cursor: progress;
+    box-shadow: none;
+}
+
+.Na__Notepad__Share__Status {
+    flex: 1 1 160px;
+    min-width: 0;
+    font-size: 9.5pt;
+    font-style: italic;
+    color: var(--na-text-muted, #666666);
+    text-align: right;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;                                                         /* Full message in the hover title */
+}
+
+.Na__Notepad__Share__Status--Error {
+    color: #a33a2c;
+    font-style: normal;
+}
+
+
+/* ========================== RENDERED VIEW ========================== */
+.Na__Notepad__Share__View {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 18px 22px;
+    box-sizing: border-box;
+    background: #ffffff;
+    border: 1px solid var(--na-border-color, #d0d0d0);
+    border-radius: var(--na-border-radius, 4px);
+    user-select: text;                                                           /* Read-only, but text can be selected */
+}
+
+.Na__Notepad__Share__Empty {
+    color: var(--na-text-muted, #666666);
+    font-style: italic;
+}
+
+.Na__Notepad__Share__Plain {
+    margin: 0;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    font-family: 'Open Sans', 'Segoe UI', sans-serif;
+    font-size: 10.5pt;
+    color: var(--na-text-secondary, #444444);
+}

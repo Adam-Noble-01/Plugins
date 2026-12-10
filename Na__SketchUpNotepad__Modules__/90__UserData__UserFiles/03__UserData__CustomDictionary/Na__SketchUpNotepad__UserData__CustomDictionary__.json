@@ -1,0 +1,29 @@
+{
+    "Na__SketchUpNotepad__CustomDictionary__Meta": {
+        "Meta__FileName"    : "Na__SketchUpNotepad__UserData__CustomDictionary__.json",
+        "Meta__Description" : "My Dictionary: Adam's own words for the SketchUp Notepad's British English spellcheck, the ones it should accept that its dictionary and the starter list (05__Data__Dictionaries) do not know. Read and written by 20__System__SpellCheck. Tracked by git, so the words travel to every PC.",
+        "Meta__Version"     : "0.0.1",
+        "Meta__Created"     : "10-Dec-2026",
+        "Meta__Author"      : "Adam Noble - Noble Architecture",
+        "Meta__HowItWorks"  : "The notepad checks every word against a British English dictionary (-ise spellings) and underlines the ones it does not know. A word listed here, or in the starter list, is never underlined. Right-click an underlined word for suggestions, Add to My Dictionary, or Ignore (until the notepad closes).",
+        "Meta__HowToAdd"    : "In the notepad: right-click an underlined word and choose Add to My Dictionary; it lands in the AddedInTheApp group, which the notepad keeps in alphabetical order and is the only group it writes to. By hand: put the word in My Words (or any group of your own), one to a line, spelt and capitalised as it should be written. The same layout as ValeVision's ValeVision__UserSpellings__.json, so groups can be copied between the two.",
+        "Meta__Matching"    : "A word is accepted in any case (VELUX, Velux, velux), with 's after it (Velux's) and with a plural s or es (rooflights for rooflight). An entry of several words (Farrow & Ball) accepts each of its words. A word is letters and digits, with an apostrophe inside it if it needs one."
+    },
+
+    "Na__SketchUpNotepad__CustomDictionary__UpdatedIso": "2026-12-10T00:00:00.000Z",
+
+    "Na__SketchUpNotepad__CustomDictionary__Groups": [
+        {
+            "Group__Key"   : "MyWords",
+            "Group__Title" : "My Words",
+            "Group__Note"  : "Words added by hand. The notepad reads this group and never writes to it.",
+            "Group__Words" : []
+        },
+        {
+            "Group__Key"   : "AddedInTheApp",
+            "Group__Title" : "Added in the Notepad",
+            "Group__Note"  : "Words added from the notepad with Add to My Dictionary. The notepad keeps this group in alphabetical order and only ever writes here; move a word into a group above whenever you like.",
+            "Group__Words" : []
+        }
+    ]
+}

@@ -1,0 +1,292 @@
+/* =============================================================================
+   NA SKETCHUP NOTEPAD - BLOCK VIEWER STYLESHEET
+   =============================================================================
+
+   FILE       : Na__SketchUpNotepad__Style__BlockViewer__.css
+   AUTHOR     : Noble Architecture
+   PURPOSE    : The panel a note card opens: header, source editor and JSON
+                check line, the picture view and caption, the confirm strip
+                and the button row
+   CREATED    : 10-Dec-2026
+
+   DESCRIPTION:
+   - Built on Style__Main__.css's variables and its na-notepad__button, so the
+     panel looks like the rest of the app; calm and slim.
+   - The panel covers the Notes panel only (the tab bar stays in view). The
+     Notes panel is made a positioning frame only while the viewer is open,
+     through the class the viewer adds and takes away.
+   ============================================================================= */
+
+
+/* REGION | Variables --------------------------------------------------------- */
+
+:root {
+    --na-viewer-code-font      : 'Cascadia Mono', Consolas, 'Courier New', monospace;
+    --na-viewer-code-size      : 9.5pt;
+    --na-viewer-code-surface   : #fbfbfa;
+    --na-viewer-quiet-surface  : #ffffff;
+    --na-viewer-quiet-hover    : #eeeeec;
+    --na-viewer-confirm-tint   : #f3f1ec;
+    --na-viewer-ok-colour      : #4f6b4a;
+    --na-viewer-picture-tint   : #f1f0ed;
+}
+
+/* endregion ------------------------------------------------------------------ */
+
+
+/* REGION | Panel Frame -------------------------------------------------------- */
+
+.na-notepad__panel--has-viewer {
+    position : relative;
+}
+
+.na-notepad__viewer {
+    position       : absolute;
+    top            : 0;
+    right          : 0;
+    bottom         : 0;
+    left           : 0;
+    z-index        : 20;                                        /* Over the editor's layers and its cards */
+    display        : flex;
+    flex-direction : column;
+    gap            : 8px;
+    box-sizing     : border-box;
+    padding        : 10px 12px;
+    background     : var(--na-surface);
+    border         : 1px solid var(--na-primary);
+    border-radius  : var(--na-border-radius);
+    box-shadow     : 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+/* endregion ------------------------------------------------------------------ */
+
+
+/* REGION | Header ------------------------------------------------------------- */
+
+.na-notepad__viewer-header {
+    display        : flex;
+    align-items    : center;
+    gap            : 8px;
+    flex           : 0 0 auto;
+    min-width      : 0;
+    padding-bottom : 8px;
+    border-bottom  : 1px solid #e0e0e0;
+}
+
+.na-notepad__viewer-icon {
+    width  : 20px;
+    height : 20px;
+    flex   : 0 0 auto;
+}
+
+.na-notepad__viewer-title {
+    flex          : 1 1 auto;
+    min-width     : 0;
+    overflow      : hidden;
+    text-overflow : ellipsis;
+    white-space   : nowrap;
+    font-size     : 10pt;
+    font-weight   : 600;
+    color         : var(--na-caps-heading-colour);
+}
+
+.na-notepad__viewer-dirty {
+    flex          : 0 0 auto;
+    font-size     : 8.5pt;
+    font-weight   : 600;
+    color         : var(--na-primary);
+    background    : var(--na-image-token-tint);
+    border-radius : 3px;
+    padding       : 1px 6px;
+}
+
+.na-notepad__viewer-help {
+    flex       : 0 0 auto;
+    font-size  : 8.5pt;
+    color      : var(--na-text-muted);
+}
+
+/* endregion ------------------------------------------------------------------ */
+
+
+/* REGION | Body: Source Editor and Check Line --------------------------------- */
+
+.na-notepad__viewer-body {
+    flex           : 1 1 auto;
+    min-height     : 0;
+    display        : flex;
+    flex-direction : column;
+    gap            : 6px;
+}
+
+.na-notepad__viewer-code {
+    flex          : 1 1 auto;
+    min-height    : 80px;
+    width         : 100%;
+    box-sizing    : border-box;
+    margin        : 0;
+    padding       : 8px 10px;
+    font-family   : var(--na-viewer-code-font);
+    font-size     : var(--na-viewer-code-size);
+    line-height   : 1.45;
+    tab-size      : 4;
+    white-space   : pre;
+    overflow      : auto;
+    color         : var(--na-text-color);
+    background    : var(--na-viewer-code-surface);
+    border        : 1px solid var(--na-border-color);
+    border-radius : var(--na-border-radius);
+    resize        : none;
+    outline       : none;
+}
+
+.na-notepad__viewer-code:focus {
+    border-color : var(--na-primary);
+}
+
+.na-notepad__viewer-check {
+    flex       : 0 0 auto;
+    font-size  : 9pt;
+    color      : var(--na-viewer-ok-colour);
+}
+
+.na-notepad__viewer-check[data-na-kind="error"] {
+    color       : var(--na-error-color);
+    font-weight : 600;
+}
+
+/* endregion ------------------------------------------------------------------ */
+
+
+/* REGION | Body: Picture, Facts and Caption ---------------------------------- */
+
+.na-notepad__viewer-picture {
+    flex            : 1 1 auto;
+    min-height      : 80px;
+    display         : flex;
+    align-items     : center;
+    justify-content : center;
+    overflow        : hidden;
+    background      : var(--na-viewer-picture-tint);
+    border          : 1px solid var(--na-border-color);
+    border-radius   : var(--na-border-radius);
+}
+
+.na-notepad__viewer-image {
+    max-width  : 100%;
+    max-height : 100%;
+    object-fit : contain;
+    display    : block;
+}
+
+.na-notepad__viewer-missing {
+    padding    : 16px;
+    font-size  : 9.5pt;
+    color      : var(--na-text-muted);
+    text-align : center;
+}
+
+.na-notepad__viewer-facts {
+    flex       : 0 0 auto;
+    font-size  : 9pt;
+    color      : var(--na-text-muted);
+}
+
+.na-notepad__viewer-caption-row {
+    display     : flex;
+    align-items : center;
+    gap         : 8px;
+    flex        : 0 0 auto;
+}
+
+.na-notepad__viewer-caption-label {
+    flex        : 0 0 auto;
+    font-size   : 9.5pt;
+    font-weight : 600;
+    color       : var(--na-text-secondary);
+}
+
+.na-notepad__viewer-caption {
+    flex          : 1 1 auto;
+    min-width     : 0;
+    box-sizing    : border-box;
+    padding       : 5px 8px;
+    font-family   : var(--na-font-family);
+    font-size     : 10pt;
+    color         : var(--na-text-color);
+    background    : var(--na-surface);
+    border        : 1px solid var(--na-border-color);
+    border-radius : var(--na-border-radius);
+    outline       : none;
+}
+
+.na-notepad__viewer-caption:focus {
+    border-color : var(--na-primary);
+}
+
+/* endregion ------------------------------------------------------------------ */
+
+
+/* REGION | Confirm Strip ------------------------------------------------------ */
+
+.na-notepad__viewer-confirm {
+    display       : flex;
+    align-items   : center;
+    gap           : 8px;
+    flex          : 0 0 auto;
+    padding       : 6px 8px;
+    background    : var(--na-viewer-confirm-tint);
+    border-radius : var(--na-border-radius);
+}
+
+.na-notepad__viewer-confirm-text {
+    flex      : 1 1 auto;
+    min-width : 0;
+    font-size : 9.5pt;
+    color     : var(--na-text-color);
+}
+
+/* endregion ------------------------------------------------------------------ */
+
+
+/* REGION | Button Row --------------------------------------------------------- */
+
+.na-notepad__viewer-toolbar {
+    display     : flex;
+    align-items : center;
+    gap         : 8px;
+    flex        : 0 0 auto;
+    flex-wrap   : wrap;
+}
+
+.na-notepad__viewer-spacer {
+    flex : 1 1 auto;
+}
+
+.na-notepad__viewer-button {                                    /* Slimmer than the toolbar's, same family */
+    padding   : 5px 12px;
+    font-size : 9.5pt;
+}
+
+.na-notepad__viewer-button--quiet {
+    color      : var(--na-primary-hover);
+    background : var(--na-viewer-quiet-surface);
+    border     : 1px solid var(--na-border-color);
+}
+
+.na-notepad__viewer-button--quiet:hover {
+    background : var(--na-viewer-quiet-hover);
+}
+
+.na-notepad__viewer-button--danger {
+    color      : var(--na-error-color);
+    background : var(--na-viewer-quiet-surface);
+    border     : 1px solid var(--na-border-color);
+}
+
+.na-notepad__viewer-button--danger:hover {
+    color      : #ffffff;
+    background : var(--na-error-color);
+}
+
+/* endregion ------------------------------------------------------------------ */

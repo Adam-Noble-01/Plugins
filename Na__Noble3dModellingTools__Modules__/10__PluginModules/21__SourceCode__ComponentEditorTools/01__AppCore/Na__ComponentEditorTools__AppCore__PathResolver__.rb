@@ -38,6 +38,20 @@ module Na__ComponentEditorTools
             File.join(self.Na__ComponentEditorTools__UiDirectory, 'Na__ComponentEditorTools__UiLayout__.html')
         end
 
+        # The button icons (sent to the page as text and put inline, so CSS can
+        # colour them) and the landing card pictures (shown as images by a
+        # relative path from 05__UserInterface). 0.6.12, 10-Dec-2026.
+        # Short folder names on purpose: SketchUp's Ruby and the dialog's browser
+        # both fail on a path of 260 characters or more, and the module root is
+        # already about 162 (17 cards failed at 260 to 273 under the longer name).
+        def self.Na__ComponentEditorTools__DialogIconsDirectory
+            File.join(self.Na__ComponentEditorTools__ModulesRoot, 'UiIcons__DialogIcons')
+        end
+
+        def self.Na__ComponentEditorTools__GalleryCardsDirectory
+            File.join(self.Na__ComponentEditorTools__ModulesRoot, 'UiIcons__GalleryCards')
+        end
+
 # endregion -------------------------------------------------------------------
 
 # -----------------------------------------------------------------------------

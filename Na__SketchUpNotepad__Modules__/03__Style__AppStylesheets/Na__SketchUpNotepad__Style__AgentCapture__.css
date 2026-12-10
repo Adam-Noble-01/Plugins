@@ -1,0 +1,42 @@
+/* =============================================================================
+   NA SKETCHUP NOTEPAD - STYLE - AGENT CAPTURE
+   =============================================================================
+
+   FILE       : Na__SketchUpNotepad__Style__AgentCapture__.css
+   AUTHOR     : Adam Noble - Noble Architecture
+   PURPOSE    : Lays out the Capture Camera and Copy Object for Agents buttons
+                at the left of the Notes toolbar (Save Notes stays right)
+
+   DESCRIPTION:
+   - The buttons keep CORE's button look (its class); this file only lays out
+     their group and the waiting state. Colours come from CORE's variables,
+     with 1.0.0's values as fallbacks.
+
+   ============================================================================= */
+
+/* ========================== BUTTON GROUP ========================== */
+.Na__Notepad__Capture__Buttons {
+    display        : flex;
+    flex-wrap      : wrap;
+    align-items    : center;
+    gap            : 8px;
+    margin-right   : auto;                                                      /* <-- Pushes Save Notes to the right in a flex toolbar */
+    min-width      : 0;
+}
+
+/* ========================== THE BUTTONS ========================== */
+.Na__Notepad__Capture__Button {
+    white-space    : nowrap;
+    margin-top     : 0;
+}
+
+.Na__Notepad__Capture__Button:disabled {
+    opacity        : 0.55;
+    cursor         : progress;
+    box-shadow     : none;
+}
+
+.Na__Notepad__Capture__Button:focus-visible {
+    outline        : 2px solid var(--na-primary-hover, #555041);
+    outline-offset : 2px;
+}

@@ -1,0 +1,140 @@
+# NA SKETCHUP NOTEPAD - DEV TESTS - LIBRARY ASSET (offline Ruby suite, 1.0.3)
+# Run from the plugin skill folder (never named .rb: Reload Plugin Data would load it):
+#   python scripts/su_ruby.py run "<this file>" --harness assets/offline-ruby-harness --modules-root "<Plugins>/Na__SketchUpNotepad__Modules__"
+# The whole round trip with the Component Editor's real AssetLink is in that
+# plugin's tests/asset_link_unit.rb.test; this suite covers the Notepad's own side.
+load File.join($NA_HARNESS_DIR, 'doubles.rb')
+require 'json'
+
+DOT = " #{[0x00B7].pack('U')} "
+PUA = [0xE000].pack('U')
+
+class TDialog
+    attr_reader :callbacks
+    def initialize; @callbacks = {}; end
+    def add_action_callback(name, &b); @callbacks[name] = b; end
+end
+
+module Na__SketchUpNotepad
+    module Na__DialogManager
+        class << self
+            attr_accessor :ready, :js, :statuses, :show_fails, :shown
+            def Na__Dialog__AddCallback(dialog, name, &block)
+                dialog.add_action_callback(name) { |_ctx, raw = nil| block.call(raw ? JSON.parse(raw) : {}) }
+            end
+            def Na__Dialog__Show; @shown = (@shown || 0) + 1; @show_fails ? nil : true; end
+            def Na__Dialog__CallJs(target, payload = {})
+                return false unless @ready
+                (@js ||= []) << [target, JSON.parse(JSON.generate(payload))]
+                true
+            end
+            def Na__Dialog__Status(message, kind = 'info'); (@statuses ||= []) << [message.to_s, kind.to_s]; true; end
+        end
+    end
+end
+DM = Na__SketchUpNotepad::Na__DialogManager
+
+load File.join($NA_MODULES_ROOT, '02__Src__AppModules', '80__System__LibraryAsset', 'Na__SketchUpNotepad__LibraryAsset__Main__.rb')
+LA = Na__SketchUpNotepad::Na__LibraryAsset
+
+def record(asset)
+    { 'SketchUp__LibraryAsset__Record' => asset, 'SketchUp__LibraryAsset__AssetLibraryGet' => { 'action' => 'get', 'path' => 'a/b.skp' } }
+end
+COLUMN = { 'Asset__Code' => '11_2401', 'Asset__Name' => 'CutStone Column', 'Asset__Definition' => '11_2401__CutStone__Column__',
+           'File__Name' => '11_2401__CutStone__Column__.skp', 'File__RelativePath' => 'Set/11_2401__CutStone__Column__.skp',
+           'File__Path' => 'D:/Lib/Set/11_2401__CutStone__Column__.skp', 'Asset__Is2d' => nil }
+
+# ---- 1. The block's text ---------------------------------------------------------------
+text  = LA.Na__LibraryAsset__BlockText(record(COLUMN))
+lines = text.split("\n")
+check('1 heading: code, dot, name',            lines[0] == "#### Library Asset: 11_2401#{DOT}CutStone Column")
+check('1 blank line then a json fence',        lines[1] == '' && lines[2] == '```json' && lines[-1] == '```')
+back = JSON.parse(lines[3..-2].join("\n"))
+check('1 the fence holds the record',          back['SketchUp__LibraryAsset__Record']['File__Path'] == COLUMN['File__Path'] && back.key?('SketchUp__LibraryAsset__AssetLibraryGet'))
+check('1 a null stays a null',                 back['SketchUp__LibraryAsset__Record'].key?('Asset__Is2d') && back['SketchUp__LibraryAsset__Record']['Asset__Is2d'].nil?)
+ticks = LA.Na__LibraryAsset__BlockText(record(COLUMN.merge('Asset__Description' => 'see ```code``` here')))
+check('1 backticks in the record: a longer fence', ticks.split("\n")[2] == '````json' && ticks.end_with?("\n````"))
+sym = LA.Na__LibraryAsset__BlockText({ SketchUp__LibraryAsset__Record: { Asset__Code: '19_1001', Asset__Name: 'Bath' } })
+check('1 symbol keys from a Ruby caller',      sym.start_with?("#### Library Asset: 19_1001#{DOT}Bath\n"))
+check('1 the JS fold reads the same words',    File.read(File.join($NA_MODULES_ROOT, '02__Src__AppModules', '10__Core__Editor', 'Na__SketchUpNotepad__Editor__Cards__.js')).include?("|#{LA::NA_HEADING_WORDS}):/"))
+
+# ---- 2. The title ------------------------------------------------------------------------
+check('2 code only',                           LA.Na__LibraryAsset__Title({ 'Asset__Code' => '11_2401' }) == '11_2401')
+check('2 name only',                           LA.Na__LibraryAsset__Title({ 'Asset__Name' => 'Loose Thing' }) == 'Loose Thing')
+check('2 neither: the file name',              LA.Na__LibraryAsset__Title({ 'File__Name' => 'X__.skp' }) == 'X__.skp')
+check('2 nothing at all',                      LA.Na__LibraryAsset__Title({}) == 'unnamed asset' && LA.Na__LibraryAsset__Title(nil) == 'unnamed asset')
+check('2 one line, card characters stripped',  LA.Na__LibraryAsset__Title({ 'Asset__Code' => "11_#{PUA}2401", 'Asset__Name' => "Two\nlines\t here" }) == "11_2401#{DOT}Two lines here")
+long = LA.Na__LibraryAsset__Title({ 'Asset__Code' => '11_2401', 'Asset__Name' => 'N' * 300 })
+check('2 at most 140 characters',              long.length == 140 && long.start_with?('11_2401'))
+
+# ---- 3. Insert ---------------------------------------------------------------------------
+$NA_MODEL = Object.new
+DM.ready  = true
+r = LA.Na__LibraryAsset__Insert(record(COLUMN))
+target, payload = DM.js.last
+check('3 open and ready: straight in',         r[:ok] == true && r[:message] == "11_2401#{DOT}CutStone Column: sent to the Notepad.")
+check('3 to receive, at the caret',            target == 'Na__Notepad.LibraryAsset.receive' && payload['place'] == 'caret' && payload['kind'] == 'asset' && payload['ok'] == true)
+check('3 the page is told what was added',     payload['message'] == "11_2401#{DOT}CutStone Column: added to the note.")
+check('3 the text is the block text',          payload['text'].start_with?('#### Library Asset: 11_2401'))
+check('3 not a record: refused',               LA.Na__LibraryAsset__Insert({ 'Something' => {} })[:ok] == false && LA.Na__LibraryAsset__Insert(nil)[:ok] == false && LA.Na__LibraryAsset__Insert('text')[:ok] == false)
+$NA_MODEL = nil
+check('3 no model: refused, nothing sent',     (x = LA.Na__LibraryAsset__Insert(record(COLUMN)))[:ok] == false && x[:message].include?('No model') && DM.js.length == 1)
+$NA_MODEL = Object.new
+DM.show_fails = true
+check('3 the Notepad cannot open: refused',    LA.Na__LibraryAsset__Insert(record(COLUMN))[:message] == 'The Notepad could not open.')
+DM.show_fails = false
+
+DM.ready = false
+DM.js    = []
+r1 = LA.Na__LibraryAsset__Insert(record(COLUMN))
+r2 = LA.Na__LibraryAsset__Insert(record(COLUMN.merge('Asset__Code' => '11_2402')))
+check('3 still loading: both wait, both ok',   r1[:ok] && r2[:ok] && DM.js.empty?)
+DM.ready = true
+LA.on_dialog_ready(nil)
+check('3 ready: both go in, in order, at the end', DM.js.length == 2 && DM.js.all? { |_t, p| p['place'] == 'end' } && DM.js[1][1]['text'].include?('11_2402'))
+LA.on_dialog_ready(nil)
+check('3 a second ready sends nothing again',  DM.js.length == 2)
+DM.ready = false
+LA.Na__LibraryAsset__Insert(record(COLUMN))
+LA.instance_variable_get(:@na_waiting).each { |item| item[:at] -= 61 }
+DM.ready = true
+LA.on_dialog_ready(nil)
+check('3 a block that waited over a minute is dropped', DM.js.length == 2)
+
+# ---- 4. Reveal, and the card click's callback ----------------------------------------
+dlg = TDialog.new
+LA.register_callbacks(dlg)
+check('4 one callback, the reveal',            dlg.callbacks.keys == ['Na__Notepad__Asset__Reveal'])
+check('4 no reference: refused',               LA.Na__LibraryAsset__Reveal({})[:ok] == false && LA.Na__LibraryAsset__Reveal(nil)[:ok] == false)
+r = LA.Na__LibraryAsset__Reveal({ 'code' => '11_2401' })
+check('4 no Component Editor: a clear message', r[:ok] == false && r[:message].include?('Component Editor is not loaded'))
+dlg.callbacks['Na__Notepad__Asset__Reveal'].call(nil, JSON.generate({ 'code' => '11_2401' }))
+check('4 the click shows the reason on the status line', DM.statuses.last[1] == 'error' && DM.statuses.last[0].include?('not loaded'))
+
+module Na__ComponentEditorTools
+    module Na__AssetLink
+        class << self
+            attr_accessor :asked, :answer
+            def Na__AssetLink__Reveal(ref)
+                (@asked ||= []) << ref
+                raise 'gallery broke (test)' if @answer == :raise
+                @answer || { ok: true, message: '11_2401: shown in the Component Editor Gallery.' }
+            end
+        end
+    end
+end
+AL = Na__ComponentEditorTools::Na__AssetLink
+dlg.callbacks['Na__Notepad__Asset__Reveal'].call(nil, JSON.generate({ 'path' => ' D:/Lib/x.skp ', 'code' => '11_2401', 'colour' => 'ignored' }))
+check('4 the click asks the Gallery with the reference', AL.asked.last == { 'path' => 'D:/Lib/x.skp', 'code' => '11_2401' })
+check('4 its answer reaches the status line',  DM.statuses.last == ['11_2401: shown in the Component Editor Gallery.', 'info'])
+LA.Na__LibraryAsset__Reveal(record(COLUMN))
+check('4 a whole record: its reference keys',  AL.asked.last == { 'path' => COLUMN['File__Path'], 'relative_path' => COLUMN['File__RelativePath'],
+                                                                   'code' => '11_2401', 'file_name' => COLUMN['File__Name'], 'definition' => COLUMN['Asset__Definition'] })
+AL.answer = { 'ok' => false, 'message' => 'string keys' }
+check('4 an answer with string keys',          LA.Na__LibraryAsset__Reveal({ 'code' => '1' }) == { ok: false, message: 'string keys' })
+AL.answer = :raise
+check('4 a Gallery that raises: a message',    (x = LA.Na__LibraryAsset__Reveal({ 'code' => '1' }))[:ok] == false && x[:message].include?('gallery broke'))
+AL.answer = 'nonsense'
+check('4 a Gallery that answers nonsense',     LA.Na__LibraryAsset__Reveal({ 'code' => '1' }) == { ok: false, message: 'The Component Editor gave no answer.' })
+
+puts "#{$NA_PASS} passed, #{$NA_FAIL} failed"

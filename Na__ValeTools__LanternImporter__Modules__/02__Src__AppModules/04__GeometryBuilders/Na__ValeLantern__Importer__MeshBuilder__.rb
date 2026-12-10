@@ -111,8 +111,9 @@ module Na__ValeLantern
             # ------------------------------------------------------------
             # @param parent_entities [Sketchup::Entities] Where the instance is placed
             # @param part [Hash] One payload part record of Kind 'instance'
+            # @param override_transformation [Geom::Transformation, nil] Optional precomputed local transform (e.g. canon_tr.inverse * part_closed_tr inside an MCH__ group)
             # @return [Sketchup::ComponentInstance, nil]
-            def self.na_place_instance(parent_entities, part)
+            def self.na_place_instance(parent_entities, part, override_transformation = nil)
                 part_name  = part['Name'].to_s
                 definition = na_definition_for_key(part['DefinitionKey'])
 
@@ -121,7 +122,7 @@ module Na__ValeLantern
                     return nil
                 end
 
-                transformation = na_build_transformation(part['Transform'])
+                transformation = override_transformation || na_build_transformation(part['Transform'])
                 unless transformation
                     DebugTools.na_record_failure(part_name, 'transform is malformed')
                     return nil
@@ -775,7 +776,7 @@ module Na__ValeLantern
                 DebugTools.na_detail("Transform refused: #{e.message}")
                 nil
             end
-            private_class_method :na_build_transformation
+            # ---------------------------------------------------------------
 
             # HELPER FUNCTION | Stamp the payload attributes onto an instance
             # ------------------------------------------------------------

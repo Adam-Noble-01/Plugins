@@ -1,0 +1,59 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../03__Style__AppStylesheets/Na__SketchUpNotepad__Style__AgentCapture__.css"><style>#Na__Notepad__Toolbar__Notes{display:flex;width:600px}</style></head><body>
+<div id="Na__Notepad__Toolbar__Notes"><button id="save">Save Notes</button></div>
+<pre id="out">RUNNING</pre>
+<script>
+window.Na__Notepad = { Status: { log: [], show: function (m, o) { this.log.push([m, o && o.kind]); } },
+  ContextMenu: { sections: [], register: function (n, o, fn) { this.sections.push({ n: n, o: o, fn: fn }); } },
+  Editor: { calls: [], insertAtCaret: function (t, o) { this.calls.push([t, o]); } } };
+var readyFns = [];
+window.Na__Notepad.Boot = { onReady: function (fn) { readyFns.push(fn); } };
+</script>
+<script src="./Na__SketchUpNotepad__DevTests__Stubs__AgentCapture__.js"></script>
+<script src="../02__Src__AppModules/60__System__AgentCapture/Na__SketchUpNotepad__AgentCapture__Buttons__.js"></script>
+<script>
+var R = [], ok = function (l, c) { R.push((c ? 'PASS ' : 'FAIL ') + l); }, FENCE = '\x60\x60\x60';
+setTimeout(function () {
+  ok('waits for Boot before building', !document.getElementById('Na__Notepad__Capture__CameraButton'));
+  readyFns.forEach(function (f) { f(); });
+  var tb = document.getElementById('Na__Notepad__Toolbar__Notes');
+  ok('two buttons built', !!document.getElementById('Na__Notepad__Capture__CameraButton') && !!document.getElementById('Na__Notepad__Capture__ObjectButton'));
+  ok('Save Notes stays last (right)', tb.lastElementChild.id === 'save');
+  var gs = getComputedStyle(document.getElementById('Na__Notepad__Capture__Buttons'));
+  ok('group laid out by the CSS (flex, 8px gap)', gs.display === 'flex' && gs.columnGap === '8px');
+  ok('Save Notes pushed to the right edge', Math.abs(document.getElementById('save').getBoundingClientRect().right - tb.getBoundingClientRect().right) < 1);
+  ok('labels', document.getElementById('Na__Notepad__Capture__CameraButton').textContent === 'Capture Camera' && document.getElementById('Na__Notepad__Capture__ObjectButton').textContent === 'Copy Object for Agents');
+  Na__Notepad.Capture.init();
+  ok('init twice builds once', document.querySelectorAll('.Na__Notepad__Capture__Button').length === 2);
+  var md = new MouseEvent('mousedown', { cancelable: true, bubbles: true });
+  document.getElementById('Na__Notepad__Capture__CameraButton').dispatchEvent(md);
+  ok('mousedown keeps editor focus', md.defaultPrevented);
+  var sec = Na__Notepad.ContextMenu.sections;
+  ok('menu section registered once', sec.length === 1 && sec[0].n === 'capture');
+  ok('menu order 30', sec[0].o === 30);
+  ok('no items outside the editor', sec[0].fn({ where: 'images' }).length === 0 && sec[0].fn({ where: 'share' }).length === 0 && sec[0].fn({}).length === 0);
+  var items = sec[0].fn({ where: 'editor' });
+  ok('items carry a hint', typeof items[0].hint === 'string' && items[0].hint.length > 0);
+  ok('menu has both items', items.length === 2 && items[0].label === 'Capture Camera' && items[1].label === 'Copy Object for Agents' && items[0].enabled);
+  document.getElementById('Na__Notepad__Capture__CameraButton').click();
+  ok('button disabled while waiting', document.getElementById('Na__Notepad__Capture__CameraButton').disabled);
+  ok('second click ignored while busy', Na__Notepad.Capture.request('camera') === false);
+  setTimeout(function () {
+    var c = Na__Notepad.Editor.calls;
+    ok('camera reached Ruby once', Na__DevTests__CaptureCalls.length === 1 && Na__DevTests__CaptureCalls[0].callback === 'Camera');
+    ok('camera inserted as block', c.length === 1 && c[0][0].indexOf('#### Camera Capture') === 0 && c[0][1].block === true);
+    ok('button re-enabled', !document.getElementById('Na__Notepad__Capture__CameraButton').disabled);
+    items[1].action();
+    setTimeout(function () {
+      ok('menu item inserts object', c.length === 2 && c[1][0].indexOf(FENCE + 'text') > 0);
+      window.Na__DevTests__CaptureNoSelection = true;
+      Na__Notepad.Capture.request('object');
+      setTimeout(function () {
+        var last = Na__Notepad.Status.log[Na__Notepad.Status.log.length - 1];
+        ok('no selection: error status, nothing inserted', c.length === 2 && last[1] === 'error' && last[0].indexOf('select a group') >= 0);
+        ok('string payload accepted', Na__Notepad.Capture.onResult(JSON.stringify({ ok: true, kind: 'camera', text: 'x', message: 'm' })) === true && c.length === 3);
+        document.getElementById('out').textContent = R.join('\n') + '\nDONE ' + R.filter(function (r) { return r.indexOf('FAIL') === 0; }).length + ' failed';
+      }, 300);
+    }, 300);
+  }, 300);
+}, 50);
+</script></body></html>

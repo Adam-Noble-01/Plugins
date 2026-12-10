@@ -1,0 +1,345 @@
+/* =============================================================================
+   NA SKETCHUP NOTEPAD - MAIN STYLESHEET
+   =============================================================================
+
+   FILE       : Na__SketchUpNotepad__Style__Main__.css
+   AUTHOR     : Noble Architecture
+   PURPOSE    : The page frame, header and tabs, the note editor and its
+                backdrop, the toolbar buttons and the footer status
+   CREATED    : 10-Dec-2026
+
+   DESCRIPTION:
+   - Colours are 1.0.0's Noble Architecture palette, kept as variables so every
+     system sheet can use them (--na-primary for buttons, and so on).
+   - THE EDITOR LAYERS must match to the pixel: the textarea and its backdrop
+     share one rule for font, padding, wrap and a fixed 10 px scrollbar, so the
+     painted text sits exactly under the caret. Decoration classes on the
+     backdrop may change colour, background and underline only, never a width.
+   - The page never scrolls: the editor fills the window and scrolls itself
+     (Adam, 10-Dec-2026: "Make the text box always as big as poss").
+   ============================================================================= */
+
+
+/* REGION | Variables --------------------------------------------------------- */
+
+:root {
+    --na-text-color          : #333333;
+    --na-text-secondary      : #444444;
+    --na-text-muted          : #666666;
+    --na-background          : #f8f8f8;
+    --na-surface             : #ffffff;
+    --na-primary             : #787369;
+    --na-primary-hover       : #555041;
+    --na-border-color        : #d0d0d0;
+    --na-border-radius       : 4px;
+    --na-error-color         : #a33b2b;
+    --na-font-family         : 'Open Sans', 'Segoe UI', sans-serif;
+    --na-editor-font-size    : 10.5pt;
+    --na-editor-line-height  : 1.5;
+    --na-editor-padding      : 14px 16px;
+    --na-caps-heading-colour : #172b3a;                     /* IdeaSpace's heading colour on a light theme */
+    --na-caps-stroke         : 0.045em;                     /* Faux bold: thick enough to read as 650, no width change */
+    --na-image-token-tint    : rgba(120, 115, 105, 0.14);
+    --na-selection-tint      : rgba(120, 115, 105, 0.28);
+}
+
+/* endregion ------------------------------------------------------------------ */
+
+
+/* REGION | Page Frame --------------------------------------------------------- */
+
+html, body {
+    margin     : 0;
+    padding    : 0;
+    height     : 100%;
+    overflow   : hidden;
+}
+
+body {
+    font-family : var(--na-font-family);
+    color       : var(--na-text-color);
+    background  : var(--na-background);
+    line-height : 1.4;
+}
+
+[hidden] { display: none !important; }                     /* Note 15: a class with display beats the browser's own [hidden] */
+
+.na-notepad {
+    display        : flex;
+    flex-direction : column;
+    height         : 100%;
+    box-sizing     : border-box;
+    padding        : 10px 14px 6px 14px;
+}
+
+/* endregion ------------------------------------------------------------------ */
+
+
+/* REGION | Header and Tabs ---------------------------------------------------- */
+
+.na-notepad__header {
+    display        : flex;
+    align-items    : center;
+    gap            : 14px;
+    padding-bottom : 8px;
+    margin-bottom  : 10px;
+    border-bottom  : 1px solid #e0e0e0;
+    flex           : 0 0 auto;
+}
+
+.na-notepad__title {
+    margin      : 0;
+    font-size   : 16pt;
+    font-weight : 600;
+    color       : var(--na-text-color);
+}
+
+.na-notepad__tabs {
+    display     : flex;
+    gap         : 4px;
+    flex        : 1 1 auto;
+    flex-wrap   : wrap;
+}
+
+.na-notepad__tab {
+    font-family   : var(--na-font-family);
+    font-size     : 9.5pt;
+    font-weight   : 600;
+    color         : var(--na-text-muted);
+    background    : transparent;
+    border        : 1px solid transparent;
+    border-radius : var(--na-border-radius);
+    padding       : 5px 12px;
+    cursor        : pointer;
+}
+
+.na-notepad__tab:hover {
+    color      : var(--na-text-color);
+    background : #eeeeec;
+}
+
+.na-notepad__tab--active,
+.na-notepad__tab--active:hover {
+    color      : #ffffff;
+    background : var(--na-primary);
+}
+
+.na-notepad__logo {
+    height     : 30px;
+    width      : auto;
+    flex       : 0 0 auto;
+}
+
+/* endregion ------------------------------------------------------------------ */
+
+
+/* REGION | Panels ------------------------------------------------------------- */
+
+.na-notepad__panels {
+    flex           : 1 1 auto;
+    min-height     : 0;
+    display        : flex;
+    flex-direction : column;
+}
+
+.na-notepad__panel {
+    flex           : 1 1 auto;
+    min-height     : 0;
+    display        : flex;
+    flex-direction : column;
+}
+
+.na-notepad__panel--images,
+.na-notepad__panel--share {
+    overflow-y     : auto;
+}
+
+/* endregion ------------------------------------------------------------------ */
+
+
+/* REGION | Editor: Textarea Over a Mirrored Backdrop ------------------------- */
+
+.na-notepad__editor {
+    position      : relative;
+    flex          : 1 1 auto;
+    min-height    : 120px;
+    border        : 1px solid var(--na-border-color);
+    border-radius : var(--na-border-radius);
+    background    : var(--na-surface);
+    overflow      : hidden;
+}
+
+.na-notepad__editor:focus-within {
+    border-color : var(--na-primary);
+}
+
+.na-notepad__editor-layer {                                 /* Shared by both layers: any difference moves the caret off the text */
+    position             : absolute;
+    top                  : 0;
+    right                : 0;
+    bottom               : 0;
+    left                 : 0;
+    width                : 100%;
+    height               : 100%;
+    margin               : 0;
+    border               : 0;
+    box-sizing           : border-box;
+    padding              : var(--na-editor-padding);
+    font-family          : var(--na-font-family);
+    font-size            : var(--na-editor-font-size);
+    font-weight          : 400;
+    font-style           : normal;
+    line-height          : var(--na-editor-line-height);
+    letter-spacing       : normal;
+    word-spacing         : normal;
+    text-align           : left;
+    text-indent          : 0;
+    text-transform       : none;
+    tab-size             : 4;
+    white-space          : pre-wrap;
+    overflow-wrap        : break-word;
+    word-break           : normal;
+    font-kerning         : normal;
+    font-variant-ligatures : normal;
+    overflow-x           : hidden;
+    overflow-y           : scroll;                         /* Always a scrollbar on both, so both wrap at the same width */
+}
+
+.na-notepad__editor-layer::-webkit-scrollbar {
+    width  : 10px;
+    height : 10px;
+}
+
+.na-notepad__editor-backdrop {
+    z-index        : 0;
+    color          : var(--na-text-secondary);
+    pointer-events : none;
+}
+
+.na-notepad__editor-backdrop::-webkit-scrollbar-thumb,
+.na-notepad__editor-backdrop::-webkit-scrollbar-track {
+    background : transparent;
+}
+
+.na-notepad__editor-field {
+    z-index     : 1;
+    color       : transparent;
+    background  : transparent;
+    caret-color : var(--na-text-color);
+    resize      : none;                                     /* Adam: "the resize thing is annoying" */
+    outline     : none;
+}
+
+.na-notepad__editor-field::selection {
+    color      : transparent;
+    background : var(--na-selection-tint);
+}
+
+.na-notepad__editor-field::placeholder {
+    color : #9a9a9a;
+}
+
+.na-notepad__editor-field::-webkit-scrollbar-track {
+    background : transparent;
+}
+
+.na-notepad__editor-field::-webkit-scrollbar-thumb {
+    background    : #c9c6c0;
+    border-radius : 5px;
+}
+
+.na-notepad__editor-field::-webkit-scrollbar-thumb:hover {
+    background : #a9a59d;
+}
+
+/* endregion ------------------------------------------------------------------ */
+
+
+/* REGION | Editor Decorations (Backdrop Only, Never a Width Change) ---------- */
+
+.na-notepad__caps-line {                                    /* Adam's item 1: IdeaSpace's all-capitals line, faux bold in the heading colour */
+    color               : var(--na-caps-heading-colour);
+    -webkit-text-stroke : var(--na-caps-stroke) currentColor;
+}
+
+.na-notepad__image-token {
+    background    : var(--na-image-token-tint);
+    border-radius : 2px;
+}
+
+/* endregion ------------------------------------------------------------------ */
+
+
+/* REGION | Toolbar and Buttons ------------------------------------------------ */
+
+.na-notepad__toolbar {
+    display     : flex;
+    align-items : center;
+    gap         : 8px;
+    flex        : 0 0 auto;
+    flex-wrap   : wrap;
+    margin-top  : 8px;
+}
+
+.na-notepad__button {
+    font-family   : var(--na-font-family);
+    background    : var(--na-primary);
+    color         : #ffffff;
+    border        : none;
+    padding       : 8px 16px;
+    border-radius : var(--na-border-radius);
+    font-weight   : 600;
+    font-size     : 10pt;
+    cursor        : pointer;
+    transition    : background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.na-notepad__button:hover {
+    background : var(--na-primary-hover);
+    box-shadow : 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.na-notepad__button:disabled {
+    opacity : 0.5;
+    cursor  : default;
+}
+
+.na-notepad__button--save {
+    order       : 99;                                       /* Other systems' buttons go first; Save Notes stays at the right */
+    margin-left : auto;
+}
+
+/* endregion ------------------------------------------------------------------ */
+
+
+/* REGION | Footer Status ------------------------------------------------------ */
+
+.na-notepad__footer {
+    display     : flex;
+    align-items : center;
+    gap         : 12px;
+    flex        : 0 0 auto;
+    min-height  : 20px;
+    margin-top  : 6px;
+    font-size   : 9pt;
+    color       : var(--na-text-muted);
+}
+
+.na-notepad__status-message {
+    flex          : 1 1 auto;
+    min-width     : 0;
+    overflow      : hidden;
+    text-overflow : ellipsis;
+    white-space   : nowrap;
+}
+
+.na-notepad__status-message[data-na-kind="error"] {
+    color : var(--na-error-color);
+}
+
+.na-notepad__status-saved {
+    flex       : 0 0 auto;
+    font-style : italic;
+}
+
+/* endregion ------------------------------------------------------------------ */

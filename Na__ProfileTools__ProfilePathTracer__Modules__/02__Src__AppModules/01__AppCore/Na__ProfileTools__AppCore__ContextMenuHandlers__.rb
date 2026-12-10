@@ -9,17 +9,21 @@
 #
 # MENU ITEMS (shown when the selection is a stamped assembly OR any part of
 # one — the SweptSolid, or the red Edit Path line's edges, resolve up to it)
+#   "Profile Path Tracer"  the heading: binds the selection and opens the dialog
+#                          on Apply Profile, its profile selected (v1.6.19)
 #   "Swap Profile..."      binds the selection and opens the dialog Gallery to
-#                          pick a replacement profile. This is the ONE item that
-#                          accepts a multi-selection: every distinct trace
-#                          touched is swapped at once
+#                          pick a replacement profile
+#   "Reverse Profile"      flips the profile to the other side of its path, in
+#                          place, one undo step (v1.6.19)
+#   The heading, Swap and Reverse accept a multi-selection: every distinct
+#   trace touched is bound, swapped or reversed at once
 #   "Edit Path"            draws the path as a red line and opens it (v1.6.16)
 #   "Regenerate Now"       manual rebuild
 #   While a red line is open, or waiting after an undo, those two give way to:
 #   "Finish Path Edit"     rebuild along the line now
 #   "Discard Path Edit"    drop the line; the trace keeps its path
 #
-# The items below Swap stay single-selection: each acts on one assembly's
+# The items below Reverse stay single-selection: each acts on one assembly's
 # path, and silently fanning them out over a multi-selection would be a
 # different (and surprising) action. There is no Dynamic Regeneration switch
 # any more (v1.6.16): a trace always follows its path.
@@ -82,9 +86,10 @@ module Na__ProfileTools__ProfilePathTracer
             return if parent_groups.empty?
 
             menu.add_separator
-            menu.add_item(NA_MENU_TITLE_SEPARATOR) { }
+            self.Na__ContextMenu__AddOpenDialogItem(menu)
 
             self.Na__ContextMenu__AddSwapProfileItem(menu, parent_groups)
+            self.Na__ContextMenu__AddReverseProfileItem(menu, parent_groups)
 
             return unless parent_groups.length == 1
             parent_group = parent_groups.first
@@ -139,6 +144,37 @@ module Na__ProfileTools__ProfilePathTracer
                 else
                     UI.messagebox('Profile Path Tracer dialog module is not loaded.')
                 end
+            end
+        end
+
+        # The heading was an empty block until v1.6.19, so clicking it did
+        # nothing. It now opens the dialog on Apply Profile with the trace
+        # bound and its profile selected.
+        def self.Na__ContextMenu__AddOpenDialogItem(menu)
+            menu.add_item(NA_MENU_TITLE_SEPARATOR) do
+                if defined?(Na__DialogManager)
+                    Na__DialogManager.Na__Dialog__OpenBoundFromSelection
+                else
+                    UI.messagebox('Profile Path Tracer dialog module is not loaded.')
+                end
+            end
+        end
+
+        # Flips the profile to the other side of its path, in place, as one
+        # undo step (Na__SwapEngine__ReverseHanding says how). Accepts a
+        # multi-selection like Swap: flipping several mouldings at once is the
+        # same act repeated, not a different one.
+        def self.Na__ContextMenu__AddReverseProfileItem(menu, parent_groups)
+            label = parent_groups.length == 1 ?
+                'Reverse Profile' :
+                "Reverse Profile on #{parent_groups.length} Traces"
+
+            menu.add_item(label) do
+                result = Na__SwapEngine.Na__SwapEngine__ReverseHanding(Sketchup.active_model, parent_groups)
+                if result['isSwapped'] && defined?(Na__DialogManager)
+                    Na__DialogManager.Na__Dialog__NotifyTracesChanged(result['traceIds'], result['statusMessage'])
+                end
+                UI.messagebox(result['statusMessage']) unless result['isSwapped']
             end
         end
 

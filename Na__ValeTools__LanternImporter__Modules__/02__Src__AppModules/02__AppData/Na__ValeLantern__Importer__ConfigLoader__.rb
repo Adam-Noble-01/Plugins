@@ -59,9 +59,10 @@ module Na__ValeLantern
             NA_BLOCK_CONTAINERS    = 'Na__ValeLantern__Importer__Config__Containers'.freeze
             NA_BLOCK_RELOAD        = 'Na__ValeLantern__Importer__Config__Reload'.freeze
             NA_BLOCK_CONTEXT_MENU  = 'Na__ValeLantern__Importer__Config__ContextMenu'.freeze
-            NA_BLOCK_SOLID_MERGING = 'Na__ValeLantern__Importer__Config__SolidMerging'.freeze
-            NA_BLOCK_MESH_PERF     = 'Na__ValeLantern__Importer__Config__MeshPerformance'.freeze
-            NA_BLOCK_MATERIALS     = 'Na__ValeLantern__Importer__Config__Materials'.freeze
+            NA_BLOCK_SOLID_MERGING    = 'Na__ValeLantern__Importer__Config__SolidMerging'.freeze
+            NA_BLOCK_MESH_PERF        = 'Na__ValeLantern__Importer__Config__MeshPerformance'.freeze
+            NA_BLOCK_MATERIALS        = 'Na__ValeLantern__Importer__Config__Materials'.freeze
+            NA_BLOCK_VENT_INTERACTION = 'Na__ValeLantern__Importer__Config__RoofVentInteraction'.freeze
 
             # Structural defaults only. See the header for why the softening table
             # is not mirrored here.
@@ -117,6 +118,20 @@ module Na__ValeLantern
                 },
                 NA_BLOCK_MATERIALS => {
                     'WhitecardMode' => false
+                },
+                NA_BLOCK_VENT_INTERACTION => {
+                    'Enabled'                 => true,
+                    'DoorClosedTag'           => 'Na__Door__Closed',
+                    'RotationPivotsTag'       => '02__DoorHelpers__RotationPivots',
+                    'RotationPivotsColorRgb'  => [255, 0, 0],
+                    'RotationPivotsLineStyle' => 'Dash',
+                    'HelperEdgeMaterialId'    => 'MTE201__LineColour__Red',
+                    'CrosshairHalfMm'         => 50.0,
+                    'PivotCrosshairHalfMm'    => 30.0,
+                    'ClevisCrosshairHalfMm'   => 25.0,
+                    'ArcRadiusMm'             => 250.0,
+                    'ArcSegments'             => 12,
+                    'ArrowheadMm'             => 18.0
                 }
             }.freeze
 
@@ -532,6 +547,107 @@ module Na__ValeLantern
             # ------------------------------------------------------------
             def self.na_whitecard_mode?
                 na_get_or(false, NA_BLOCK_MATERIALS, 'WhitecardMode') == true
+            end
+            # ---------------------------------------------------------------
+
+# endregion -------------------------------------------------------------------
+
+# -----------------------------------------------------------------------------
+# REGION | Roof Vent Interaction Rig — Public API
+# -----------------------------------------------------------------------------
+
+            # FUNCTION | Whether schema 1.4.0+ interactive ADR roof vent rigs are built
+            # ------------------------------------------------------------
+            def self.na_vent_interaction_enabled?
+                na_get_or(true, NA_BLOCK_VENT_INTERACTION, 'Enabled') != false
+            end
+            # ---------------------------------------------------------------
+
+            # FUNCTION | SketchUp tag assigned to closed runtime MOD001 and MCH__ groups
+            # ------------------------------------------------------------
+            def self.na_vent_door_closed_tag
+                name = na_get_or('Na__Door__Closed', NA_BLOCK_VENT_INTERACTION, 'DoorClosedTag').to_s.strip
+                name.empty? ? 'Na__Door__Closed' : name
+            end
+            # ---------------------------------------------------------------
+
+            # FUNCTION | SketchUp tag assigned ONLY to internal helper edges inside ROT/PIV
+            # ------------------------------------------------------------
+            def self.na_vent_rotation_pivots_tag
+                name = na_get_or('02__DoorHelpers__RotationPivots', NA_BLOCK_VENT_INTERACTION, 'RotationPivotsTag').to_s.strip
+                name.empty? ? '02__DoorHelpers__RotationPivots' : name
+            end
+            # ---------------------------------------------------------------
+
+            # FUNCTION | RGB swatch colour when creating the rotation pivots helper tag
+            # ------------------------------------------------------------
+            def self.na_vent_rotation_pivots_rgb
+                rgb = na_get_or([255, 0, 0], NA_BLOCK_VENT_INTERACTION, 'RotationPivotsColorRgb')
+                (rgb.is_a?(Array) && rgb.length >= 3) ? [rgb[0].to_i, rgb[1].to_i, rgb[2].to_i] : [255, 0, 0]
+            end
+            # ---------------------------------------------------------------
+
+            # FUNCTION | Dash line style when creating the rotation pivots helper tag
+            # ------------------------------------------------------------
+            def self.na_vent_rotation_pivots_line_style
+                style = na_get_or('Dash', NA_BLOCK_VENT_INTERACTION, 'RotationPivotsLineStyle').to_s.strip
+                style.empty? ? 'Dash' : style
+            end
+            # ---------------------------------------------------------------
+
+            # FUNCTION | SSOT MTE edge material painted onto internal ROT/PIV helper edges
+            # ------------------------------------------------------------
+            def self.na_vent_helper_edge_material_id
+                mat = na_get_or('MTE201__LineColour__Red', NA_BLOCK_VENT_INTERACTION, 'HelperEdgeMaterialId').to_s.strip
+                mat.empty? ? 'MTE201__LineColour__Red' : mat
+            end
+            # ---------------------------------------------------------------
+
+            # FUNCTION | Half-arm length (mm) for ROT001 hinge crosshairs
+            # ------------------------------------------------------------
+            def self.na_vent_crosshair_half_mm
+                val = na_get_or(50.0, NA_BLOCK_VENT_INTERACTION, 'CrosshairHalfMm').to_f
+                val > 0.0 ? val : 50.0
+            end
+            # ---------------------------------------------------------------
+
+            # FUNCTION | Half-arm length (mm) for PIV001 trunnion 3-axis crosshair
+            # ------------------------------------------------------------
+            def self.na_vent_pivot_crosshair_half_mm
+                val = na_get_or(30.0, NA_BLOCK_VENT_INTERACTION, 'PivotCrosshairHalfMm').to_f
+                val > 0.0 ? val : 30.0
+            end
+            # ---------------------------------------------------------------
+
+            # FUNCTION | Half-arm length (mm) for PIV002 clevis 3-axis crosshair
+            # ------------------------------------------------------------
+            def self.na_vent_clevis_crosshair_half_mm
+                val = na_get_or(25.0, NA_BLOCK_VENT_INTERACTION, 'ClevisCrosshairHalfMm').to_f
+                val > 0.0 ? val : 25.0
+            end
+            # ---------------------------------------------------------------
+
+            # FUNCTION | Radius (mm) of ROT001 outward swing indicator arc
+            # ------------------------------------------------------------
+            def self.na_vent_arc_radius_mm
+                val = na_get_or(250.0, NA_BLOCK_VENT_INTERACTION, 'ArcRadiusMm').to_f
+                val > 0.0 ? val : 250.0
+            end
+            # ---------------------------------------------------------------
+
+            # FUNCTION | Segment count along ROT001 outward swing indicator arc
+            # ------------------------------------------------------------
+            def self.na_vent_arc_segments
+                val = na_get_or(12, NA_BLOCK_VENT_INTERACTION, 'ArcSegments').to_i
+                val >= 2 ? val : 12
+            end
+            # ---------------------------------------------------------------
+
+            # FUNCTION | Barb length (mm) of ROT001 V-arrowhead
+            # ------------------------------------------------------------
+            def self.na_vent_arrowhead_mm
+                val = na_get_or(18.0, NA_BLOCK_VENT_INTERACTION, 'ArrowheadMm').to_f
+                val > 0.0 ? val : 18.0
             end
             # ---------------------------------------------------------------
 

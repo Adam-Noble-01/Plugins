@@ -1,0 +1,180 @@
+# =============================================================================
+# NA SKETCHUP NOTEPAD - DEV TESTS - CLIPBOARD SUITE (OFFLINE RUBY, REAL CLIPBOARD)
+# =============================================================================
+#
+# FILE       : Na__SketchUpNotepad__DevTests__Clipboard__Suite__.rb.test
+# AUTHOR     : Adam Noble / Noble Architecture
+# PURPOSE    : Proves Na__Clipboard and its PowerShell runner for real: text,
+#              pictures with transparency, file-drop lists, sequences, the
+#              queue, refusals, no console window (CreateProcessW)
+# CREATED    : 10-Dec-2026
+#
+# DESCRIPTION:
+# - WARNING: it REALLY uses the Windows clipboard. It overwrites what Adam
+#   has copied and adds about a dozen items to his Win+V history (which keeps
+#   25). Run it once, only with Adam's say-so; never in a loop.
+# - Self-contained: it writes its two PowerShell helpers and its pictures
+#   into a fresh temp folder, and deletes it at the end.
+# - The .rb.test ending keeps Reload Plugin Data from loading it.
+#
+# RUN (from the sketchup-ruby-plugin-development-expert skill folder):
+#   python scripts/su_ruby.py run "<Modules>/96__DevTests/Na__SketchUpNotepad__DevTests__Clipboard__Suite__.rb.test"
+#          --modules-root "<Modules>"
+#   10-Dec-2026: 31 passed, 0 failed (Ruby 3.2.2, PowerShell 5.1).
+#
+# =============================================================================
+
+$NA_PASS = 0
+$NA_FAIL = 0
+def check(label, cond)
+  if cond then $NA_PASS += 1; puts "PASS #{label}" else $NA_FAIL += 1; puts "FAIL #{label}" end
+end
+
+require 'json'
+require 'tmpdir'
+require 'fileutils'
+DIR     = Dir.mktmpdir('Na__ClipboardSuite')
+File.write(File.join(DIR, 'read_clip.ps1'), <<~'PS1')
+param([string]$Out)
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+$r = [ordered]@{ Formats = ''; Text = $null; ImageSize = ''; PngAlphaCorner = $null; PngAlphaInside = $null; Files = @() }
+$d = [System.Windows.Forms.Clipboard]::GetDataObject()
+if ($d) { $r.Formats = ($d.GetFormats() -join ',') }
+if ([System.Windows.Forms.Clipboard]::ContainsText()) { $r.Text = [System.Windows.Forms.Clipboard]::GetText([System.Windows.Forms.TextDataFormat]::UnicodeText) }
+if ($d -and $d.GetDataPresent('PNG')) {
+  $s = $d.GetData('PNG'); $img = [System.Drawing.Bitmap]::FromStream($s)
+  $r.ImageSize = "$($img.Width)x$($img.Height)"
+  $r.PngAlphaCorner = $img.GetPixel(5,5).A; $r.PngAlphaInside = $img.GetPixel(30,30).A
+} elseif ([System.Windows.Forms.Clipboard]::ContainsImage()) { $i = [System.Windows.Forms.Clipboard]::GetImage(); $r.ImageSize = "$($i.Width)x$($i.Height)" }
+if ([System.Windows.Forms.Clipboard]::ContainsFileDropList()) { $r.Files = @([System.Windows.Forms.Clipboard]::GetFileDropList()) }
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText($Out, ($r | ConvertTo-Json -Depth 4), $utf8)
+PS1
+File.write(File.join(DIR, 'make_fixtures.ps1'), <<~'PS1')
+param([string]$Out)
+Add-Type -AssemblyName System.Drawing
+$b = New-Object System.Drawing.Bitmap(320, 200, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+$g = [System.Drawing.Graphics]::FromImage($b)
+$g.Clear([System.Drawing.Color]::FromArgb(0,0,0,0))
+$g.FillRectangle((New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255,23,43,58))), 20, 20, 140, 120)
+$g.FillEllipse((New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(128,200,30,30))), 150, 60, 140, 120)
+$g.Dispose()
+$b.Save((Join-Path $Out 'fixture_alpha.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+$b2 = New-Object System.Drawing.Bitmap(640, 480)
+$g2 = [System.Drawing.Graphics]::FromImage($b2); $g2.Clear([System.Drawing.Color]::White)
+$g2.FillRectangle([System.Drawing.Brushes]::SteelBlue, 50, 50, 300, 200); $g2.Dispose()
+$b2.Save((Join-Path $Out 'fixture_photo.jpg'), [System.Drawing.Imaging.ImageFormat]::Jpeg)
+"ok"
+PS1
+
+MODULES = ENV['NA_MODULES_ROOT'] || $NA_MODULES_ROOT
+load File.join(MODULES, '02__Src__AppModules', '03__AppUtils', 'Na__SketchUpNotepad__AppUtils__Clipboard__.rb')
+CB = Na__SketchUpNotepad::Na__Clipboard
+PS = File.join(ENV['SystemRoot'], 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+system(PS, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', File.join(DIR, 'make_fixtures.ps1'), '-Out', DIR.tr('/', 92.chr)) || raise('the test pictures could not be made')
+
+def read_clip
+  out = File.join(DIR, 'clip_read.json')
+  File.delete(out) if File.file?(out)
+  system(PS, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', File.join(DIR, 'read_clip.ps1'), '-Out', out.tr('/', '\\'))
+  JSON.parse(File.read(out, encoding: 'bom|utf-8'))
+end
+
+def run_job
+  results = []
+  id = yield(->(r) { results << r })
+  CB.na_wait_until_idle(60)
+  [id, results]
+end
+
+# 1. Text, Unicode-safe
+text = "Na Notepad test: \u00A3 25.50, caf\u00E9, \u6F22\u5B57, \u{1F600}, line two\r\nline three"
+t0 = Time.now
+id, res = run_job { |cb| CB.set_text(text) { |r| cb.call(r) } }
+dt = Time.now - t0
+check('text job id format', id =~ /\ANJ_[0-9a-f]{8}\z/)
+check('text job reported ok', res.length == 1 && res[0][:ok] == true)
+check('text job one step done', res[0] && res[0][:steps_done] == 1)
+check('launched through CreateProcessW (no console window)', CB.instance_variable_get(:@na_last_launch) == 'create_process')
+clip = read_clip
+check('clipboard text equals the Unicode text exactly', clip['Text'] == text)
+puts "  text job took #{(dt * 1000).round} ms"
+
+# 2. A PNG with transparency
+png = File.join(DIR, 'fixture_alpha.png')
+id, res = run_job { |cb| CB.set_image_file(png) { |r| cb.call(r) } }
+check('image job ok', res[0] && res[0][:ok] == true)
+clip = read_clip
+check('clipboard holds PNG and Bitmap formats', clip['Formats'].include?('PNG') && clip['Formats'].include?('Bitmap'))
+check('clipboard PNG is 320x200', clip['ImageSize'] == '320x200')
+check('transparency kept (corner alpha 0)', clip['PngAlphaCorner'] == 0)
+check('opaque area kept (alpha 255)', clip['PngAlphaInside'] == 255)
+
+# 3. A JPEG becomes PNG plus Bitmap
+jpg = File.join(DIR, 'fixture_photo.jpg')
+id, res = run_job { |cb| CB.set_image_file(jpg) { |r| cb.call(r) } }
+clip = read_clip
+check('jpeg job ok and 640x480 on the clipboard', res[0] && res[0][:ok] && clip['ImageSize'] == '640x480')
+
+# 4. A file-drop list
+id, res = run_job { |cb| CB.set_file_list([png, jpg]) { |r| cb.call(r) } }
+clip = read_clip
+want = [png, jpg].map { |p| File.expand_path(p).tr('/', '\\') }
+check('file list job ok', res[0] && res[0][:ok] == true)
+check('clipboard file-drop list holds both files in order', clip['Files'] == want)
+
+# 5. A sequence: picture, picture, text (the Copy All shape)
+t0 = Time.now
+id, res = run_job { |cb| CB.run_sequence([{ kind: :image, path: png }, { kind: :image, path: jpg }, { kind: :text, text: 'Final {{Image-01}} {{Image-02}}' }], 500) { |r| cb.call(r) } }
+dt = Time.now - t0
+check('sequence ok with 3 of 3 steps', res[0] && res[0][:ok] && res[0][:steps_done] == 3 && res[0][:steps_total] == 3)
+check('sequence ends on the text', read_clip['Text'] == 'Final {{Image-01}} {{Image-02}}')
+check('sequence took at least the two pauses', dt >= 1.0)
+check('history flag reported as a boolean', [true, false].include?(res[0][:history_enabled]))
+puts "  sequence took #{(dt * 1000).round} ms, history_enabled=#{res[0][:history_enabled].inspect}"
+
+# 6. Two jobs queued at once run in order, never interleaved
+order = []
+CB.set_text('first') { |r| order << [:first, r[:ok]] }
+CB.set_text('second') { |r| order << [:second, r[:ok]] }
+check('queue holds the second job while the first runs', CB.busy?)
+CB.na_wait_until_idle(60)
+check('queued jobs finish in order', order == [[:first, true], [:second, true]])
+check('the later job wins the clipboard', read_clip['Text'] == 'second')
+
+# 7. Refusals are immediate and honest
+got = nil
+r = CB.set_image_file(File.join(DIR, 'no_such.png')) { |x| got = x }
+check('missing picture refused at once (nil id)', r.nil? && got && got[:ok] == false && got[:message].include?('not found'))
+got = nil
+r = CB.run_sequence([], 0) { |x| got = x }
+check('empty sequence refused', r.nil? && got[:ok] == false)
+got = nil
+r = CB.run_sequence([{ kind: :video, path: png }], 0) { |x| got = x }
+check('unknown step kind refused', r.nil? && got[:message].include?('unknown kind'))
+
+# 8. A bad file inside the runner is reported, not swallowed
+bad = File.join(DIR, 'not_an_image.png')
+File.binwrite(bad, 'this is not a picture')
+id, res = run_job { |cb| CB.set_image_file(bad) { |x| cb.call(x) } }
+check('a corrupt picture fails honestly', res[0] && res[0][:ok] == false && !res[0][:message].empty?)
+
+# 9. Registry read and job tidy-up
+check('history_enabled? answers true/false', [true, false].include?(CB.history_enabled?))
+left = Dir.glob(File.join(Dir.tmpdir, 'Na__SketchUpNotepad__ClipboardJobs', 'NJ_*'))
+check('job and report files tidied', left.empty?)
+
+# 10. Command-line quoting
+check('quote: plain arg untouched', CB.na_quote_arg('-NoLogo') == '-NoLogo')
+check('quote: spaces wrapped', CB.na_quote_arg('C:\\a b\\c.ps1') == '"C:\\a b\\c.ps1"')
+check('quote: trailing backslash doubled', CB.na_quote_arg('C:\\a b\\') == '"C:\\a b\\\\"')
+check('quote: inner quote escaped', CB.na_quote_arg('say "hi"') == '"say \\"hi\\""')
+check('utf16le: surrogate pair', CB.na_utf16le_z("\u{1F600}") == [0xD83D, 0xDE00, 0].pack('v*'))
+
+FileUtils.rm_rf(DIR)
+puts "#{$NA_PASS} passed, #{$NA_FAIL} failed"
+
+# =============================================================================
+# END OF FILE
+# =============================================================================

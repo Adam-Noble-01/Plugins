@@ -51,6 +51,16 @@
 // REGION | DOM Helpers
 // -----------------------------------------------------------------------------
 
+
+    // FUNCTION | Icon Plus Label on a Button (UiIcons helpers; plain words if they are missing)
+    function na_set_btn(button, icon_name, label, fallback, plain_text) {
+        if (typeof window.Na__ComponentEditorTools__SetButtonContent === 'function') {
+            window.Na__ComponentEditorTools__SetButtonContent(button, icon_name, label, fallback);
+        } else {
+            button.textContent = plain_text;
+        }
+    }
+
     function na_tbody() {
         return document.getElementById('na-index-tbody');
     }
@@ -374,6 +384,19 @@
         ));
 
         menu.appendChild(na_build_index_context_menu_item(
+            'Send to Notepad',
+            'Put this component in the SketchUp Notepad as a card: click the card there to open the Gallery on it; agents read where to find and place it',
+            function () {
+                if (!entry.path || typeof window.Na__ComponentEditorTools__SendToNotepad !== 'function') return;
+                var gallery = window.Na__ComponentEditorTools__GalleryTab;
+                var is_2d   = (gallery && typeof gallery.Na__ComponentEditorTools__Is2d === 'function')
+                    ? gallery.Na__ComponentEditorTools__Is2d(entry)
+                    : undefined;                                              // <-- Unknown: the record says null
+                window.Na__ComponentEditorTools__SendToNotepad(entry.path, is_2d);
+            }
+        ));
+
+        menu.appendChild(na_build_index_context_menu_item(
             'Copy File Path',
             'Copy the full file path to clipboard',
             function () {
@@ -413,7 +436,7 @@
         var vw     = document.documentElement.clientWidth;
         var vh     = document.documentElement.clientHeight;
         var menu_w = 210;
-        var menu_h = 210;
+        var menu_h = Math.max(210, menu.offsetHeight || 0, menu.children.length * 42);   // six items since 0.6.13
         var left   = Math.min(event.clientX, vw - menu_w - 4);
         var top    = Math.min(event.clientY, vh - menu_h - 4);
 
@@ -534,13 +557,14 @@
         var edit_btn = document.createElement('button');
         edit_btn.type = 'button';
         edit_btn.className = 'naComponentEditor__Button naComponentEditor__IndexBtn';
-        edit_btn.textContent = na_expanded_rows[entry_key] ? 'Close' : 'Edit';
+        var na_edit_open = !!na_expanded_rows[entry_key];
+        na_set_btn(edit_btn, na_edit_open ? 'Close' : 'Edit', na_edit_open ? 'Close' : 'Edit', '', na_edit_open ? 'Close' : 'Edit');
         edit_btn.addEventListener('click', function () { na_toggle_edit_row(entry_key); });
 
         var insert_btn = document.createElement('button');
         insert_btn.type = 'button';
         insert_btn.className = 'naComponentEditor__Button naComponentEditor__IndexBtn';
-        insert_btn.textContent = 'Insert';
+        na_set_btn(insert_btn, 'InsertAtCursor', 'Insert', '', 'Insert');
         insert_btn.title = 'Place component in model';
         insert_btn.addEventListener('click', function () {
             if (entry.path && typeof window.Na__ComponentEditorTools__InsertLibraryComponent === 'function') {
@@ -551,7 +575,7 @@
         var open_btn = document.createElement('button');
         open_btn.type = 'button';
         open_btn.className = 'naComponentEditor__Button naComponentEditor__IndexBtn';
-        open_btn.textContent = 'Open';
+        na_set_btn(open_btn, 'OpenFile', 'Open', '', 'Open');
         open_btn.title = 'Open component file in a new SketchUp instance';
         open_btn.addEventListener('click', function () {
             if (entry.path && typeof window.Na__ComponentEditorTools__OpenComponentFile === 'function') {
@@ -562,7 +586,7 @@
         var copy_btn = document.createElement('button');
         copy_btn.type = 'button';
         copy_btn.className = 'naComponentEditor__Button naComponentEditor__IndexBtn';
-        copy_btn.textContent = 'Copy Path';
+        na_set_btn(copy_btn, 'CopyFilePath', 'Copy Path', '', 'Copy Path');
         copy_btn.title = 'Copy full file path to clipboard';
         copy_btn.addEventListener('click', function () {
             if (!entry.path) return;
@@ -580,7 +604,7 @@
         var advanced_btn = document.createElement('button');
         advanced_btn.type = 'button';
         advanced_btn.className = 'naComponentEditor__Button naComponentEditor__IndexBtn';
-        advanced_btn.textContent = 'Advanced';
+        na_set_btn(advanced_btn, 'Advanced', 'Advanced', '', 'Advanced');
         advanced_btn.title = 'Open this component as a model and query its tags, materials and contents';
         advanced_btn.addEventListener('click', function () {
             window.Na__ComponentEditorTools__AdvancedTab.open(entry);
@@ -907,14 +931,14 @@
         var save_lib_btn = document.createElement('button');
         save_lib_btn.type = 'button';
         save_lib_btn.className = 'naComponentEditor__Button naComponentEditor__Button--primary';
-        save_lib_btn.textContent = 'Save Library Data';
+        na_set_btn(save_lib_btn, 'SaveFile', 'Save Library Data', '', 'Save Library Data');
         save_lib_btn.title = 'Writes Notes and Custom Fields to Na__ComponentLibrary dictionary';
         save_lib_btn.addEventListener('click', function () { na_save_library_data(entry, panel, safe_id); });
 
         var save_meta_btn = document.createElement('button');
         save_meta_btn.type = 'button';
         save_meta_btn.className = 'naComponentEditor__Button';
-        save_meta_btn.textContent = 'Save Definition & Description';
+        na_set_btn(save_meta_btn, 'SaveFile', 'Save Definition & Description', '', 'Save Definition & Description');
         save_meta_btn.title = 'Saves Definition Name and Description to the .skp';
         save_meta_btn.addEventListener('click', function () { na_save_metadata(entry, panel, safe_id); });
 
@@ -969,7 +993,7 @@
         var add_btn = document.createElement('button');
         add_btn.type = 'button';
         add_btn.className = 'naComponentEditor__Button';
-        add_btn.textContent = 'Add Field';
+        na_set_btn(add_btn, 'Add', 'Add Field', '', 'Add Field');
         add_btn.addEventListener('click', function () {
             var key = add_key_input.value.trim();
             var val = add_value_input.value;
@@ -1006,8 +1030,9 @@
         var del_btn = document.createElement('button');
         del_btn.type = 'button';
         del_btn.className = 'naComponentEditor__Button naComponentEditor__Button--danger naComponentEditor__CustomFieldDel';
-        del_btn.textContent = '\u00d7';
-        del_btn.title = 'Remove this custom field from dictionary';
+        na_set_btn(del_btn, 'Delete', '', '\u00d7', '\u00d7');
+        del_btn.title = 'Remove this field';
+        del_btn.setAttribute('aria-label', 'Remove this field');
         del_btn.addEventListener('click', function () {
             row.setAttribute('data-custom-deleted', '1');
             row.style.opacity = '0.4';
@@ -1035,7 +1060,7 @@
         var toggle_btn = document.createElement('button');
         toggle_btn.type = 'button';
         toggle_btn.className = 'naComponentEditor__Button naComponentEditor__IndexAttrToggle';
-        toggle_btn.textContent = 'Show / Hide Attributes';
+        na_set_btn(toggle_btn, 'Attributes', 'Show / Hide Attributes', '', 'Show / Hide Attributes');
 
         var attr_wrap = document.createElement('div');
         attr_wrap.className = 'naComponentEditor__IndexAttrWrap';

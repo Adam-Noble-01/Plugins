@@ -1,0 +1,40 @@
+{
+    "NotepadImageStore__Config__Meta" : {
+        "Meta__FileName"    : "Na__SketchUpNotepad__ImageStore__Config__.json",
+        "Meta__Description" : "Tunables of the Notepad's image store: how a pasted picture is kept, how long cache files live, and the clipboard pause.",
+        "Meta__Version"     : "0.0.1",
+        "Meta__Created"     : "10-Dec-2026",
+        "Meta__Author"      : "Adam Noble - Noble Architecture",
+
+        "Meta__WhyProvisional" : "Every value here was chosen by WORKER__ImageStore on 10-Dec-2026 and is provisional until Adam has used the notepad with real screenshots and photos. Read by Na__SketchUpNotepad__ImageStore__Main__.rb (merged over its built-in defaults) and sent to the page in the manifest.",
+        "Meta__WhyOriginalBytes" : "A picture is stored as its own PNG or JPEG bytes, never re-compressed by Ruby, so a rebuilt cache file is the same file (SHA-256 checked). The page decides the format once, at paste time."
+    },
+
+    "NotepadImageStore__Paste__Encoding" : {
+        "Encoding__Description"      : "What the page does with a picture before Ruby stores it.",
+        "Encoding__PngKeepMaxBytes"  : 1500000,
+        "Encoding__PngKeepMaxBytesNote" : "A PNG up to this size is kept exactly as pasted, so screenshots stay crisp. A larger one is redrawn: kept as PNG if that is small enough, else saved as JPEG when JPEG is smaller.",
+        "Encoding__JpegKeepMaxBytes" : 3000000,
+        "Encoding__JpegKeepMaxBytesNote" : "A JPEG up to this size is kept as pasted (unless its EXIF says it is rotated, when it is redrawn upright). A larger one is saved again at Encoding__JpegQuality.",
+        "Encoding__JpegQuality"      : 0.9,
+        "Encoding__MaxEdgePx"        : 4096,
+        "Encoding__MaxEdgePxNote"    : "A picture longer than this on either side is scaled down to it. 4096 keeps a 4K screenshot whole.",
+        "Encoding__MaxImageBytes"    : 12000000,
+        "Encoding__MaxImageBytesNote" : "The largest picture the model will hold, after the steps above. It costs about one third more in the .skp file (base64).",
+        "Encoding__Note"             : "Other picture types (WebP, GIF, BMP) are redrawn to PNG or JPEG: every app reads those, and SketchUp's ImageRep cannot load WebP."
+    },
+
+    "NotepadImageStore__Cache__Behaviour" : {
+        "Behaviour__Description"    : "The picture cache in 90__UserData__UserFiles\\01__AppCache__NotepadImages.",
+        "Behaviour__PurgeAfterDays" : 30,
+        "Behaviour__PurgeAfterDaysNote" : "A cache file not used for this many days is deleted when the notepad opens. Opening a model's notepad counts as using its pictures. The pictures stay in the model and are rebuilt from it when needed."
+    },
+
+    "NotepadImageStore__Clipboard__Behaviour" : {
+        "Behaviour__Description"     : "Copying several pictures from the Images tab.",
+        "Behaviour__SequenceDelayMs" : 700,
+        "Behaviour__SequenceDelayMsNote" : "The pause between pictures, so Windows clipboard history (Win+V) records each one. Proved at 300 and 700 ms on 10-Dec-2026.",
+        "Behaviour__EndWithFileList" : true,
+        "Behaviour__EndWithFileListNote" : "After the pictures, the clipboard ends on a file-drop list of all of them: one paste drops every picture into Explorer or a chat that takes files."
+    }
+}

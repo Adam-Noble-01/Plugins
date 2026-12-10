@@ -1,0 +1,184 @@
+# =============================================================================
+# NA SKETCHUP NOTEPAD - DEV TESTS - CLIPBOARD OFFLINE SUITE (NO REAL CLIPBOARD)
+# =============================================================================
+#
+# FILE       : Na__SketchUpNotepad__DevTests__Clipboard__Offline__.rb.test
+# AUTHOR     : Adam Noble / Noble Architecture
+# PURPOSE    : Proves Na__Clipboard.get_text and the job queue with a FAKE
+#              runner: the real clipboard is never read or written
+# CREATED    : 10-Dec-2026
+#
+# DESCRIPTION:
+# - MANAGER's rule, 10-Dec-2026: no more live clipboard tests on Adam's PC.
+#   So na_launch is replaced: it reads the job file Ruby wrote and writes the
+#   report the runner would have written (or none, to test the time limit).
+# - Covers get_text (the shape SPELL's menu Paste reads, Unicode text, no
+#   text, a refused read, an unreadable report, the time limit), the queue
+#   (a read waits for a copy still running), a broken block, the job files
+#   tidied, the runner's read_text branch (parsed, never run), and SPELL's
+#   real menu Paste through it.
+# - The .rb.test ending keeps Reload Plugin Data from loading it.
+#
+# RUN (from the sketchup-ruby-plugin-development-expert skill folder):
+#   python scripts/su_ruby.py run "<Modules>/96__DevTests/Na__SketchUpNotepad__DevTests__Clipboard__Offline__.rb.test"
+#          --modules-root "<Modules>"
+#
+# =============================================================================
+
+$NA_PASS = 0
+$NA_FAIL = 0
+def check(label, cond)
+  if cond then $NA_PASS += 1; puts "PASS #{label}" else $NA_FAIL += 1; puts "FAIL #{label}" end
+end
+
+require 'json'
+require 'tmpdir'
+MODULES = ENV['NA_MODULES_ROOT'] || $NA_MODULES_ROOT
+load File.join(MODULES, '02__Src__AppModules', '03__AppUtils', 'Na__SketchUpNotepad__AppUtils__Clipboard__.rb')
+CB = Na__SketchUpNotepad::Na__Clipboard
+
+# ---- The fake runner ----------------------------------------------------------------
+$EVENTS   = []                                                       # <-- [:launch, job id] and [:done, job id], in order
+$JOBS     = {}                                                       # <-- job id => the job file Ruby wrote
+$PLAN     = []                                                       # <-- One entry per launch: a report Hash, :defer, or :garbage
+$DEFERRED = {}                                                       # <-- job id => report path, written later by the test
+$KILLED   = []
+CB.define_singleton_method(:na_launch) do |job_path|
+  job = JSON.parse(File.read(job_path, encoding: 'utf-8'))
+  $JOBS[job['Job']] = job
+  $EVENTS << [:launch, job['Job']]
+  report_path = job_path.sub(/\.json\z/, '.report.json')
+  plan = $PLAN.shift || { 'Ok' => true }
+  case plan
+  when :defer   then $DEFERRED[job['Job']] = report_path
+  when :garbage then File.write(report_path, 'this is not json')
+  else File.binwrite(report_path, JSON.generate({ 'Job' => job['Job'], 'Ok' => true, 'StepsDone' => job['Steps'].length, 'StepsTotal' => job['Steps'].length,
+                                                  'HistoryEnabled' => true, 'Message' => '' }.merge(plan)))
+  end
+  4242                                                               # <-- A pretend process id
+end
+CB.define_singleton_method(:na_kill) { |pid| $KILLED << pid }
+def write_deferred(id, report)
+  File.binwrite($DEFERRED.delete(id), JSON.generate({ 'Job' => id, 'Ok' => true, 'StepsDone' => 1, 'StepsTotal' => 1, 'Message' => '' }.merge(report)))
+end
+def tick(n = 1); n.times { CB.na_tick }; end
+
+# 1. get_text: the job, the result's shape, Unicode text
+TEXT = "Na Notepad test: £ 25.50, café, 漢字, \u{1F600}, line two\r\nline three"
+got = nil
+$PLAN << { 'Text' => TEXT }
+id = CB.get_text { |r| got = r }
+check('1.1 get_text returns a job id',                  id =~ /\ANJ_[0-9a-f]{8}\z/)
+check('1.2 one read_text step, no pause',               $JOBS[id] && $JOBS[id]['Steps'] == [{ 'Kind' => 'read_text' }] && $JOBS[id]['DelayMs'] == 0)
+CB.na_wait_until_idle(10)
+check('1.3 the block gets exactly { ok:, text:, message: }', got && got.keys == %i[ok text message])
+check('1.4 Unicode text arrives exactly (pound, accents, CJK, emoji, CRLF)', got && got[:ok] == true && got[:text] == TEXT && got[:text].encoding.name == 'UTF-8' && got[:message] == '')
+
+# 2. No text on the clipboard (a picture, files, nothing): ''
+got = nil
+$PLAN << { 'Text' => nil }
+CB.get_text { |r| got = r }
+CB.na_wait_until_idle(10)
+check('2.1 no text gives ok true and an empty string',  got == { ok: true, text: '', message: '' })
+
+# 3. A refused read and an unreadable report are honest
+got = nil
+$PLAN << { 'Ok' => false, 'StepsDone' => 0, 'Message' => 'Requested Clipboard operation did not succeed.', 'Text' => nil }
+CB.get_text { |r| got = r }
+CB.na_wait_until_idle(10)
+check('3.1 a refused read: ok false, the reason, no text', got == { ok: false, text: '', message: 'Requested Clipboard operation did not succeed.' })
+got = nil
+$PLAN << :garbage
+CB.get_text { |r| got = r }
+CB.na_wait_until_idle(10)
+check('3.2 an unreadable report: ok false, said so',    got && got[:ok] == false && got[:text] == '' && got[:message].include?('could not be read'))
+
+# 4. The queue: a read waits for a copy still running, and never overtakes it
+$EVENTS.clear
+done = []
+$PLAN << :defer << { 'Text' => 'after the copy' }
+copy_id = CB.set_text('Copy All text') { |r| done << [:copy, r[:ok]]; $EVENTS << [:done, r[:job_id]] }
+read_id = CB.get_text { |r| done << [:read, r[:text]]; $EVENTS << [:done, :read] }
+tick(3)
+check('4.1 while the copy runs the read is not started', $EVENTS == [[:launch, copy_id]] && CB.busy?)
+write_deferred(copy_id, {})
+CB.na_wait_until_idle(10)
+check('4.2 copy finished, then the read started and finished', $EVENTS == [[:launch, copy_id], [:done, copy_id], [:launch, read_id], [:done, :read]])
+check('4.3 both blocks called, in order',               done == [[:copy, true], [:read, 'after the copy']])
+
+# 5. The time limit: a runner that never answers is stopped
+got = nil
+$KILLED.clear
+$PLAN << :defer
+late = CB.get_text { |r| got = r }
+tick(2)
+CB.instance_variable_get(:@na_current)[:deadline] = Time.now - 1
+tick
+check('5.1 no answer in time: ok false, said so',      got && got[:ok] == false && got[:message].include?('did not answer'))
+check('5.2 the runner was stopped',                     $KILLED == [4242])
+File.delete($DEFERRED.delete(late)) rescue nil
+
+# 6. A block that raises never breaks the queue; no block is fine
+got = nil
+$PLAN << { 'Text' => 'x' } << { 'Text' => 'y' }
+CB.get_text { |_r| raise 'broken caller (test)' }
+CB.get_text { |r| got = r }
+CB.na_wait_until_idle(10)
+check('6.1 the next job still runs after a broken block', got && got[:text] == 'y')
+$PLAN << { 'Text' => 'z' }
+check('6.2 get_text with no block is accepted',         CB.get_text =~ /\ANJ_/ && CB.na_wait_until_idle(10))
+
+# 7. The other jobs keep their shape; refusals unchanged
+got = nil
+$PLAN << {}
+CB.set_text('plain copy') { |r| got = r }
+CB.na_wait_until_idle(10)
+check('7.1 a copy\'s result has no text key (SHARE\'s shape)', got && !got.key?(:text) && got.key?(:steps_done))
+got = nil
+check('7.2 an unknown step kind is still refused',      CB.run_sequence([{ kind: :video }], 0) { |r| got = r }.nil? && got[:message].include?('unknown kind'))
+check('7.3 read_text is a known step kind',            Na__SketchUpNotepad::Na__Clipboard::NA_STEP_KINDS.include?('read_text'))
+left = Dir.glob(File.join(Dir.tmpdir, 'Na__SketchUpNotepad__ClipboardJobs', 'NJ_*'))
+check('7.4 job and report files tidied',                left.empty?)
+
+# 8. The runner's read branch: parsed by PowerShell, never run
+runner = Na__SketchUpNotepad::Na__Clipboard::NA_RUNNER_PATH
+src    = File.read(runner, encoding: 'utf-8')
+fn     = src[/function Get-NaClipboardText \{(.*?)\n\}/m, 1].to_s
+check('8.1 read_text calls Get-NaClipboardText into the report', src.include?("'read_text' { $Na__Report.Text = Get-NaClipboardText }"))
+check('8.2 the read writes nothing to the clipboard',   !fn.empty? && fn.include?('GetText') && !fn.match?(/Set(Text|DataObject|Data|Image|FileDropList)|Clear\(/))
+ps  = File.join(ENV['SystemRoot'], 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+out = IO.popen([ps, '-NoProfile', '-Command', "$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile('#{runner.tr('/', 92.chr)}',[ref]$null,[ref]$e); $e.Count"], &:read).to_s.strip
+check('8.3 the runner parses with no errors',           out == '0')
+
+# 9. SPELL's real menu Paste (Na__Spell__ClipboardGetText) through this get_text
+require 'fileutils'
+SANDBOX = Dir.mktmpdir('Na__ClipboardOffline')
+module Na__SketchUpNotepad
+  module Na__AppData                                                 # <-- SPELL's paths, in a temp folder
+    NA_PATH_DICTIONARIES   = File.join(SANDBOX, '05__Data__Dictionaries') unless defined?(NA_PATH_DICTIONARIES)
+    NA_PATH_USER_DICT_FILE = File.join(SANDBOX, 'CustomDictionary.json') unless defined?(NA_PATH_USER_DICT_FILE)
+  end
+  module Na__DialogManager                                           # <-- Records what goes to the page
+    @calls = []
+    class << self; attr_reader :calls; end
+    def self.Na__Dialog__AddCallback(_dialog, _name, &_block); end
+    def self.Na__Dialog__CallJs(target, payload = {}); @calls << [target, JSON.parse(JSON.generate(payload))]; true; end
+    def self.Na__Dialog__Status(*_args); end
+  end
+end
+FileUtils.mkdir_p(File.join(SANDBOX, '05__Data__Dictionaries'))
+require File.join(MODULES, '02__Src__AppModules', '03__AppUtils', 'Na__SketchUpNotepad__AppUtils__JsonHouseStyle__.rb')
+load File.join(MODULES, '02__Src__AppModules', '20__System__SpellCheck', 'Na__SketchUpNotepad__SpellCheck__Main__.rb')
+PASTED = "from the clipboard\r\nline two, " + [0xE9].pack('U')
+$PLAN << { 'Text' => PASTED }
+Na__SketchUpNotepad::Na__SpellCheck.Na__Spell__ClipboardGetText
+CB.na_wait_until_idle(10)
+page = Na__SketchUpNotepad::Na__DialogManager.calls.reverse.find { |t, _| t == 'Na__Notepad.ContextMenu.onClipboardText' }
+check('9.1 SPELL\'s menu Paste gets the text through get_text', page && page[1] == { 'ok' => true, 'text' => PASTED, 'message' => '' })
+FileUtils.rm_rf(SANDBOX)
+
+puts "#{$NA_PASS} passed, #{$NA_FAIL} failed"
+
+# =============================================================================
+# END OF FILE
+# =============================================================================

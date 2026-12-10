@@ -1,0 +1,190 @@
+# NA SKETCHUP NOTEPAD - DEV TESTS - VIEW AND SHARE (offline Ruby suite, 36 checks)
+# Run from the plugin skill folder (never named .rb: Reload Plugin Data would load it):
+#   python scripts/su_ruby.py run "<this file>" --modules-root "<Plugins>/Na__SketchUpNotepad__Modules__" --log "<your own log path>"
+# Needs Microsoft Edge (the bake is real). Runs on SketchUp 2026's Ruby 3.2.2 (2027's 3.4 does not boot offline).
+# Writes ONLY to a fresh temp folder, deleted at the end; it never touches the clipboard (Na__Clipboard is a double).
+# Optional env:
+#   NA_SHARE_OUT   = keep the bake in this folder instead (not deleted)
+#   NA_SHARE_IMG_A / NA_SHARE_IMG_B = two PNGs to use instead of the generated ones
+#   NA_SHARE_BODY  = an HTML file of real MARKDOWN output to bake instead of the built-in body
+#   NA_SHARE_FAULT = no_edge, to prove the suite bites (expect FAILs)
+
+require 'json'
+require 'tmpdir'
+require 'fileutils'
+require 'zlib'
+$NA_PASS = 0; $NA_FAIL = 0
+def check(label, ok); ok ? ($NA_PASS += 1) : ($NA_FAIL += 1); puts "#{ok ? 'PASS' : 'FAIL'}  #{label}"; end
+
+# ---- doubles -------------------------------------------------------------
+module Sketchup
+    class Model; attr_accessor :path, :title; def initialize; @path = 'C:/Jobs/64616__Garnett/Garnett Whitecard v3.skp'; @title = 'Garnett Whitecard v3'; end; end
+    def self.active_model; $NA_MODEL; end
+end
+$NA_MODEL = Sketchup::Model.new
+module UI
+    @timers = {}; @next = 0
+    def self.start_timer(_s, repeat = false, &b); @next += 1; @timers[@next] = [b, repeat]; @next; end
+    def self.stop_timer(id); @timers.delete(id); end
+    def self.run_timers; @timers.dup.each { |id, (b, rep)| next unless @timers.key?(id); @timers.delete(id) unless rep; b.call }; end
+    def self.timer_count; @timers.size; end
+end
+class FakeDialog
+    attr_reader :scripts, :callbacks
+    def initialize; @scripts = []; @callbacks = {}; end
+    def visible?; true; end
+    def execute_script(s); @scripts << s; end
+    def add_action_callback(name, &b); @callbacks[name] = b; end
+    def last_status; c = Na__SketchUpNotepad::Na__DialogManager.calls.last; c && JSON.parse(JSON.generate(c[1])); end
+end
+NA_KEEP_OUT = !ENV['NA_SHARE_OUT'].to_s.empty?
+OUT = (NA_KEEP_OUT ? ENV['NA_SHARE_OUT'] : Dir.mktmpdir('Na__NotepadShareSuite__')).tr('\\', '/')
+FileUtils.mkdir_p(OUT)
+
+# A plain RGB PNG written with zlib, so the suite needs no picture files of its own.
+def na_test_png(path, w, h, seed)
+    raw = (0...h).map { |y| "\x00".b + (0...w).map { |x| [(x * 7 + seed) % 256, (y * 5 + seed * 3) % 256, ((x ^ y) + seed) % 256].pack('C3') }.join }.join
+    chunk = ->(t, d) { [d.bytesize].pack('N') + t + d + [Zlib.crc32(t + d)].pack('N') }
+    File.binwrite(path, "\x89PNG\r\n\x1a\n".b + chunk.call('IHDR', [w, h, 8, 2, 0, 0, 0].pack('NNC5')) + chunk.call('IDAT', Zlib::Deflate.deflate(raw)) + chunk.call('IEND', ''))
+    path
+end
+IMG_A = ENV['NA_SHARE_IMG_A'] || na_test_png(File.join(OUT, 'IMG_0a1b2c3d.png'), 480, 270, 11)
+IMG_B = ENV['NA_SHARE_IMG_B'] || na_test_png(File.join(OUT, 'IMG_4e5f6071.png'), 480, 270, 97)
+module Na__SketchUpNotepad
+    # CORE's DialogManager as its as-built API (CORE__M1__ApiAsBuilt.md section 5)
+    module Na__DialogManager
+        @calls = []
+        class << self; attr_reader :calls; end
+        def self.Na__Dialog__AddCallback(dialog, name, &block)
+            dialog.add_action_callback(name) { |_ctx, raw = nil| block.call(raw.is_a?(String) ? JSON.parse(raw) : (raw || {})) }
+        end
+        def self.Na__Dialog__CallJs(target, payload = {}); @calls << [target, payload]; target == 'Na__Notepad.Share.onStatus'; end
+        def self.Na__Dialog__Model; $NA_MODEL; end
+    end
+    module Na__AppData; NA_PATH_CACHE_PDFS = File.join(OUT, '02__AppCache__BakedPdfs'); end
+    module Na__Clipboard
+        @log = []
+        class << self; attr_accessor :log, :yield_result; end
+        def self.run_sequence(steps, delay_ms, &done)
+            @log << [:sequence, steps, delay_ms]
+            r = @yield_result || { ok: true, steps_done: steps.length, steps_total: steps.length, history_enabled: @history, message: '' }
+            UI.start_timer(0.1, false) { done.call(r) } if done; 'NJ_test'
+        end
+        def self.set_text(t, &done); @log << [:text, t]; UI.start_timer(0.1, false) { done.call({ ok: true }) } if done; 'NJ_text'; end
+        def self.history_enabled?; @history; end
+    end
+    module Na__ImageStore
+        IMAGES = { 'IMG_0a1b2c3d' => IMG_A, 'IMG_4e5f6071' => IMG_B }
+        def self.ensure_cached(id); IMAGES[id]; end
+    end
+end
+
+load File.join($NA_MODULES_ROOT, '02__Src__AppModules', '50__System__ViewAndShare', 'Na__SketchUpNotepad__ViewAndShare__Main__.rb')
+S = Na__SketchUpNotepad::Na__ViewAndShare
+dlg = FakeDialog.new
+S.register_callbacks(dlg)
+check('both callbacks registered', dlg.callbacks.keys.sort == %w[Na__Notepad__Share__BakePdf Na__Notepad__Share__CopyAll])
+
+# ---- helpers ---------------------------------------------------------------
+check('file URL encodes spaces and keeps the drive', S.na_file_url('C:/A B/c#d.html') == 'file:///C:/A%20B/c%23d.html')
+check('model name part is safe and short', S.na_model_name_part == 'Garnett-Whitecard-v3')
+def Sketchup.active_model; raise 'SHARE must not read active_model'; end
+check('model comes from Na__Dialog__Model, never active_model', (S.na_model_title rescue 'x') == 'Garnett Whitecard v3')
+check('Windows path has backslashes', S.na_win_path('C:/x/y.pdf') == 'C:\\x\\y.pdf')
+Na__SketchUpNotepad::Na__Clipboard.instance_variable_set(:@history, true)
+check('history state :on from the clipboard API', S.na_history_state == :on)
+check('a runner report wins over the registry', S.na_history_state(false) == :off)
+check('Edge found', !S.na_find_edge.nil?)
+
+# ---- Copy All ----------------------------------------------------------------
+cb = Na__SketchUpNotepad::Na__Clipboard
+payload = { text: "Intro\n{{Image-01}}\nmid {{Image-02}}", images: [
+    { n: 1, label: 'Image-01', id: 'IMG_0a1b2c3d' }, { n: 2, label: 'Image-02', id: 'IMG_4e5f6071' }, { n: 3, label: 'Image-03', id: 'IMG_ffffffff' } ] }
+dlg.callbacks['Na__Notepad__Share__CopyAll'].call(nil, JSON.generate(payload))
+seq = cb.log.find { |e| e[0] == :sequence }
+check('Copy All sent one sequence', !seq.nil?)
+kinds = seq ? seq[1].map { |s| s[:kind] } : []
+check('images first, in order, text last', kinds == %i[image image text])
+check('first image is Image-01', seq && seq[1][0][:path] == IMG_A)
+check('text step carries the {{Image-NN}} text', seq && seq[1].last[:text] == payload[:text])
+check('delay is 500 ms', seq && seq[2] == 500)
+check('busy status while copying', dlg.last_status['busy'] == true && dlg.last_status['action'] == 'copyAll')
+UI.run_timers
+st = dlg.last_status
+check('statuses go through CallJs to Share.onStatus', Na__SketchUpNotepad::Na__DialogManager.calls.all? { |c| c[0] == 'Na__Notepad.Share.onStatus' })
+check('finished sequence frees the button', st['busy'] == false)
+check('missing image named in the status', st['message'].include?('Image-03'))
+check('Win+V hint in the status', st['message'].include?('Win+V'))
+cb.log.clear; cb.instance_variable_set(:@history, false)
+dlg.callbacks['Na__Notepad__Share__CopyAll'].call(nil, JSON.generate({ text: 'just text', images: [] })); UI.run_timers
+check('history off is said in the status', dlg.last_status['message'].include?('Clipboard history is OFF') && dlg.last_status['kind'] == 'error')
+cb.instance_variable_set(:@history, true)
+
+cb.log.clear; cb.yield_result = { ok: false, steps_done: 1, steps_total: 3, message: 'PowerShell refused' }
+dlg.callbacks['Na__Notepad__Share__CopyAll'].call(nil, JSON.generate(payload)); UI.run_timers
+check('a failed sequence reports its reason', dlg.last_status['kind'] == 'error' && dlg.last_status['message'].include?('PowerShell refused'))
+cb.yield_result = nil
+dlg.callbacks['Na__Notepad__Share__CopyAll'].call(nil, JSON.generate({ text: '  ', images: [] }))
+check('empty note refused', dlg.last_status['message'].start_with?('Nothing to copy'))
+
+# ---- Bake to PDF (real Edge) ------------------------------------------------------
+body = %(<h2>VALE ORANGERY 9/10</h2><p>Front:</p><figure><img src="file:///Na__NotepadImage/IMG_0a1b2c3d" alt=""><figcaption>Image-01</figcaption></figure>) +
+       %(<p>Left:</p><figure><img src="file:///Na__NotepadImage/IMG_4e5f6071"><figcaption>Image-02</figcaption></figure><pre><code>{ "Eye__Mm": [1, 2, 3] }</code></pre>)
+rewritten = S.na_rewrite_image_sources(body, %w[IMG_0a1b2c3d IMG_4e5f6071])
+check('nbimg sources rewritten to file URLs', rewritten.scan('src="file:///').length == 2 && !rewritten.include?("Na__NotepadImage"))
+miss = S.na_rewrite_image_sources('<span><img class="x" src="file:///Na__NotepadImage/IMG_99999999" alt="a"></span>', [])
+check('unknown image becomes a not-available note, no img left', miss.include?('data-na-missing="IMG_99999999"') && !miss.include?('<img'))
+kept = S.na_rewrite_image_sources('<img class="x" src="file:///Na__NotepadImage/IMG_0a1b2c3d" alt="a">', [])
+check('a found image keeps its other attributes', kept.start_with?('<img class="x" src="file:///') && kept.include?('alt="a"'))
+
+if ENV['NA_SHARE_BODY'] && File.file?(ENV['NA_SHARE_BODY'])
+    body = File.read(ENV['NA_SHARE_BODY'], encoding: 'utf-8')
+    puts "      (baking the real MARKDOWN body: #{body.length} chars)"
+end
+cb.log.clear
+if ENV['NA_SHARE_FAULT'] == 'no_edge'
+    def S.na_find_edge; nil; end
+end
+dlg.callbacks['Na__Notepad__Share__BakePdf'].call(nil, JSON.generate({ bodyHtml: body, imageIds: %w[IMG_0a1b2c3d IMG_4e5f6071 IMG_deadbeef] }))
+job     = S.instance_variable_get(:@na_bake_job)
+profile = job && job[:profile]
+if job
+    check('the bake has its own fresh Edge profile folder', File.directory?(profile.to_s) && File.basename(profile.to_s).start_with?('Na__NotepadEdgeBake__'))
+    dlg.callbacks['Na__Notepad__Share__BakePdf'].call(nil, JSON.generate({ bodyHtml: body, imageIds: [] }))
+    check('a second press while baking is refused', dlg.last_status['message'].start_with?('A bake is already running') && S.instance_variable_get(:@na_bake_job).equal?(job))
+end
+start = Time.now
+while UI.timer_count > 0 && Time.now - start < 100
+    sleep 0.25
+    UI.run_timers
+end
+st = dlg.last_status
+puts "      status: #{st['message']}"
+puts "      BAKE FAILED (exit code and Edge's filtered stderr are in the status above; full log printed by the plugin)" unless st['message'].to_s.start_with?('PDF baked')
+check('bake finished and freed the button', st['busy'] == false && st['action'] == 'pdf')
+pdf = st['path'].to_s
+check('a PDF path came back', pdf.end_with?('__NotepadBake__.pdf'))
+check('name is id first: yyyymmdd-hhmmss__Model__NotepadBake__', File.basename(pdf) =~ /\A\d{8}-\d{6}__Garnett-Whitecard-v3__NotepadBake__\.pdf\z/)
+check('the PDF exists with a %PDF signature', File.file?(pdf) && File.binread(pdf, 5) == '%PDF-')
+check('the PDF holds two images', File.file?(pdf) && File.binread(pdf).scan(%r{/Subtype\s*/Image}).length >= 2)
+check('path copied to the clipboard', cb.log.include?([:text, pdf]))
+check('final status says the path was copied', st['message'].start_with?('PDF baked, path copied'))
+check('the bake profile folder was deleted', !profile.nil? && !File.exist?(profile))
+check('temp HTML and log removed', Dir.glob(File.join(OUT, '02__AppCache__BakedPdfs', '*.{html,log}')).empty?)
+puts "      PDF: #{pdf} (#{File.file?(pdf) ? File.size(pdf) : 0} bytes)"
+
+# ---- Purge -----------------------------------------------------------------------
+FileUtils.mkdir_p(File.join(OUT, '02__AppCache__BakedPdfs'))
+old = File.join(OUT, '02__AppCache__BakedPdfs', '20251101-000000__Old__NotepadBake__.pdf')
+File.write(old, 'x'); File.utime(Time.now - 31 * 86_400, Time.now - 31 * 86_400, old)
+S.instance_variable_set(:@na_purged, false)
+S.on_dialog_ready(dlg)
+check('31-day-old bake purged, today kept', !File.exist?(old) && File.file?(pdf))
+
+if NA_KEEP_OUT
+    puts "      output kept in #{OUT}"
+else
+    FileUtils.rm_rf(OUT)
+    puts "      temp folder removed: #{!File.exist?(OUT)}"
+end
+puts "#{$NA_PASS} passed, #{$NA_FAIL} failed"

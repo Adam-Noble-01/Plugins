@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" stroke="#172b3a" stroke-width="28" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M132.6 771.3L132.6 897.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M891.4 771.3L891.4 897.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M132.6 842.1L891.4 842.1L891.4 869.9L132.6 869.9Z" fill="#ffffff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M107.3 412.1L916.7 412.1L916.7 771.3L107.3 771.3Z" fill="#ffffff" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M135.1 439.9L334.9 439.9L334.9 743.4L135.1 743.4Z" fill="#ffffff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M168 467.7L168 715.6" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M200.9 467.7L200.9 715.6" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M233.8 467.7L233.8 715.6" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M266.6 467.7L266.6 715.6" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M299.5 467.7L299.5 715.6" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M689.1 439.9L888.9 439.9L888.9 743.4L689.1 743.4Z" fill="#ffffff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M721.9 467.7L721.9 715.6" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M754.8 467.7L754.8 715.6" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M787.7 467.7L787.7 715.6" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M820.6 467.7L820.6 715.6" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M853.5 467.7L853.5 715.6" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M362.8 439.9L661.2 439.9L661.2 551.2L362.8 551.2Z" fill="#ffffff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="512" cy="495.6" r="15.2" fill="#172b3a" stroke="none"/>
+  <path d="M362.8 576.5L661.2 576.5L661.2 743.4L362.8 743.4Z" fill="#ffffff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M82 366.6L942 366.6L942 412.1L82 412.1Z" fill="#ffffff" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M243.9 240.1L243.9 310.9" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M195.8 366.6C162.9 331.1 193.3 310.9 243.9 310.9C294.5 310.9 324.8 331.1 291.9 366.6Z" fill="#ffffff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M162.9 240.1L193.3 126.3L294.5 126.3L324.8 240.1Z" fill="#ffffff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

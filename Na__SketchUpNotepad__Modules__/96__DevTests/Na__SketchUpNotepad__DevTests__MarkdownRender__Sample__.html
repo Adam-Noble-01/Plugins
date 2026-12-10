@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<!-- =============================================================================
+     NA SKETCHUP NOTEPAD - DEV TESTS - MARKDOWN RENDER SAMPLE
+     =============================================================================
+     FILE    : Na__SketchUpNotepad__DevTests__MarkdownRender__Sample__.html
+     PURPOSE : Opens in a browser (or headless Edge) with no SketchUp: renders a
+               sample note through the real marked, CORE's TextRules, the
+               MarkdownRender module and the rendered-document CSS, so the look
+               and the print layout can be checked offline. Sample pictures are
+               drawn on a canvas, standing in for Images.resolveUrl.
+     ============================================================================= -->
+<html lang="en-GB">
+<head>
+    <meta charset="UTF-8">
+    <title>Notepad | Markdown Render Sample</title>
+    <link rel="stylesheet" href="../03__Style__AppStylesheets/Na__SketchUpNotepad__Style__RenderedDocument__.css">
+    <style>
+        body { margin: 0; padding: 20px; background: #f8f8f8; }
+        #Na__Sample__Page { max-width: 640px; margin: 0 auto; padding: 24px; background: #ffffff; border: 1px solid #e0e0e0; border-radius: 4px; }
+        @media print { body { padding: 0; background: #ffffff; } #Na__Sample__Page { border: none; padding: 0; max-width: none; } }
+    </style>
+    <script src="../04__Lib__ThirdParty__VersionLocked/03__Vendor__Marked__v18.3.0/marked.umd.js"></script>
+    <script src="../02__Src__AppModules/10__Core__Editor/Na__SketchUpNotepad__Editor__TextRules__.js"></script>
+    <script src="../02__Src__AppModules/40__System__MarkdownRender/Na__SketchUpNotepad__MarkdownRender__Main__.js"></script>
+</head>
+<body>
+    <div id="Na__Sample__Page"></div>
+    <script>
+    (function () {
+        // FUNCTION | A Stand-in Picture, Drawn on a Canvas
+        function Na__Sample__Picture(label, fill) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 640; canvas.height = 300;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = fill; ctx.fillRect(0, 0, 640, 300);
+            ctx.strokeStyle = '#172b3a'; ctx.lineWidth = 6;
+            ctx.strokeRect(120, 90, 400, 180); ctx.beginPath(); ctx.moveTo(100, 90); ctx.lineTo(320, 20); ctx.lineTo(540, 90); ctx.stroke();
+            ctx.fillStyle = '#172b3a'; ctx.font = '600 28px Open Sans, Segoe UI, sans-serif'; ctx.fillText(label, 24, 286);
+            return canvas.toDataURL('image/png');
+        }
+        const pictures = {
+            IMG_cccccccc : Na__Sample__Picture('IMG_cccccccc (porch)', '#e9e4da'),
+            IMG_aaaaaaaa : Na__Sample__Picture('IMG_aaaaaaaa (gable)', '#dfe6ea')
+        };
+        const note = [
+            'PERFORMANCE REPORT  =  9/10',
+            '',
+            'VALE ORANGERY 9/10',
+            '',
+            'Vale Orangery Issues',
+            '- Gable Panel was set too far forward so the returned wing clashed',
+            '- [x] Cills under every bay',
+            '- [ ] Lantern finial check',
+            '',
+            '## Camera Capture - Front Elevation',
+            '',
+            '```json',
+            '{',
+            '    "Camera__Eye__Mm"    : [12450, -8200, 1650],',
+            '    "Camera__Target__Mm" : [12450, 0, 1650]',
+            '}',
+            'APPLY WITH THE SKETCHUP MCP VIEW_SET',
+            '```',
+            '',
+            'The porch first ![Porch from the garden](nbimg:IMG_cccccccc) then the gable ![](nbimg:IMG_aaaaaaaa).',
+            '',
+            '| Element | Size mm | Note |',
+            '|---|---:|---|',
+            '| Window stile | 65 | VALE DEFAULT |',
+            '| Glaze bar | 25 | <b>raw html stays text</b> |',
+            '',
+            '> REVIEW BEFORE G4',
+            '> Check the lantern kerb against the CAD.',
+            '',
+            'A missing picture ![Lost](nbimg:IMG_eeeeeeee), a link to [the SketchUp API](https://ruby.sketchup.com/) and `inline code`.',
+            '',
+            '<scr' + 'ipt>document.body.style.background = "red";</scr' + 'ipt>'         // <-- Split so it cannot close THIS script tag
+        ].join('\n');
+        const html = window.Na__Notepad.Markdown.render(note, { resolveImage: function (id) { return pictures[id] || null; } });
+        document.getElementById('Na__Sample__Page').innerHTML = html;
+        document.title = 'Rendered ' + window.Na__Notepad.Markdown.extractImages(note).images.length + ' images';
+    })();
+    </script>
+</body>
+</html>

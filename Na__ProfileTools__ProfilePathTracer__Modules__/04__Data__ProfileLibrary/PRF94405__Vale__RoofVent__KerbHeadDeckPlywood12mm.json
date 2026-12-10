@@ -3,7 +3,7 @@
     "fileName"  :  "PRF94405__Vale__RoofVent__KerbHeadDeckPlywood12mm.json",
     "description"  :  "Profile drawn in Na__ProfileTools__ProfilePathTracer.",
     "version"  :  "1.0.0",
-    "lastUpdated"  :  "04-Dec-2026",
+    "lastUpdated"  :  "08-Dec-2026",
     "namingConvention"  :  "All custom keys use Na__ prefixed three-stage naming.",
     "fieldPrefixes"  :  {
       "Na__Asset__"  :  "Top-level asset metadata and content blocks",
@@ -54,23 +54,23 @@
     "Na__Geometry__Vertices"  :  [
       {
         "VertexId"  :  "V001",
-        "PosY_mm"  :  78.2545,
-        "PosZ_mm"  :  34.0
+        "PosY_mm"  :  -39.0,
+        "PosZ_mm"  :  22.0
       },
       {
         "VertexId"  :  "V002",
-        "PosY_mm"  :  -38.9999,
-        "PosZ_mm"  :  34.0
+        "PosY_mm"  :  51.5108,
+        "PosZ_mm"  :  22.0
       },
       {
         "VertexId"  :  "V003",
-        "PosY_mm"  :  -38.9999,
-        "PosZ_mm"  :  22.0
+        "PosY_mm"  :  56.4814,
+        "PosZ_mm"  :  34.0
       },
       {
         "VertexId"  :  "V004",
-        "PosY_mm"  :  73.2839,
-        "PosZ_mm"  :  22.0
+        "PosY_mm"  :  -39.0,
+        "PosZ_mm"  :  34.0
       }
     ],
     "Na__Geometry__Edges"  :  [
@@ -112,8 +112,8 @@
     "Na__Geometry__OriginNote"  :  "Local 0,0,0 = clicked 00__OriginPoint helper location.",
     "Na__Geometry__CoordSystem"  :  "Right-handed | X=profile-width surrogate, Y=profile-height surrogate, Z=0 | Units=mm",
     "Na__Geometry__BoundingBox"  :  {
-      "Na__Geometry__MinX_mm"  :  -38.9999,
-      "Na__Geometry__MaxX_mm"  :  78.2545,
+      "Na__Geometry__MinX_mm"  :  -39.0,
+      "Na__Geometry__MaxX_mm"  :  56.4814,
       "Na__Geometry__MinY_mm"  :  22.0,
       "Na__Geometry__MaxY_mm"  :  34.0,
       "Na__Geometry__MinZ_mm"  :  0.0,
@@ -131,8 +131,8 @@
       {
         "VertexId"  :  "V001",
         "VertexName"  :  "Na__ProfileMesh__Vertex__V001",
-        "PosX_mm"  :  78.2545,
-        "PosY_mm"  :  34.0,
+        "PosX_mm"  :  -39.0,
+        "PosY_mm"  :  22.0,
         "PosZ_mm"  :  0.0,
         "Normal_X"  :  0.0,
         "Normal_Y"  :  0.0,
@@ -141,8 +141,8 @@
       {
         "VertexId"  :  "V002",
         "VertexName"  :  "Na__ProfileMesh__Vertex__V002",
-        "PosX_mm"  :  -38.9999,
-        "PosY_mm"  :  34.0,
+        "PosX_mm"  :  51.5108,
+        "PosY_mm"  :  22.0,
         "PosZ_mm"  :  0.0,
         "Normal_X"  :  0.0,
         "Normal_Y"  :  0.0,
@@ -151,8 +151,8 @@
       {
         "VertexId"  :  "V003",
         "VertexName"  :  "Na__ProfileMesh__Vertex__V003",
-        "PosX_mm"  :  -38.9999,
-        "PosY_mm"  :  22.0,
+        "PosX_mm"  :  56.4814,
+        "PosY_mm"  :  34.0,
         "PosZ_mm"  :  0.0,
         "Normal_X"  :  0.0,
         "Normal_Y"  :  0.0,
@@ -161,8 +161,8 @@
       {
         "VertexId"  :  "V004",
         "VertexName"  :  "Na__ProfileMesh__Vertex__V004",
-        "PosX_mm"  :  73.2839,
-        "PosY_mm"  :  22.0,
+        "PosX_mm"  :  -39.0,
+        "PosY_mm"  :  34.0,
         "PosZ_mm"  :  0.0,
         "Normal_X"  :  0.0,
         "Normal_Y"  :  0.0,

@@ -1,0 +1,243 @@
+{
+  "meta"  :  {
+    "fileName"  :  "PRF94405__Vale__RoofVent__KerbHeadDeckPlywood12mm.json",
+    "description"  :  "Profile drawn in Na__ProfileTools__ProfilePathTracer.",
+    "version"  :  "1.0.0",
+    "lastUpdated"  :  "04-Dec-2026",
+    "namingConvention"  :  "All custom keys use Na__ prefixed three-stage naming.",
+    "fieldPrefixes"  :  {
+      "Na__Asset__"  :  "Top-level asset metadata and content blocks",
+      "Na__Geometry__"  :  "Geometry fields and coordinate metadata",
+      "Na__PanelPlacement__"  :  "Reserved placement metadata"
+    },
+    "Meta_ProfileTimestamp"  :  "04-Dec-2026__16:36",
+    "Meta_ProfileShortName"  :  "Vale RV PRF-05 44_2005",
+    "Meta_ProfileKeywords"  :  [
+      "Vale",
+      "Roof Vent",
+      "Roof Lantern",
+      "44_2005",
+      "PRF94405",
+      "PRF-05"
+    ]
+  },
+  "Na__Asset__Metadata"  :  {
+    "Na__Asset__Name"  :  "Vale__RoofVent__KerbHeadDeckPlywood12mm",
+    "Na__Asset__ShortName"  :  "Vale RV PRF-05 44_2005",
+    "Na__Asset__Code"  :  "PRF94405__Vale__RoofVent__KerbHeadDeckPlywood12mm",
+    "Na__Asset__Type"  :  "Profile2D",
+    "Na__Asset__Description"  :  "12mm PLYWOOD head deck (length varies dependent on pitch) | ValeId: 44_2005 (44_2005__RoofVentProfile__Kerb__HeadDeckPlywood12mm). Extracted 1:1 from ValeCadDump__RoofVent__2dDetails__.dxf (PRF-05); 0,0 anchored on Red 03 - Datum (v = 0.0 mm).",
+    "Na__Asset__Notes"  :  "Drawn in the Na__ProfileTools__ProfilePathTracer Draw Profile editor.",
+    "Na__Asset__Has2dPlan"  :  false,
+    "Na__Asset__Has2dElevation"  :  false,
+    "Na__Asset__Has2dProfile"  :  true,
+    "Na__Asset__Has3d"  :  true,
+    "Na__Asset__Supplier"  :  "",
+    "Na__Asset__SupplierProductCode"  :  "",
+    "Na__Asset__SupplierPrice_GBP"  :  "",
+    "Na__PanelPlacement__DefaultHeight_mm"  :  null,
+    "Na__PanelPlacement__RightHand"  :  {
+      "Na__PanelPlacement__OffsetX_mm"  :  null,
+      "Na__PanelPlacement__OffsetY_mm"  :  null,
+      "Na__PanelPlacement__ScaleX"  :  null
+    },
+    "Na__PanelPlacement__LeftHand"  :  {
+      "Na__PanelPlacement__OffsetX_mm"  :  null,
+      "Na__PanelPlacement__OffsetY_mm"  :  null,
+      "Na__PanelPlacement__ScaleX"  :  null
+    },
+    "Na__Asset__AvailableFinishes"  :  []
+  },
+  "Na__Asset__Profile2D"  :  {
+    "Na__Geometry__OriginNote"  :  "Local 0,0 = the datum set in the Draw Profile editor.",
+    "Na__Geometry__CoordSystem"  :  "Y=profile horizontal axis, Z=profile vertical axis | Units=mm",
+    "Na__Geometry__Vertices"  :  [
+      {
+        "VertexId"  :  "V001",
+        "PosY_mm"  :  78.2545,
+        "PosZ_mm"  :  34.0
+      },
+      {
+        "VertexId"  :  "V002",
+        "PosY_mm"  :  -38.9999,
+        "PosZ_mm"  :  34.0
+      },
+      {
+        "VertexId"  :  "V003",
+        "PosY_mm"  :  -38.9999,
+        "PosZ_mm"  :  22.0
+      },
+      {
+        "VertexId"  :  "V004",
+        "PosY_mm"  :  73.2839,
+        "PosZ_mm"  :  22.0
+      }
+    ],
+    "Na__Geometry__Edges"  :  [
+      {
+        "EdgeId"  :  "E001",
+        "StartVertex"  :  "V001",
+        "EndVertex"  :  "V002"
+      },
+      {
+        "EdgeId"  :  "E002",
+        "StartVertex"  :  "V002",
+        "EndVertex"  :  "V003"
+      },
+      {
+        "EdgeId"  :  "E003",
+        "StartVertex"  :  "V003",
+        "EndVertex"  :  "V004"
+      },
+      {
+        "EdgeId"  :  "E004",
+        "StartVertex"  :  "V004",
+        "EndVertex"  :  "V001"
+      }
+    ],
+    "Na__Geometry__Faces"  :  [
+      {
+        "FaceId"  :  "F001",
+        "OuterLoopVertices"  :  [
+          "V001",
+          "V002",
+          "V003",
+          "V004"
+        ]
+      }
+    ],
+    "Na__Geometry__Curves"  :  []
+  },
+  "Na__Asset__Mesh3D"  :  {
+    "Na__Geometry__OriginNote"  :  "Local 0,0,0 = clicked 00__OriginPoint helper location.",
+    "Na__Geometry__CoordSystem"  :  "Right-handed | X=profile-width surrogate, Y=profile-height surrogate, Z=0 | Units=mm",
+    "Na__Geometry__BoundingBox"  :  {
+      "Na__Geometry__MinX_mm"  :  -38.9999,
+      "Na__Geometry__MaxX_mm"  :  78.2545,
+      "Na__Geometry__MinY_mm"  :  22.0,
+      "Na__Geometry__MaxY_mm"  :  34.0,
+      "Na__Geometry__MinZ_mm"  :  0.0,
+      "Na__Geometry__MaxZ_mm"  :  0.0
+    },
+    "Na__Geometry__Counts"  :  {
+      "Na__Geometry__VertexCount"  :  4,
+      "Na__Geometry__FaceCount"  :  1,
+      "Na__Geometry__EdgeCount"  :  4,
+      "Na__Geometry__HardEdgeCount"  :  4,
+      "Na__Geometry__SoftEdgeCount"  :  0,
+      "Na__Geometry__SmoothEdgeCount"  :  0
+    },
+    "Na__Geometry__Vertices"  :  [
+      {
+        "VertexId"  :  "V001",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V001",
+        "PosX_mm"  :  78.2545,
+        "PosY_mm"  :  34.0,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V002",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V002",
+        "PosX_mm"  :  -38.9999,
+        "PosY_mm"  :  34.0,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V003",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V003",
+        "PosX_mm"  :  -38.9999,
+        "PosY_mm"  :  22.0,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      },
+      {
+        "VertexId"  :  "V004",
+        "VertexName"  :  "Na__ProfileMesh__Vertex__V004",
+        "PosX_mm"  :  73.2839,
+        "PosY_mm"  :  22.0,
+        "PosZ_mm"  :  0.0,
+        "Normal_X"  :  0.0,
+        "Normal_Y"  :  0.0,
+        "Normal_Z"  :  1.0
+      }
+    ],
+    "Na__Geometry__Faces"  :  [
+      {
+        "FaceId"  :  "F001",
+        "FaceName"  :  "Na__ProfileMesh__Face__F001",
+        "OuterLoop_VertexIds"  :  [
+          "V001",
+          "V002",
+          "V003",
+          "V004"
+        ],
+        "InnerLoops"  :  [],
+        "Normal"  :  [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "Area_mm2"  :  null,
+        "MaterialName"  :  ""
+      }
+    ],
+    "Na__Geometry__Edges"  :  [
+      {
+        "EdgeId"  :  "E001",
+        "StartVertex"  :  "V001",
+        "EndVertex"  :  "V002",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E002",
+        "StartVertex"  :  "V002",
+        "EndVertex"  :  "V003",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E003",
+        "StartVertex"  :  "V003",
+        "EndVertex"  :  "V004",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      },
+      {
+        "EdgeId"  :  "E004",
+        "StartVertex"  :  "V004",
+        "EndVertex"  :  "V001",
+        "IsSoft"  :  false,
+        "IsSmooth"  :  false,
+        "IsHidden"  :  false,
+        "CastsShadows"  :  true,
+        "EdgeMaterialName"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourId"  :  "MTE103__LineColour__DarkGrey__L40",
+        "EdgeColourHex"  :  "#666666"
+      }
+    ]
+  }
+}

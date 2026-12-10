@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<!-- =============================================================================
+     NA SKETCHUP NOTEPAD - DEV TESTS - BLOCK VIEWER HARNESS
+     =============================================================================
+
+     FILE       : Na__SketchUpNotepad__DevTests__BlockViewer__Harness__.html
+     AUTHOR     : Noble Architecture
+     PURPOSE    : The Block Viewer on its own, over a copy of the Notes panel,
+                  with stand-ins for CORE (Editor, Status, Tabs, Bridge) and
+                  IMAGES (Images, ImagesTab), until CORE's page carries its tags
+     CREATED    : 10-Dec-2026
+
+     DESCRIPTION:
+     - Driven by Na__SketchUpNotepad__DevTests__BlockViewer__Page__.py in
+       headless Edge; open it in the browser pane to look at the panel by hand
+       (window.Na__Harness.openCamera(), .openImage(), .openObjects()).
+     - NEVER THE REAL CLIPBOARD: document.execCommand('copy' | 'cut' | 'paste')
+       is replaced before the viewer loads and only records what it was given.
+     ============================================================================= -->
+<head>
+    <meta charset="UTF-8">
+    <title>Block Viewer Harness</title>
+    <link rel="stylesheet" href="../03__Style__AppStylesheets/Na__SketchUpNotepad__Style__Main__.css">
+    <link rel="stylesheet" href="../03__Style__AppStylesheets/Na__SketchUpNotepad__Style__BlockViewer__.css">
+    <style>html, body { height: 100%; } .na-notepad { max-width: 625px; height: 640px; }</style>
+</head>
+<body>
+
+    <div class="na-notepad">
+        <header class="na-notepad__header">
+            <h2 class="na-notepad__title">Notepad</h2>
+            <nav class="na-notepad__tabs" role="tablist">
+                <button type="button" class="na-notepad__tab na-notepad__tab--active" data-na-tab="notes">Notes</button>
+                <button type="button" class="na-notepad__tab" data-na-tab="images">Images</button>
+                <button type="button" class="na-notepad__tab" data-na-tab="share">View &amp; Share</button>
+            </nav>
+        </header>
+        <main class="na-notepad__panels">
+            <section id="Na__Notepad__Panel__Notes" class="na-notepad__panel na-notepad__panel--notes">
+                <div id="Na__Notepad__Editor" class="na-notepad__editor">
+                    <textarea id="Na__Notepad__Editor__Field" class="na-notepad__editor-layer na-notepad__editor-field" style="color: #333333;" spellcheck="false">THIS ABUTMENT IS BADLY RESOLVED AND DETAILED
+A line of Adam's note under the cards.</textarea>
+                </div>
+                <div class="na-notepad__toolbar">
+                    <button type="button" class="na-notepad__button na-notepad__button--save">Save Notes</button>
+                </div>
+            </section>
+            <section id="Na__Notepad__Panel__Images" class="na-notepad__panel na-notepad__panel--images" hidden></section>
+            <section id="Na__Notepad__Panel__Share" class="na-notepad__panel na-notepad__panel--share" hidden></section>
+        </main>
+        <footer class="na-notepad__footer">
+            <span id="Na__Notepad__Status__Message" class="na-notepad__status-message"></span>
+        </footer>
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+            const H = window.Na__Harness = { copies: [], status: [], tabs: [], selected: [], imageCopies: [], saves: [], removes: [], bridge: [] };
+
+            // The clipboard stand-in: record, never touch Windows' clipboard
+            const realExec = document.execCommand.bind(document);
+            document.execCommand = function (command, ui, value) {
+                const name = String(command).toLowerCase();
+                if (name === 'copy' || name === 'cut' || name === 'paste') {
+                    const el   = document.activeElement;
+                    const text = (el && typeof el.selectionStart === 'number') ? el.value.slice(el.selectionStart, el.selectionEnd) : String(window.getSelection());
+                    H.copies.push({ command: name, text: text });
+                    return true;
+                }
+                return realExec(command, ui, value);
+            };
+
+            // A picture to show, drawn once
+            const canvas = document.createElement('canvas');
+            canvas.width = 320; canvas.height = 200;
+            const x = canvas.getContext('2d');
+            x.fillStyle = '#f8f8f8'; x.fillRect(0, 0, 320, 200);
+            x.strokeStyle = '#172b3a'; x.lineWidth = 4; x.strokeRect(20, 20, 280, 160);
+            x.beginPath(); x.moveTo(40, 160); x.lineTo(130, 70); x.lineTo(200, 140); x.lineTo(240, 110); x.lineTo(290, 160); x.stroke();
+            H.pictureUrl = canvas.toDataURL('image/png');
+
+            const NS = window.Na__Notepad = window.Na__Notepad || {};
+            NS.Status = { show: function (message, options) { H.status.push({ message: String(message), kind: options && options.kind }); document.getElementById('Na__Notepad__Status__Message').textContent = message; } };
+            NS.Tabs = { show: function (name) {
+                H.tabs.push(name);
+                ['notes', 'images', 'share'].forEach(function (tab) {
+                    const id = 'Na__Notepad__Panel__' + tab.charAt(0).toUpperCase() + tab.slice(1);
+                    document.getElementById(id).hidden = tab !== name;
+                });
+            } };
+            NS.Bridge = { has: function (name) { return H.bridgeOn === true; }, call: function (name, payload) { H.bridge.push({ name: name, payload: payload }); return Promise.resolve(true); } };
+            NS.Editor = { get element() { return document.getElementById('Na__Notepad__Editor__Field'); } };
+            NS.ImagesTab = { select: function (ids) { H.selected.push(Array.from(ids)); } };
+            NS.Cards = { iconSrc: function (kind) {                                     // <-- CORE's own, as seen from this folder
+                const file = { image: 'CardImage', camera: 'CardCamera', objects: 'CardObjects' }[kind];
+                return file ? '../01__AppAssets__SketchUpNotepad/Na__SketchUpNotepad__Icon__' + file + '__.svg' : '';
+            } };
+            NS.Images = {
+                resolveUrl : function (id) { return id === 'IMG_ced6a80d' ? H.pictureUrl : null; },
+                get        : function (id) { return id === 'IMG_ced6a80d' ? { id: id, width: 320, height: 200, bytes: 12345, format: 'png' } : null; },
+                formatSize : function (bytes) { return Math.max(1, Math.round(bytes / 1000)) + ' KB'; },
+                copy       : function (ids) { H.imageCopies.push(Array.from(ids)); return Promise.resolve({ ok: true, count: ids.length, message: ids.length + ' picture copied.' }); }
+            };
+
+            const FENCE = '\x60\x60\x60';
+            H.cameraSource = '#### Camera Capture: PM02__FrontRightWide__ (10-Dec-2026 12:15)\n\n' + FENCE + 'json\n{\n    "SketchUp__CameraCapture__Record"    : {\n        "Capture__Kind"        : "SketchUpCamera",\n        "Scene__Name"          : "PM02__FrontRightWide__",\n        "Camera__EyeMm"        : [10849.1, 10724.4, 2960.0],\n        "Camera__FovDeg"       : 85.7806\n    }\n}\n' + FENCE;
+            H.objectsSource = '#### Objects for Agents: 3 (10-Dec-2026 12:20)\n\n' + FENCE + FENCE + 'text\nRead these three objects.\n' + FENCE + ' a fence inside\n' + FENCE + FENCE;
+            H.cards = {
+                camera  : { id: 'CARD_1', kind: 'camera', number: 1, ref: 'PM02__FrontRightWide__', detail: '10-Dec-2026 12:15', source: H.cameraSource },
+                objects : { id: 'CARD_2', kind: 'objects', number: 1, ref: '3 objects', detail: '12:20', source: H.objectsSource },
+                image   : { id: 'CARD_3', kind: 'image', number: 1, ref: 'IMG_ced6a80d', detail: 'Front gable', source: '  ![Front gable](nbimg:IMG_ced6a80d)', imageId: 'IMG_ced6a80d', caption: 'Front gable' },
+                missing : { id: 'CARD_4', kind: 'image', number: 2, ref: 'IMG_04e54084', detail: '', source: '![](nbimg:IMG_04e54084)', imageId: 'IMG_04e54084', caption: '' }
+            };
+            H.answer = true;
+            H.handlers = function () {
+                return {
+                    onSave   : function (text) { H.saves.push(text); return H.answer; },
+                    onRemove : function () { H.removes.push(true); return H.answer; }
+                };
+            };
+            H.open = function (name) { return NS.BlockViewer.open(H.cards[name], H.handlers()); };
+            H.openCamera  = function () { return H.open('camera'); };
+            H.openImage   = function () { return H.open('image'); };
+            H.openObjects = function () { return H.open('objects'); };
+        })();
+    </script>
+    <script src="../02__Src__AppModules/70__System__BlockViewer/Na__SketchUpNotepad__BlockViewer__Main__.js"></script>
+
+</body>
+</html>

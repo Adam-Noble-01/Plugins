@@ -1,0 +1,312 @@
+/* =============================================================================
+ * NA SKETCHUP NOTEPAD - STYLE - RENDERED DOCUMENT
+ * =============================================================================
+ *
+ * FILE    : Na__SketchUpNotepad__Style__RenderedDocument__.css
+ * OWNER   : MarkdownRender (40__System__MarkdownRender)
+ * VERSION : 1.0.1 (10-Dec-2026)
+ *
+ * PURPOSE:
+ * - The look of a rendered note: the View & Share tab AND the baked PDF, which
+ *   inlines this same file. Everything is scoped to .Na__Notepad__Rendered, the
+ *   root Na__Notepad.Markdown.render wraps its output in.
+ *
+ * DESCRIPTION:
+ * - Noble Architecture look: Open Sans and the 1.0.0 Notepad palette.
+ * - Caps lines (TextRules.isCapsLine) in weight 650 in the heading colour, as
+ *   IdeaSpace draws an all-capital line.
+ * - Code blocks in IdeaSpace's Dark code block theme
+ *   (Ids__StickiesAndCodeBlocks__Config__.json, CodeTheme Dark): fill #1e1e1e,
+ *   title bar #2b2b2b with the language in #9aa7b2, text #e6e6e6, caps lines in
+ *   #f2d38a, Consolas.
+ * - Print-safe: figures, code, tables and quotes are never split across pages,
+ *   headings stay with what follows, and colours print as seen.
+ *
+ * ============================================================================= */
+
+
+/* ========================== STYLE VARIABLES ========================== */
+.Na__Notepad__Rendered {
+    --na-render-text            : #444444;                                     /* 1.0.0 --na-text-secondary */
+    --na-render-heading         : #333333;                                     /* 1.0.0 --na-text-color */
+    --na-render-muted           : #666666;                                     /* 1.0.0 --na-text-muted */
+    --na-render-primary         : #787369;                                     /* 1.0.0 --na-primary */
+    --na-render-primary-hover   : #555041;                                     /* 1.0.0 --na-primary-hover */
+    --na-render-border          : #d0d0d0;                                     /* 1.0.0 --na-border-color */
+    --na-render-rule            : #e0e0e0;
+    --na-render-tint            : #f0f0f0;
+    --na-render-paper           : #ffffff;
+    --na-render-radius          : 4px;                                         /* 1.0.0 --na-border-radius */
+    --na-render-caps-weight     : 650;                                         /* IdeaSpace's all-capital line */
+    --na-code-fill              : #1e1e1e;                                     /* IdeaSpace CodeTheme Dark */
+    --na-code-title-fill        : #2b2b2b;
+    --na-code-text              : #e6e6e6;
+    --na-code-language          : #9aa7b2;
+    --na-code-heading           : #f2d38a;
+    --na-code-font              : Consolas, 'Cascadia Mono', ui-monospace, monospace;
+    --na-render-font            : 'Open Sans', 'Segoe UI', Arial, sans-serif;
+}
+
+
+/* ========================== DOCUMENT ========================== */
+.Na__Notepad__Rendered {
+    font-family      : var(--na-render-font);
+    font-size        : 10.5pt;
+    line-height      : 1.5;
+    color            : var(--na-render-text);
+    background       : var(--na-render-paper);
+    word-wrap        : break-word;
+    overflow-wrap    : anywhere;
+    -webkit-print-color-adjust : exact;
+    print-color-adjust         : exact;
+}
+
+.Na__Notepad__Rendered > :first-child { margin-top: 0; }
+.Na__Notepad__Rendered > :last-child  { margin-bottom: 0; }
+
+.Na__Notepad__Rendered p,
+.Na__Notepad__Rendered ul,
+.Na__Notepad__Rendered ol,
+.Na__Notepad__Rendered blockquote,
+.Na__Notepad__Rendered table,
+.Na__Notepad__Rendered pre {
+    margin : 0 0 0.85em 0;
+}
+
+
+/* ========================== HEADINGS ========================== */
+.Na__Notepad__Rendered h1,
+.Na__Notepad__Rendered h2,
+.Na__Notepad__Rendered h3,
+.Na__Notepad__Rendered h4,
+.Na__Notepad__Rendered h5,
+.Na__Notepad__Rendered h6 {
+    color            : var(--na-render-heading);
+    font-weight      : 600;
+    line-height      : 1.25;
+    margin           : 1.2em 0 0.5em 0;
+    break-after      : avoid;
+    page-break-after : avoid;
+}
+
+.Na__Notepad__Rendered h1 { font-size: 18pt; padding-bottom: 0.25em; border-bottom: 1px solid var(--na-render-rule); }
+.Na__Notepad__Rendered h2 { font-size: 14pt; padding-bottom: 0.2em;  border-bottom: 1px solid var(--na-render-rule); }
+.Na__Notepad__Rendered h3 { font-size: 12pt; }
+.Na__Notepad__Rendered h4 { font-size: 11pt; }
+.Na__Notepad__Rendered h5,
+.Na__Notepad__Rendered h6 { font-size: 10.5pt; color: var(--na-render-muted); }
+
+
+/* ========================== CAPS LINES (TextRules.isCapsLine) ========================== */
+.Na__Notepad__Rendered .Na__Notepad__CapsLine {
+    font-weight : var(--na-render-caps-weight);
+    color       : var(--na-render-heading);
+}
+
+
+/* ========================== INLINE TEXT ========================== */
+.Na__Notepad__Rendered strong { font-weight: 650; color: var(--na-render-heading); }
+.Na__Notepad__Rendered del    { color: var(--na-render-muted); }
+
+.Na__Notepad__Rendered a,
+.Na__Notepad__Rendered a:visited {
+    color           : var(--na-render-primary);
+    text-decoration : underline;
+    text-underline-offset : 2px;
+    cursor          : pointer;
+}
+.Na__Notepad__Rendered a:hover { color: var(--na-render-primary-hover); }
+
+.Na__Notepad__Rendered :not(pre) > code {
+    font-family   : var(--na-code-font);
+    font-size     : 0.92em;
+    padding       : 0.1em 0.35em;
+    border-radius : 3px;
+    background    : var(--na-render-tint);
+    color         : var(--na-render-heading);
+}
+
+.Na__Notepad__Rendered hr {
+    border     : none;
+    border-top : 1px solid var(--na-render-border);
+    margin     : 1.2em 0;
+}
+
+.Na__Notepad__Rendered .Na__Notepad__RawHtml {
+    font-family : var(--na-code-font);
+    font-size   : 0.92em;
+    color       : var(--na-render-muted);
+}
+
+
+/* ========================== LISTS ========================== */
+.Na__Notepad__Rendered ul,
+.Na__Notepad__Rendered ol { padding-left: 1.6em; }
+.Na__Notepad__Rendered li { margin: 0.15em 0; }
+.Na__Notepad__Rendered li > ul,
+.Na__Notepad__Rendered li > ol { margin: 0.15em 0 0.15em 0; }
+.Na__Notepad__Rendered li > p { margin: 0 0 0.4em 0; }
+
+.Na__Notepad__Rendered li > input[type="checkbox"] {
+    margin         : 0 0.4em 0 -1.3em;
+    vertical-align : -0.1em;
+    accent-color   : var(--na-render-primary);
+}
+.Na__Notepad__Rendered li:has(> input[type="checkbox"]) { list-style: none; }
+
+
+/* ========================== QUOTES ========================== */
+.Na__Notepad__Rendered blockquote {
+    padding           : 0.5em 0.9em;
+    border-left       : 3px solid var(--na-render-primary);
+    border-radius     : 0 var(--na-render-radius) var(--na-render-radius) 0;
+    background        : var(--na-render-tint);
+    color             : var(--na-render-text);
+    break-inside      : avoid;
+    page-break-inside : avoid;
+}
+.Na__Notepad__Rendered blockquote > :last-child { margin-bottom: 0; }
+
+
+/* ========================== TABLES ========================== */
+.Na__Notepad__Rendered table {
+    border-collapse   : collapse;
+    width             : auto;
+    max-width         : 100%;
+    font-size         : 0.95em;
+    break-inside      : avoid;
+    page-break-inside : avoid;
+}
+.Na__Notepad__Rendered th,
+.Na__Notepad__Rendered td {
+    border     : 1px solid var(--na-render-border);
+    padding    : 0.35em 0.7em;
+    text-align : left;
+    vertical-align : top;
+}
+.Na__Notepad__Rendered th[align="right"],
+.Na__Notepad__Rendered td[align="right"]  { text-align: right; }
+.Na__Notepad__Rendered th[align="center"],
+.Na__Notepad__Rendered td[align="center"] { text-align: center; }
+.Na__Notepad__Rendered th {
+    background  : var(--na-render-tint);
+    color       : var(--na-render-heading);
+    font-weight : 600;
+}
+.Na__Notepad__Rendered thead { display: table-header-group; }                  /* Header row repeats on a new page */
+
+
+/* ========================== CODE BLOCKS (IdeaSpace Dark) ========================== */
+.Na__Notepad__Rendered pre.Na__Notepad__CodeBlock {
+    background        : var(--na-code-fill);
+    color             : var(--na-code-text);
+    border-radius     : var(--na-render-radius);
+    padding           : 0;
+    overflow          : hidden;
+    break-inside      : avoid;
+    page-break-inside : avoid;
+}
+
+.Na__Notepad__Rendered pre.Na__Notepad__CodeBlock > code {
+    display      : block;
+    padding      : 0.75em 0.95em;
+    font-family  : var(--na-code-font);
+    font-size    : 9.5pt;
+    line-height  : 1.45;
+    white-space  : pre-wrap;                                                   /* Wraps, as IdeaSpace code blocks do by default */
+    tab-size     : 4;
+    color        : var(--na-code-text);
+    background   : transparent;
+}
+
+.Na__Notepad__Rendered pre.Na__Notepad__CodeBlock > code[data-lang]::before {
+    content        : attr(data-lang);
+    display        : block;
+    margin         : -0.75em -0.95em 0.6em -0.95em;
+    padding        : 0.3em 0.95em;
+    background     : var(--na-code-title-fill);
+    color          : var(--na-code-language);
+    font-family    : var(--na-render-font);
+    font-size      : 8.5pt;
+    font-weight    : 600;
+    letter-spacing : 0.03em;
+    text-transform : capitalize;
+}
+
+.Na__Notepad__Rendered pre.Na__Notepad__CodeBlock .Na__Notepad__CapsLine {
+    color       : var(--na-code-heading);
+    font-weight : var(--na-render-caps-weight);
+}
+
+
+/* ========================== FIGURES (note images) ========================== */
+.Na__Notepad__Rendered .Na__Notepad__Figure {
+    display           : block;
+    margin            : 0.6em 0 0.9em 0;
+    break-inside      : avoid;
+    page-break-inside : avoid;
+}
+
+.Na__Notepad__Rendered .Na__Notepad__FigImage,
+.Na__Notepad__Rendered .Na__Notepad__WebImage {
+    display       : block;
+    max-width     : 100%;
+    height        : auto;
+    border        : 1px solid var(--na-render-border);
+    border-radius : var(--na-render-radius);
+    background    : var(--na-render-paper);
+}
+
+.Na__Notepad__Rendered .Na__Notepad__FigImage {
+    max-height    : 180mm;                                                     /* A tall shot still fits an A4 page */
+    object-fit    : contain;
+}
+
+.Na__Notepad__Rendered .Na__Notepad__FigCaption {
+    display     : block;
+    margin-top  : 0.35em;
+    font-size   : 9pt;
+    font-weight : 600;
+    color       : var(--na-render-primary);
+}
+
+.Na__Notepad__Rendered .Na__Notepad__FigCaptionText {
+    font-weight : 400;
+    color       : var(--na-render-muted);
+}
+
+.Na__Notepad__Rendered .Na__Notepad__FigMissing {
+    display       : block;
+    padding       : 1.2em;
+    border        : 1px dashed var(--na-render-border);
+    border-radius : var(--na-render-radius);
+    background    : var(--na-render-tint);
+    color         : var(--na-render-muted);
+    font-size     : 9pt;
+    text-align    : center;
+}
+
+
+/* ========================== PRINT (the baked PDF) ========================== */
+@media print {
+    .Na__Notepad__Rendered {
+        font-size  : 10pt;
+        background : #ffffff;
+    }
+    .Na__Notepad__Rendered a,
+    .Na__Notepad__Rendered a:visited {
+        color           : var(--na-render-primary-hover);
+        text-decoration : none;
+    }
+    .Na__Notepad__Rendered a[data-na-href]::after {
+        content   : ' (' attr(data-na-href) ')';
+        font-size : 8.5pt;
+        color     : var(--na-render-muted);
+        word-break: break-all;
+    }
+    .Na__Notepad__Rendered p,
+    .Na__Notepad__Rendered li {
+        orphans : 3;
+        widows  : 3;
+    }
+}

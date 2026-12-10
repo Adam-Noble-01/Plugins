@@ -268,7 +268,12 @@
         if (monitor_btn) {
             monitor_btn.classList.toggle('naComponentEditor__MonitorBtn--on',  enabled);
             monitor_btn.classList.toggle('naComponentEditor__MonitorBtn--off', !enabled);
-            monitor_btn.textContent = enabled ? 'Monitor Selection: On' : 'Monitor Selection: Off';
+            var monitor_label = enabled ? 'Monitor Selection: On' : 'Monitor Selection: Off';
+            if (typeof window.Na__ComponentEditorTools__SetButtonContent === 'function') {
+                window.Na__ComponentEditorTools__SetButtonContent(monitor_btn, enabled ? 'MonitorSelection' : 'MonitorSelectionOff', monitor_label, '');
+            } else {
+                monitor_btn.textContent = monitor_label;
+            }
         }
     }
 
@@ -399,6 +404,40 @@
 
     function Na__ComponentEditorTools__CopyDirectoryPath(dir_path) {
         na_call_ruby('na_componenteditortools_copy_directory_path', { path: dir_path || '' });
+    }
+
+    // FUNCTION | Send a Library Asset to the SketchUp Notepad (0.6.13)
+    // ------------------------------------------------------------
+    // is_2d comes from the Gallery's 2D rule (its one home); Ruby finds the
+    // entry by its path and builds the agent record.
+    // ------------------------------------------------------------
+    function Na__ComponentEditorTools__SendToNotepad(component_path, is_2d) {
+        if (!component_path) return false;
+        na_set_status('Sending to the Notepad...', 'info');
+        return na_call_ruby('na_componenteditortools_send_to_notepad', {
+            path:  component_path,
+            is_2d: is_2d === undefined ? null : !!is_2d
+        });
+    }
+
+    // FUNCTION | Ruby Asks the Gallery to Show an Asset (a Notepad Card Was Clicked)
+    // ------------------------------------------------------------
+    // @param {{path, relative_path, code, file_name, definition, found}} reveal_payload
+    // ------------------------------------------------------------
+    function Na__ComponentEditorTools__RevealAsset(reveal_payload) {
+        if (!reveal_payload || typeof reveal_payload !== 'object') return;
+
+        var router = window.Na__ComponentEditorTools__TabRouter;
+        if (router && typeof router.Na__ComponentEditorTools__ActivateTab === 'function' &&
+            typeof router.Na__ComponentEditorTools__CurrentTab === 'function' &&
+            router.Na__ComponentEditorTools__CurrentTab() !== 'gallery') {
+            router.Na__ComponentEditorTools__ActivateTab('gallery', true);
+        }
+
+        var gallery = window.Na__ComponentEditorTools__GalleryTab;
+        if (gallery && typeof gallery.Na__ComponentEditorTools__RevealAsset === 'function') {
+            gallery.Na__ComponentEditorTools__RevealAsset(reveal_payload);
+        }
     }
 
     function Na__ComponentEditorTools__SetFolderAlias(folder_name, alias_label, order_index) {
@@ -532,6 +571,8 @@
     window.Na__ComponentEditorTools__OpenComponentFile        = Na__ComponentEditorTools__OpenComponentFile;
     window.Na__ComponentEditorTools__CopyComponentPath        = Na__ComponentEditorTools__CopyComponentPath;
     window.Na__ComponentEditorTools__CopyDirectoryPath        = Na__ComponentEditorTools__CopyDirectoryPath;
+    window.Na__ComponentEditorTools__SendToNotepad            = Na__ComponentEditorTools__SendToNotepad;
+    window.Na__ComponentEditorTools__RevealAsset              = Na__ComponentEditorTools__RevealAsset;
     window.Na__ComponentEditorTools__SetFolderAlias            = Na__ComponentEditorTools__SetFolderAlias;
     window.Na__ComponentEditorTools__RemoveFolderAlias         = Na__ComponentEditorTools__RemoveFolderAlias;
     window.Na__ComponentEditorTools__RenameLibraryComponent  = Na__ComponentEditorTools__RenameLibraryComponent;
@@ -600,6 +641,12 @@
 
         Na__ComponentEditorTools__RequestSelection();
         Na__ComponentEditorTools__GetTaxonomy();
+
+        // A Notepad card opened this window: Ruby kept its reveal until now,
+        // because a script pushed into a loading page is lost (0.6.13).
+        if (na_has_callback('na_componenteditortools_take_pending_reveal')) {
+            na_call_ruby('na_componenteditortools_take_pending_reveal', {});
+        }
     });
 
 // endregion -------------------------------------------------------------------

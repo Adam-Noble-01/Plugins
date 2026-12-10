@@ -77,6 +77,19 @@ module Na__ProfileTools__ProfilePathTracer
         # dialog is pushed to directly, a closed one is opened and the payload
         # parked for the bootstrap handshake.
         def self.Na__Dialog__ArmProfileSwapFromSelection
+            self.Na__Dialog__DeliverSelectionBind('Na__ProfilePathTracer__ReceiveSwapTarget', 'Swap Profile')
+        end
+
+        # The model right-click's "Profile Path Tracer" heading (v1.6.19): the
+        # same binding as Swap, but it lands on Apply Profile with the trace's
+        # profile selected and its placement in the controls, nothing armed.
+        def self.Na__Dialog__OpenBoundFromSelection
+            self.Na__Dialog__DeliverSelectionBind('Na__ProfilePathTracer__ReceiveBindTarget', 'Profile Path Tracer')
+        end
+
+        # The pending bind remembers WHICH receiver it is for, so a heading
+        # click with the dialog closed does not arrive as an armed swap.
+        def self.Na__Dialog__DeliverSelectionBind(js_function, action_label)
             payload = Na__SwapEngine.Na__SwapEngine__BuildBindPayload(Sketchup.active_model)
 
             unless payload['isBound']
@@ -86,10 +99,10 @@ module Na__ProfileTools__ProfilePathTracer
             end
 
             if self.Na__Dialog__Visible?
-                self.Na__Dialog__SendToJs('Na__ProfilePathTracer__ReceiveSwapTarget', payload)
+                self.Na__Dialog__SendToJs(js_function, payload)
                 @na_dialog.bring_to_front
             else
-                @na_pending_swap_bind = payload
+                @na_pending_swap_bind = { 'function' => js_function, 'payload' => payload }
                 Na__ProfileTools__ProfilePathTracer.Na__PublicApi__OpenDialog
             end
 
@@ -98,8 +111,8 @@ module Na__ProfileTools__ProfilePathTracer
             # Cleared or a failed open would leave a stale binding parked for
             # whenever the dialog is next opened by hand.
             @na_pending_swap_bind = nil
-            Na__DebugTools.Na__Debug__Error('Arm profile swap failed.', error)
-            UI.messagebox("Swap Profile could not be started.\n\n#{error.message}")
+            Na__DebugTools.Na__Debug__Error("#{action_label} bind failed.", error)
+            UI.messagebox("#{action_label} could not be started.\n\n#{error.message}")
             nil
         end
 
@@ -107,10 +120,24 @@ module Na__ProfileTools__ProfilePathTracer
             return unless @na_pending_swap_bind
             pending = @na_pending_swap_bind
             @na_pending_swap_bind = nil
-            self.Na__Dialog__SendToJs('Na__ProfilePathTracer__ReceiveSwapTarget', pending)
+            self.Na__Dialog__SendToJs(pending['function'], pending['payload'])
         rescue => error
             @na_pending_swap_bind = nil
             Na__DebugTools.Na__Debug__Warn("Na__Dialog__FlushPendingSwapBind failed: #{error.message}")
+        end
+
+        # Reverse Profile (v1.6.19) rebuilds traces from the model, behind the
+        # dialog's back. A dialog bound to one of them would keep the old mirror
+        # states and put them straight back on its next Regenerate Trace, so it
+        # is told which traces changed and re-reads its binding.
+        def self.Na__Dialog__NotifyTracesChanged(trace_ids, status_message = '')
+            return unless self.Na__Dialog__Visible?
+            self.Na__Dialog__SendToJs(
+                'Na__ProfilePathTracer__ReceiveTracesChanged',
+                { 'traceIds' => Array(trace_ids).map(&:to_s), 'statusMessage' => status_message.to_s }
+            )
+        rescue => error
+            Na__DebugTools.Na__Debug__Warn("Na__Dialog__NotifyTracesChanged failed: #{error.message}")
         end
 
     # endregion ----------------------------------------------------------------
@@ -347,6 +374,16 @@ module Na__ProfileTools__ProfilePathTracer
                     'Na__ProfilePathTracer__ReceiveSwapTarget',
                     Na__SwapEngine.Na__SwapEngine__UnboundPayload("Swap bind failed: #{error.message}")
                 )
+            end
+
+            # Re-reads the traces the dialog is already bound to, by id (v1.6.19):
+            # the answer to Na__ProfilePathTracer__ReceiveTracesChanged.
+            dialog.add_action_callback('na_profilepathtracer_refresh_bind') do |_context, json_payload|
+                request = JSON.parse(json_payload.to_s)
+                payload = Na__SwapEngine.Na__SwapEngine__BuildBindPayloadForIds(Array(request['traceIds']))
+                self.Na__Dialog__SendToJs('Na__ProfilePathTracer__ReceiveBindRefresh', payload)
+            rescue => error
+                Na__DebugTools.Na__Debug__Error('Refresh bind callback failed.', error)
             end
 
             dialog.add_action_callback('na_profilepathtracer_apply_profile_swap') do |_context, json_payload|

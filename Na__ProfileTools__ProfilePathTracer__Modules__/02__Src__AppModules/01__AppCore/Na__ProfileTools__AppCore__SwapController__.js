@@ -18,6 +18,11 @@
 //               insert-point picker, rotation pills and mirror toggles now edit
 //               THAT trace; Regenerate Trace applies them.
 //
+//   The model right-click's "Profile Path Tracer" heading binds straight to
+//   step 3 (v1.6.19, Na__Swap__OnBindReceived): Apply Profile, nothing armed.
+//   Its Reverse Profile rebuilds traces from the model, and a panel bound to
+//   one re-reads it (Na__Swap__OnTracesChanged).
+//
 //   Bound state survives step 3 on purpose — the insert point is the setting
 //   users most often want to correct straight after seeing the new profile in
 //   place, and re-picking the trace in the model to do it would be busywork.
@@ -224,6 +229,74 @@
         na_status(payload.statusMessage || 'Pick a replacement profile in the Gallery.');
     };
 
+    // Ruby -> here, from the model right-click's "Profile Path Tracer" heading
+    // (v1.6.19). The same binding as a swap, but nothing is armed: the trace's
+    // profile is selected and Apply Profile opens with its placement, ready
+    // for Regenerate Trace, Swap Profile or Edit Path.
+    Na__ProfileTools__SwapController.Na__Swap__OnBindReceived = function (payload) {
+        na_state.isBusy = false;
+
+        if (!payload || payload.isBound !== true) {
+            na_status((payload && payload.statusMessage) || 'No Profile Trace assembly is selected in the model.');
+            na_dispatch();
+            return;
+        }
+
+        na_adopt_bind_payload(payload);
+        na_state.isArmed = false;
+        na_state.isDirty = false;
+        na_select_current_profile();
+
+        na_dispatch();
+        na_activate_tab('apply-profile');
+        na_status(na_bound_status_message());
+    };
+
+    function na_bound_status_message() {
+        var label = Na__ProfileTools__SwapController.Na__Swap__TraceLabel();
+        return label + ' bound. Change the insert point, rotation, mirrors or offsets, then Regenerate Trace.';
+    }
+
+    // Ruby -> here after the model right-click's Reverse Profile rebuilt some
+    // traces (v1.6.19). A panel bound to one of them still holds the old mirror
+    // states and would put them back on its next Regenerate Trace, so it asks
+    // Ruby to re-read its own bound ids. The model is the truth: placement edits
+    // not yet applied are replaced, and the status says so.
+    Na__ProfileTools__SwapController.Na__Swap__OnTracesChanged = function (payload) {
+        var changedIds = (payload && Array.isArray(payload.traceIds)) ? payload.traceIds : [];
+        var isAffected = na_state.isBound && na_state.traceIds.some(function (traceId) {
+            return changedIds.indexOf(traceId) !== -1;
+        });
+        if (!isAffected) {
+            if (payload && payload.statusMessage) na_status(payload.statusMessage);
+            return;
+        }
+        na_state.pendingRefreshNote = (payload && payload.statusMessage) || '';
+        na_state.hadUnappliedEdits  = na_state.isDirty === true;
+        na_call('na_profilepathtracer_refresh_bind', { traceIds: na_state.traceIds });
+    };
+
+    Na__ProfileTools__SwapController.Na__Swap__OnBindRefreshed = function (payload) {
+        var note       = na_state.pendingRefreshNote || '';
+        var hadEdits   = na_state.hadUnappliedEdits === true;
+        var wasArmed   = na_state.isArmed === true;
+        delete na_state.pendingRefreshNote;
+        delete na_state.hadUnappliedEdits;
+
+        if (!payload || payload.isBound !== true) {
+            na_state = na_empty_state();
+            na_dispatch();
+            na_status(((payload && payload.statusMessage) || 'The bound trace is no longer in the model.') + ' Unbound.');
+            return;
+        }
+
+        na_adopt_bind_payload(payload);
+        na_state.isArmed = wasArmed;
+        na_state.isDirty = false;
+        na_dispatch();
+        na_status(note + (hadEdits ? ' The panel now shows the trace as rebuilt; edits not yet applied were replaced.' : ''));
+    };
+
     function na_select_current_profile() {
         var store = window.Na__ProfileTools__ProfileStore;
         if (!store || !na_state.primaryProfileKey) return;
@@ -354,6 +427,9 @@
 
     window.Na__ProfilePathTracer__ReceiveSwapTarget = Na__ProfileTools__SwapController.Na__Swap__OnTargetReceived;
     window.Na__ProfilePathTracer__ReceiveSwapResult = Na__ProfileTools__SwapController.Na__Swap__OnResultReceived;
+    window.Na__ProfilePathTracer__ReceiveBindTarget     = Na__ProfileTools__SwapController.Na__Swap__OnBindReceived;
+    window.Na__ProfilePathTracer__ReceiveTracesChanged  = Na__ProfileTools__SwapController.Na__Swap__OnTracesChanged;
+    window.Na__ProfilePathTracer__ReceiveBindRefresh    = Na__ProfileTools__SwapController.Na__Swap__OnBindRefreshed;
 
     // endregion ----------------------------------------------------------------
 })();

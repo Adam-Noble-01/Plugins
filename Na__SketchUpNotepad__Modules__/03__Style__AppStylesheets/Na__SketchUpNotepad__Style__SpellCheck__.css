@@ -1,0 +1,103 @@
+/* =============================================================================
+   NA SKETCHUP NOTEPAD - SPELL CHECK AND CONTEXT MENU STYLES
+   =============================================================================
+
+   FILE       : Na__SketchUpNotepad__Style__SpellCheck__.css
+   AUTHOR     : Noble Architecture
+   PURPOSE    : The wavy underline under a misspelt word, and the notepad's
+                own right-click menu, in the Noble Architecture look
+   CREATED    : 10-Dec-2026
+
+   - THE UNDERLINE is drawn on CORE's backdrop mirror under the transparent
+     text field, so it must never change a glyph's width: text-decoration
+     only, no weight, padding, margin, border or letter spacing.
+   - Colours fall back to the 1.0.0 Noble Architecture palette when CORE's
+     variables are not on :root.
+   ============================================================================= */
+
+
+/* ========================== MISSPELT WORD ========================== */
+.Na__Notepad__Spell__Error {
+    text-decoration-line        : underline;
+    text-decoration-style       : wavy;
+    text-decoration-color       : var(--na-error-color, #a33b2b);
+    text-decoration-thickness   : 1px;
+    text-underline-offset       : 3px;
+    text-decoration-skip-ink    : none;
+}
+
+
+/* ========================== MENU ========================== */
+.Na__Notepad__ContextMenu {
+    position                    : fixed;
+    z-index                     : 10000;
+    min-width                   : 190px;
+    max-width                   : 320px;
+    overflow-y                  : auto;
+    padding                     : 4px 0;
+    background                  : var(--na-surface, #ffffff);
+    border                      : 1px solid var(--na-border-color, #d0d0d0);
+    border-radius               : var(--na-border-radius, 4px);
+    box-shadow                  : 0 4px 14px rgba(0, 0, 0, 0.16);
+    font-family                 : var(--na-font-family, 'Open Sans', 'Segoe UI', sans-serif);
+    font-size                   : 9.5pt;
+    color                       : var(--na-text-color, #333333);
+    user-select                 : none;
+}
+
+.Na__Notepad__ContextMenu[hidden] {
+    display                     : none;
+}
+
+.Na__Notepad__ContextMenu__Item {
+    display                     : flex;
+    align-items                 : baseline;
+    justify-content             : space-between;
+    gap                         : 18px;
+    width                       : 100%;
+    padding                     : 5px 14px;
+    border                      : 0;
+    background                  : transparent;
+    font                        : inherit;
+    color                       : inherit;
+    text-align                  : left;
+    cursor                      : default;
+}
+
+.Na__Notepad__ContextMenu__Item--Active,
+.Na__Notepad__ContextMenu__Item:not(:disabled):hover {
+    background                  : var(--na-primary, #787369);
+    color                       : #ffffff;
+}
+
+.Na__Notepad__ContextMenu__Item:disabled {
+    color                       : var(--na-text-muted, #666666);
+    opacity                     : 0.6;
+}
+
+.Na__Notepad__ContextMenu__Item--Suggestion .Na__Notepad__ContextMenu__Label {
+    font-weight                 : 600;                                           /* The menu is not the editor: weight is safe here */
+}
+
+.Na__Notepad__ContextMenu__Label {
+    overflow                    : hidden;
+    text-overflow               : ellipsis;
+    white-space                 : nowrap;
+}
+
+.Na__Notepad__ContextMenu__Shortcut {
+    flex                        : none;
+    font-size                   : 8.5pt;
+    color                       : var(--na-text-muted, #666666);
+}
+
+.Na__Notepad__ContextMenu__Item--Active .Na__Notepad__ContextMenu__Shortcut,
+.Na__Notepad__ContextMenu__Item:not(:disabled):hover .Na__Notepad__ContextMenu__Shortcut {
+    color                       : rgba(255, 255, 255, 0.85);
+}
+
+.Na__Notepad__ContextMenu__Separator {
+    height                      : 1px;
+    margin                      : 4px 0;
+    background                  : var(--na-border-color, #d0d0d0);
+}

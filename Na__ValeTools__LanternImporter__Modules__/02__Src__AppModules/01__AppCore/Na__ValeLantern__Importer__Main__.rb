@@ -61,6 +61,8 @@
 #                           authored edge colours resolve to
 #     LineBuilder           DebugTools, Units, TagManager, DataLibBridge,
 #                           ConfigLoader, DefinitionRegistry
+#     VentInteractionBuilder DebugTools, Units, ConfigLoader, DataLibBridge,
+#                           TagManager, PrismBuilder, MeshBuilder, LineBuilder
 #     ModelComposer         everything above
 #     LanternReloader       everything above, plus Na__Main itself for the file
 #                           picker - which is safe because this module is fully
@@ -101,6 +103,7 @@ module Na__ValeLantern
                 '04__GeometryBuilders/Na__ValeLantern__Importer__PrismBuilder__',
                 '04__GeometryBuilders/Na__ValeLantern__Importer__MeshBuilder__',
                 '04__GeometryBuilders/Na__ValeLantern__Importer__LineBuilder__',
+                '05__Assembly/Na__ValeLantern__Importer__VentInteractionBuilder__',
                 '05__Assembly/Na__ValeLantern__Importer__ModelComposer__',
                 '05__Assembly/Na__ValeLantern__Importer__LanternReloader__',
                 '01__AppCore/Na__ValeLantern__Importer__ContextMenu__'

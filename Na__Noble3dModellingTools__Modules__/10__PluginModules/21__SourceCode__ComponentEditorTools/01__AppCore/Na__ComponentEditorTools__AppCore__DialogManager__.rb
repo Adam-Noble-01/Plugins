@@ -309,6 +309,27 @@ module Na__ComponentEditorTools
                     self.Na__ComponentEditorTools__HandleGetIndex
                 },
 
+                # ----- Dialog icons (0.6.12) --------------------------------
+
+                'na_componenteditortools_get_icons' => proc {
+                    self.Na__ComponentEditorTools__PushIcons
+                },
+
+                # ----- Asset link with the SketchUp Notepad (0.6.13) --------
+
+                'na_componenteditortools_send_to_notepad' => proc { |raw_payload|
+                    payload_hash = Na__UiBridge.Na__ComponentEditorTools__ParseJsonPayload(raw_payload)
+                    asset_path   = (payload_hash['path'] || payload_hash[:path]).to_s
+                    is_2d        = payload_hash.key?('is_2d') ? payload_hash['is_2d'] : payload_hash[:is_2d]
+                    UI.start_timer(0.0, false) {                                       # <-- The Notepad may open a window: let this callback return first
+                        result = Na__AssetLink.Na__AssetLink__SendToNotepad(asset_path, { 'is_2d' => is_2d })
+                        self.Na__ComponentEditorTools__PushStatus(result[:message], result[:ok] ? 'success' : 'error')
+                    }
+                },
+                'na_componenteditortools_take_pending_reveal' => proc {
+                    Na__AssetLink.Na__AssetLink__DeliverPendingReveal
+                },
+
                 # ----- Placement callback ------------------------------------
 
                 'na_componenteditortools_insert_library_component' => proc { |raw_payload|
@@ -772,6 +793,21 @@ module Na__ComponentEditorTools
             self.Na__ComponentEditorTools__PushStatus(status_text || 'The library changed on disk. Switch to another tab and back to see it (no full reload needed).', 'info')
         end
 
+        # FUNCTION | The Library the Dialog Read Last, for the Asset Link (0.6.13)
+        # ------------------------------------------------------------
+        # Memory first, else the copy the last read saved on disk. Read only:
+        # it never fills @na_library_cache, so a dialog opened later still
+        # pushes the library exactly as before.
+        def self.Na__ComponentEditorTools__LibraryData
+            return @na_library_cache if @na_library_cache
+
+            Na__LibraryExtractor.Na__ComponentEditorTools__LoadLastResult
+        rescue => error
+            puts "[Na__ComponentEditorTools] LibraryData warning: #{error.class}: #{error.message}"
+            nil
+        end
+        # ---------------------------------------------------------------
+
         def self.Na__ComponentEditorTools__PushCachedLibraryDataIfAvailable
             return if @na_library_cache
 
@@ -817,6 +853,52 @@ module Na__ComponentEditorTools
         rescue => error
             puts "[Na__ComponentEditorTools] Selection observer attach warning: #{error.class}: #{error.message}"
         end
+
+        # FUNCTION | The Dialog's Icons, Once a Page (0.6.12)
+        # ------------------------------------------------------------
+        # The SVGs in UiIcons__DialogIcons, keyed by the
+        # part of the name between Icon__ComponentEditor__ and the closing __
+        # (Gallery, Filters ...). Sent as text because a set_file page cannot
+        # read a file's markup itself; the page puts each one inline, where CSS
+        # colours the house ink #172b3a. The page asks for them once it has
+        # loaded, so nothing is lost to a page still loading. A missing folder
+        # costs the pictures only: every button keeps its label and tooltip.
+        NA_DIALOG_ICON_PREFIX = 'Icon__ComponentEditor__' unless defined?(NA_DIALOG_ICON_PREFIX)
+        NA_PC_PATH_LIMIT      = 259                       unless defined?(NA_PC_PATH_LIMIT)
+
+        def self.Na__ComponentEditorTools__PushIcons
+            Na__UiBridge.Na__ComponentEditorTools__ExecuteJsonFunction(
+                @na_dialog,
+                'Na__ComponentEditorTools__ReceiveIcons',
+                self.Na__ComponentEditorTools__IconSet
+            )
+        end
+
+        def self.Na__ComponentEditorTools__IconSet
+            folder = Na__PathResolver.Na__ComponentEditorTools__DialogIconsDirectory
+            icons  = {}
+            Dir.glob(File.join(folder, "#{NA_DIALOG_ICON_PREFIX}*.svg")).sort.each do |path|
+                name = File.basename(path, '.svg').sub(NA_DIALOG_ICON_PREFIX, '').sub(/_+\z/, '')
+                next if name.empty?
+
+                # One unreadable icon costs that icon only, never the whole set
+                if path.length > NA_PC_PATH_LIMIT
+                    puts "[Na__ComponentEditorTools] Icon #{name} skipped: its path is #{path.length} characters (limit #{NA_PC_PATH_LIMIT}); shorten it by #{path.length - NA_PC_PATH_LIMIT}."
+                    next
+                end
+                begin
+                    text = File.read(path, encoding: 'UTF-8')
+                    icons[name] = text if text.include?('<svg')
+                rescue StandardError => error
+                    puts "[Na__ComponentEditorTools] Icon #{name} could not be read: #{error.class}: #{error.message}"
+                end
+            end
+            icons
+        rescue StandardError => error
+            puts "[Na__ComponentEditorTools] The dialog icons could not be read: #{error.class}: #{error.message}"
+            {}
+        end
+        # ---------------------------------------------------------------
 
         def self.Na__ComponentEditorTools__PushActiveTab
             Na__UiBridge.Na__ComponentEditorTools__ExecuteJsonFunction(

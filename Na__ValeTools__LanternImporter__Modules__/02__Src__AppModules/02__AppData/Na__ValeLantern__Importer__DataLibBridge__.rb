@@ -384,6 +384,7 @@ module Na__ValeLantern
                     fallback_rgb = case name
                                    when 'MTE102__LineColour__SoftBlack__L20' then [51, 51, 51]
                                    when 'MTE103__LineColour__DarkGrey__L40'  then [102, 102, 102]
+                                   when 'MTE201__LineColour__Red'            then [255, 0, 0]
                                    else nil
                                    end
                     entry = { 'RgbValue' => fallback_rgb } if fallback_rgb

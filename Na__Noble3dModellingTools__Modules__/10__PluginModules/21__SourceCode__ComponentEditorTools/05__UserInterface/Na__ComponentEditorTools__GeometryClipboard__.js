@@ -26,6 +26,21 @@
     var NA_COL_WIDTH = 20;   // characters reserved for the key column
     var NA_SEPARATOR = '  =  ';
 
+    // FUNCTION | A Button's Words Only (its icon stays; see UiIcons helpers)
+    function na_btn_words(button) {
+        var label_span = button.querySelector('.naCET__BtnLabel');
+        return label_span ? label_span.textContent : button.textContent;
+    }
+
+    // FUNCTION | Change a Button's Words, Keeping Its Icon
+    function na_btn_say(button, words) {
+        if (typeof window.Na__ComponentEditorTools__SetButtonLabel === 'function') {
+            window.Na__ComponentEditorTools__SetButtonLabel(button, words);
+        } else {
+            button.textContent = words;
+        }
+    }
+
     function na_pad_key(key_string) {
         var s = String(key_string);
         while (s.length < NA_COL_WIDTH) { s += ' '; }
@@ -174,11 +189,11 @@
             plain_text,
             function () {
                 if (btn) {
-                    var original = btn.innerHTML;
-                    btn.innerHTML = '&#10003; Copied!';
+                    var original = na_btn_words(btn);
+                    na_btn_say(btn, '\u2713 Copied!');
                     btn.classList.add('naComponentEditor__GeomCopyBtn--success');
                     setTimeout(function () {
-                        btn.innerHTML = original;
+                        na_btn_say(btn, original);
                         btn.classList.remove('naComponentEditor__GeomCopyBtn--success');
                     }, 1800);
                 }
@@ -186,11 +201,11 @@
             function (err) {
                 console.error('[Na__ComponentEditorTools] Clipboard write failed:', err);
                 if (btn) {
-                    var original_on_fail = btn.innerHTML;
-                    btn.innerHTML = '&#10007; Failed';
+                    var original_on_fail = na_btn_words(btn);
+                    na_btn_say(btn, '\u2717 Failed');
                     btn.classList.add('naComponentEditor__GeomCopyBtn--fail');
                     setTimeout(function () {
-                        btn.innerHTML = original_on_fail;
+                        na_btn_say(btn, original_on_fail);
                         btn.classList.remove('naComponentEditor__GeomCopyBtn--fail');
                     }, 1800);
                 }

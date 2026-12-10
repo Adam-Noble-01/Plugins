@@ -1,0 +1,260 @@
+/* =============================================================================
+   NA SKETCHUP NOTEPAD - IMAGES TAB STYLES
+   =============================================================================
+
+   FILE       : Na__SketchUpNotepad__Style__ImagesTab__.css
+   AUTHOR     : Adam Noble / Noble Architecture
+   PURPOSE    : The Images tab: its bar, the remove confirm strip and the grid
+                of picture cards
+   CREATED    : 10-Dec-2026
+
+   - Scoped to .Na__Notepad__Images__*, so nothing here reaches the note.
+   - Colours are CORE's variables (the 1.0.0 Noble Architecture palette),
+     with the same values as fallbacks.
+   ============================================================================= */
+
+
+/* REGION | Panel ------------------------------------------------------------- */
+
+.Na__Notepad__Images__Panel {
+    display        : flex;
+    flex-direction : column;
+    min-height     : 0;
+    padding-bottom : 6px;
+}
+
+.Na__Notepad__Images__Panel[hidden] {
+    display : none;                                         /* display:flex beats [hidden] otherwise */
+}
+
+/* endregion ------------------------------------------------------------------ */
+
+
+/* REGION | Bar and Buttons --------------------------------------------------- */
+
+.Na__Notepad__Images__Bar {
+    position         : sticky;
+    top              : 0;
+    z-index          : 2;
+    display          : flex;
+    flex-wrap        : wrap;
+    align-items      : center;
+    gap              : 8px;
+    padding          : 0 0 10px 0;
+    background       : var(--na-background, #f8f8f8);
+}
+
+.Na__Notepad__Images__Button {
+    margin-top  : 0;                                        /* CORE's .na-notepad__button gives the look */
+    white-space : nowrap;
+}
+
+.Na__Notepad__Images__Button--quiet {
+    background : var(--na-surface, #ffffff);
+    color      : var(--na-primary, #787369);
+    box-shadow : inset 0 0 0 1px var(--na-border-color, #d0d0d0);
+}
+
+.Na__Notepad__Images__Button--quiet:hover {
+    background : var(--na-surface, #ffffff);
+    color      : var(--na-primary-hover, #555041);
+    box-shadow : inset 0 0 0 1px var(--na-primary, #787369), 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.Na__Notepad__Images__Button--danger {
+    background : var(--na-error-color, #a33b2b);
+}
+
+.Na__Notepad__Images__Button--danger:hover {
+    background : #7f2c20;
+}
+
+.Na__Notepad__Images__Panel[data-na-busy] .Na__Notepad__Images__Button:disabled {
+    cursor : progress;
+}
+
+.Na__Notepad__Images__Summary {
+    flex          : 1 1 140px;
+    min-width     : 0;
+    text-align    : right;
+    font-size     : 9.5pt;
+    color         : var(--na-text-muted, #666666);
+    overflow      : hidden;
+    text-overflow : ellipsis;
+    white-space   : nowrap;
+}
+
+/* endregion ------------------------------------------------------------------ */
+
+
+/* REGION | Remove Confirm Strip ---------------------------------------------- */
+
+.Na__Notepad__Images__Confirm {
+    display       : flex;
+    flex-wrap     : wrap;
+    align-items   : center;
+    gap           : 8px;
+    margin        : 0 0 10px 0;
+    padding       : 8px 10px;
+    background    : #fbf1ef;
+    border        : 1px solid #e3c2bb;
+    border-radius : var(--na-border-radius, 4px);
+    color         : var(--na-text-color, #333333);
+    font-size     : 9.5pt;
+}
+
+.Na__Notepad__Images__Confirm[hidden] {
+    display : none;
+}
+
+.Na__Notepad__Images__ConfirmText {
+    flex : 1 1 220px;
+}
+
+/* endregion ------------------------------------------------------------------ */
+
+
+/* REGION | Grid and Cards ---------------------------------------------------- */
+
+.Na__Notepad__Images__Grid {
+    display               : grid;
+    grid-template-columns : repeat(auto-fill, minmax(150px, 1fr));
+    gap                   : 10px;
+    align-content         : start;
+    outline               : none;
+}
+
+.Na__Notepad__Images__Grid[hidden] {
+    display : none;
+}
+
+.Na__Notepad__Images__Card {
+    display        : flex;
+    flex-direction : column;
+    gap            : 3px;
+    padding        : 6px 6px 7px 6px;
+    background     : var(--na-surface, #ffffff);
+    border         : 1px solid var(--na-border-color, #d0d0d0);
+    border-radius  : var(--na-border-radius, 4px);
+    cursor         : pointer;
+    user-select    : none;
+    transition     : border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.Na__Notepad__Images__Card:hover {
+    border-color : var(--na-primary, #787369);
+    box-shadow   : 0 2px 4px rgba(0, 0, 0, 0.08);
+}
+
+.Na__Notepad__Images__Card--selected,
+.Na__Notepad__Images__Card--selected:hover {
+    border-color : var(--na-caps-heading-colour, #172b3a);
+    box-shadow   : 0 0 0 2px var(--na-caps-heading-colour, #172b3a);
+    background   : #f1f3f5;
+}
+
+.Na__Notepad__Images__Card--missing {
+    cursor     : default;
+    background : var(--na-background, #f8f8f8);
+    border-style : dashed;
+}
+
+.Na__Notepad__Images__Card--doomed {
+    border-color : var(--na-error-color, #a33b2b);
+    box-shadow   : 0 0 0 2px rgba(163, 59, 43, 0.35);
+}
+
+.Na__Notepad__Images__Frame {
+    position        : relative;
+    aspect-ratio    : 4 / 3;
+    display         : flex;
+    align-items     : center;
+    justify-content : center;
+    overflow        : hidden;
+    border-radius   : 2px;
+    background-color: #ffffff;                              /* A faint check shows see-through pixels */
+    background-image: linear-gradient(45deg, #eeeeee 25%, transparent 25%), linear-gradient(-45deg, #eeeeee 25%, transparent 25%),
+                      linear-gradient(45deg, transparent 75%, #eeeeee 75%), linear-gradient(-45deg, transparent 75%, #eeeeee 75%);
+    background-size : 12px 12px;
+    background-position : 0 0, 0 6px, 6px -6px, -6px 0;
+}
+
+.Na__Notepad__Images__Thumb {
+    display    : block;
+    max-width  : 100%;
+    max-height : 100%;
+    object-fit : contain;
+}
+
+.Na__Notepad__Images__NoThumb {
+    padding    : 6px;
+    font-size  : 9pt;
+    font-style : italic;
+    color      : var(--na-text-muted, #666666);
+    text-align : center;
+}
+
+.Na__Notepad__Images__Caption {
+    display         : flex;
+    align-items     : center;
+    justify-content : space-between;
+    gap             : 6px;
+    min-height      : 18px;
+    margin-top      : 2px;
+}
+
+.Na__Notepad__Images__Number {
+    font-weight : 700;
+    font-size   : 9.5pt;
+    color       : var(--na-caps-heading-colour, #172b3a);
+}
+
+.Na__Notepad__Images__Flag {
+    padding       : 1px 7px;
+    border-radius : 9px;
+    font-size     : 8pt;
+    font-weight   : 600;
+    white-space   : nowrap;
+}
+
+.Na__Notepad__Images__Flag--used {
+    background : rgba(23, 43, 58, 0.09);
+    color      : var(--na-caps-heading-colour, #172b3a);
+}
+
+.Na__Notepad__Images__Flag--unused {
+    background : var(--na-image-token-tint, rgba(120, 115, 105, 0.14));
+    color      : var(--na-text-muted, #666666);
+}
+
+.Na__Notepad__Images__Flag--missing {
+    background : #fbf1ef;
+    color      : var(--na-error-color, #a33b2b);
+}
+
+.Na__Notepad__Images__Id {
+    font-family : Consolas, 'Cascadia Mono', monospace;
+    font-size   : 8.5pt;
+    color       : var(--na-text-secondary, #444444);
+}
+
+.Na__Notepad__Images__Facts {
+    font-size     : 8.5pt;
+    color         : var(--na-text-muted, #666666);
+    overflow      : hidden;
+    text-overflow : ellipsis;
+    white-space   : nowrap;
+}
+
+.Na__Notepad__Images__Empty {
+    margin     : 24px 8px;
+    color      : var(--na-text-muted, #666666);
+    font-style : italic;
+    text-align : center;
+}
+
+.Na__Notepad__Images__Empty[hidden] {
+    display : none;
+}
+
+/* endregion ------------------------------------------------------------------ */

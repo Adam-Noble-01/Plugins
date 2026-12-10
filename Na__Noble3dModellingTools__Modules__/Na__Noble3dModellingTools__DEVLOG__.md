@@ -3,6 +3,22 @@
 
 ## Version History
 
+## Na Noble3d Modelling Tools | Version 0.9.54 - 10-Dec-2026 - Component Editor Tools: Send to Notepad, and Back to the Gallery
+
+- Component Editor Tools 0.6.13. The full entry and checklist are in `10__PluginModules/21__SourceCode__ComponentEditorTools/Na__Noble3dModellingTools__ComponentEditorTools__DEVLOG__.md`.
+- **Send to Notepad** on the Gallery's and the Index's right-click menus puts a library part in the SketchUp Notepad (1.0.3) as one card, with a JSON block agents use to read and place it in one call each.
+- **Back to the Gallery:** a click on that card opens the Gallery on the part, ringed; a window still opening asks for it once loaded.
+- New module folder `13__AssetLink`; its round-trip test (67 of 67) runs the real Notepad module, and the page check passes 19 of 19.
+
+## Na Noble3d Modelling Tools | Version 0.9.53 - 10-Dec-2026 - Component Editor Tools: Gallery Landing Page, Nested Filters, 2D Hidden by Default and SVG Icons
+
+- Component Editor Tools 0.6.12. The full entry and checklist are in `10__PluginModules/21__SourceCode__ComponentEditorTools/Na__Noble3dModellingTools__ComponentEditorTools__DEVLOG__.md`.
+- **Landing page.** All Components, then Building Parts, Fixtures by Room, Furniture by Room and Vale Garden Houses: one illustrated card per type, with counts.
+- **Filters.** The ValeVision funnel toggle and its motion open nested one-click lists of categories, types and library folders, with counts and chips, in place of the three dropdowns.
+- **2D hidden by default** every time the dialog opens (231 of 771 on the current cache), shown again by the 2D switch.
+- **Icons.** 48 house line icons on every button in every tab; the tabs are icon-led. Icon and card folders kept short: the dialog's browser cannot open a path of 260 characters or more.
+- **Validation.** Driven offline in headless Edge on the real library cache; VALIDATOR gates V1 to V6 PASS; Ruby syntax and lint clean. Not yet tested inside SketchUp.
+
 ## Na Noble3d Modelling Tools | Version 0.9.52 - 01-Dec-2026 - Pattern Texture Baker: Reversible Rasterise / Vectorise (Bake / Unbake) for MAT000E Bespoke Pattern Textures
 
 - Pattern Texture Baker 0.1.0 (`10__PluginModules/37__SourceCode__PatternTextureBaker/`). Full entry in `10__PluginModules/37__SourceCode__PatternTextureBaker/Na__Noble3dModellingTools__PatternTextureBaker__DEVLOG__.md`.

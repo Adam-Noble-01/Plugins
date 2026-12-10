@@ -1,0 +1,370 @@
+# Offline unit tests for Na__ComponentEditorTools::Na__AssetLink (0.6.13): the
+# Gallery's Send to Notepad and the Notepad card's click back to the Gallery.
+# Run via SketchUp's bundled Ruby (no SketchUp window required):
+#   python <Plugins>/Na__SketchUpMcp__Modules__/40__Tests__Validation/Na__SketchUpMcp__Tests__RunRubyChecks__.py <this file>
+#
+# The last section loads the REAL Notepad module (Na__SketchUpNotepad 1.0.3,
+# 80__System__LibraryAsset) and runs the whole round trip: send, the block the
+# note receives, the card's JSON read back, and the reveal it asks for.
+
+Encoding.const_set(:UTF_8, Encoding.find('UTF-8')) unless Encoding.const_defined?(:UTF_8)
+Encoding.const_set(:BINARY, Encoding.find('ASCII-8BIT')) unless Encoding.const_defined?(:BINARY)
+require 'json'
+require 'fileutils'
+require 'tmpdir'
+
+$na_checks   = 0
+$na_failures = []
+
+def check(label)
+    $na_checks += 1
+    ok = begin
+        yield
+    rescue StandardError => error
+        $na_failures << "#{label} (raised #{error.class}: #{error.message})"
+        return
+    end
+    $na_failures << label unless ok
+end
+
+DOT = " #{[0x00B7].pack('U')} "
+
+# --- Stand-ins: SketchUp, the Component Editor's dialog side, the Notepad's -----
+
+module Sketchup
+    class << self
+        attr_accessor :active_model
+    end
+end
+
+class NaFakeDialog
+    attr_accessor :visible
+    def initialize(visible = true); @visible = visible; end
+    def visible?; @visible; end
+end
+
+module Na__ComponentEditorTools
+    module Na__DialogManager
+        class << self
+            attr_accessor :data, :dialog, :calls, :show_fails
+            def Na__ComponentEditorTools__LibraryData; @data; end
+            def Na__ComponentEditorTools__DialogHandle; @dialog; end
+            def Na__ComponentEditorTools__SetActiveTab(id)
+                (@calls ||= []) << [:tab, id.to_s]
+                true
+            end
+            def Na__ComponentEditorTools__ShowDialog
+                (@calls ||= []) << [:show]
+                return nil if @show_fails
+                @dialog ||= NaFakeDialog.new(false)
+                @dialog.visible = true
+                @dialog
+            end
+        end
+    end
+
+    module Na__UiBridge
+        class << self
+            attr_accessor :pushed
+            def Na__ComponentEditorTools__ExecuteJsonFunction(dialog, function_name, payload)
+                (@pushed ||= []) << [dialog, function_name.to_s, JSON.parse(JSON.generate(payload))]
+                true
+            end
+        end
+    end
+
+    module Na__UserConfig
+        def self.Na__ComponentEditorTools__LibraryPath; 'C:/Configured/Library'; end
+    end
+end
+
+require_relative '../13__AssetLink/Na__ComponentEditorTools__AssetLink__Main__'
+
+AL = Na__ComponentEditorTools::Na__AssetLink
+DM = Na__ComponentEditorTools::Na__DialogManager
+UB = Na__ComponentEditorTools::Na__UiBridge
+
+# --- The library the Gallery read last -------------------------------------------
+
+ROOT      = 'D:/06_CoreLib__Web3D/SketchUp__SourceFiles/10__SketchUp__CoreComponentLib'
+COLUMN_RD = 'Na__CoreLib__3dAssets/11__Building__Masonry/11_2000__CutStone'
+COLUMN_FN = '11_2401__CutStone__Column__TuscanOrder__Rounded__Type-01__.skp'
+THUMB_DIR = Dir.mktmpdir('na asset link ')
+THUMB     = File.join(THUMB_DIR, 'column thumb.png').tr('\\', '/')
+File.binwrite(THUMB, 'png')
+
+E_OLD = {                                                       # <-- An old duplicate sharing the code, listed FIRST
+    'path'          => "#{ROOT}/Na__CoreLib__3dAssets/99__Archive/#{COLUMN_FN}",
+    'relative_path' => "Na__CoreLib__3dAssets/99__Archive/#{COLUMN_FN}",
+    'relative_dir'  => 'Na__CoreLib__3dAssets/99__Archive',
+    'file_name'     => COLUMN_FN,
+    'def_name'      => '11_2401__CutStone__Column__Old__',
+    'code'          => '11_2401__',
+    'category'      => 'Archive'
+}
+E_COLUMN = {
+    'path'          => "#{ROOT}/#{COLUMN_RD}/#{COLUMN_FN}",
+    'relative_path' => "#{COLUMN_RD}/#{COLUMN_FN}",
+    'relative_dir'  => COLUMN_RD,
+    'file_name'     => COLUMN_FN,
+    'def_name'      => '11_2401__CutStone__Column__TuscanOrder__Rounded__Type-01__',
+    'code'          => '11_2401__',
+    'code_stored'   => '11_2401__',
+    'code_derived'  => '11_2401__',
+    'gallery_name'  => '',
+    'category'      => 'Building',
+    'type'          => 'Column',
+    'description'   => 'Tuscan order column, rounded',
+    'thumbnail_uri' => 'file:///' + THUMB.gsub(' ', '%20'),
+    'file_version'  => '26.2.243'
+}
+E_PLAN = {                                                      # <-- Code only derived, a gallery name, no relative path
+    'path'          => "#{ROOT}/Na__CoreLib__2dAssets/19__Plan__Symbols/19_1001__Plan__Bath__.skp",
+    'relative_dir'  => 'Na__CoreLib__2dAssets/19__Plan__Symbols',
+    'file_name'     => '19_1001__Plan__Bath__.skp',
+    'def_name'      => '19_1001__Plan__Bath__',
+    'code'          => '',
+    'code_stored'   => '',
+    'code_derived'  => '19_1001__',
+    'gallery_name'  => 'Bath (plan symbol)',
+    'category'      => '2D',
+    'thumbnail_uri' => 'file:///Z:/Nowhere/missing%20thumb.png'
+}
+DM.data = { 'library_path' => ROOT, 'entries' => [E_OLD, E_COLUMN, E_PLAN, 'not a hash'] }
+
+# --- 1. Find: the order is path, relative path, code, file name, definition ------
+
+check('1 finds by the full path') { AL.Na__AssetLink__Find(E_COLUMN['path']).equal?(E_COLUMN) }
+check('1 a path with backslashes and other case still matches') do
+    AL.Na__AssetLink__Find(E_COLUMN['path'].tr('/', '\\').upcase).equal?(E_COLUMN)
+end
+check('1 finds by the path inside the library') { AL.Na__AssetLink__Find('relative_path' => "#{COLUMN_RD}/#{COLUMN_FN}").equal?(E_COLUMN) }
+check('1 a path beats a code an old duplicate shares') do
+    AL.Na__AssetLink__Find('path' => E_COLUMN['path'], 'code' => '11_2401').equal?(E_COLUMN)
+end
+check('1 a code alone takes the first entry with it') { AL.Na__AssetLink__Find(code: '11_2401').equal?(E_OLD) }
+check('1 a code matches with or without its trailing underscores') { AL.Na__AssetLink__Find('code' => '19_1001__').equal?(E_PLAN) && AL.Na__AssetLink__Find('code' => '19_1001').equal?(E_PLAN) }
+check('1 finds by the definition name') { AL.Na__AssetLink__Find('definition' => '11_2401__CutStone__Column__TuscanOrder__Rounded__Type-01__').equal?(E_COLUMN) }
+check('1 finds by the file name (first holder)') { AL.Na__AssetLink__Find('file_name' => '19_1001__Plan__Bath__.skp').equal?(E_PLAN) }
+check('1 a path the library lacks finds nothing') { AL.Na__AssetLink__Find('D:/Elsewhere/nothing.skp').nil? }
+check('1 an empty reference finds nothing') { AL.Na__AssetLink__Find({}).nil? && AL.Na__AssetLink__Find('').nil? }
+saved_data = DM.data
+DM.data = nil
+check('1 no library read yet finds nothing, without raising') { AL.Na__AssetLink__Find(E_COLUMN['path']).nil? }
+DM.data = saved_data
+
+# --- 2. The record an agent reads --------------------------------------------------
+
+rec_all = AL.Na__AssetLink__Record(E_COLUMN, { 'is_2d' => false })
+rec     = rec_all['SketchUp__LibraryAsset__Record']
+check('2 top keys in order: Record, Get, Browse, Place, Note') do
+    rec_all.keys == %w[SketchUp__LibraryAsset__Record SketchUp__LibraryAsset__AssetLibraryGet SketchUp__LibraryAsset__AssetLibraryBrowse SketchUp__LibraryAsset__ComponentPlace SketchUp__LibraryAsset__AgentNote]
+end
+check('2 record keys in order') do
+    rec.keys == %w[Asset__Code Asset__Name Asset__Definition Asset__Category Asset__Type Asset__Is2d Asset__Description
+                   File__Name File__RelativePath File__Path File__SavedBy Library__Root Library__Set Library__Folder Thumbnail__Path Sent__At]
+end
+check('2 the code without its trailing underscores') { rec['Asset__Code'] == '11_2401' }
+check('2 no gallery name: the definition without its code, in words') { rec['Asset__Name'] == 'CutStone Column TuscanOrder Rounded Type-01' }
+check('2 the entry values carried as they are') do
+    rec['Asset__Definition'] == E_COLUMN['def_name'] && rec['Asset__Category'] == 'Building' && rec['Asset__Type'] == 'Column' &&
+        rec['Asset__Description'] == 'Tuscan order column, rounded' && rec['File__Name'] == COLUMN_FN
+end
+check('2 paths, root, set and folder') do
+    rec['File__Path'] == E_COLUMN['path'] && rec['File__RelativePath'] == "#{COLUMN_RD}/#{COLUMN_FN}" && rec['Library__Root'] == ROOT &&
+        rec['Library__Set'] == 'Na__CoreLib__3dAssets' && rec['Library__Folder'] == COLUMN_RD
+end
+check('2 saved by names the SketchUp version') { rec['File__SavedBy'] == 'SketchUp 26.2.243' }
+check('2 the thumbnail as a plain path that exists') { rec['Thumbnail__Path'] == THUMB && File.exist?(rec['Thumbnail__Path']) }
+check('2 sent at in the house date format') { rec['Sent__At'].match?(/\A\d{2}-[A-Z][a-z]{2}-\d{4} \d{2}:\d{2}\z/) }
+check('2 is 2d false from the page') { rec['Asset__Is2d'] == false }
+check('2 get takes the path inside the library') do
+    rec_all['SketchUp__LibraryAsset__AssetLibraryGet'] == { 'action' => 'get', 'path' => "#{COLUMN_RD}/#{COLUMN_FN}" }
+end
+check('2 browse searches the code in its set') do
+    rec_all['SketchUp__LibraryAsset__AssetLibraryBrowse'] == { 'action' => 'browse', 'query' => '11_2401', 'set' => 'Na__CoreLib__3dAssets' }
+end
+check('2 place takes the full path and the name') do
+    rec_all['SketchUp__LibraryAsset__ComponentPlace'] == { 'skp_path' => E_COLUMN['path'], 'name' => 'CutStone Column TuscanOrder Rounded Type-01', 'position' => [0, 0, 0] }
+end
+check('2 the note names both MCP tools') do
+    note = rec_all['SketchUp__LibraryAsset__AgentNote']
+    note.include?('asset_library') && note.include?('component_place')
+end
+check('2 the record is plain JSON') { JSON.parse(JSON.generate(rec_all)) == rec_all }
+
+rec_plan_all = AL.Na__AssetLink__Record(E_PLAN, { is_2d: true })
+rec_plan     = rec_plan_all['SketchUp__LibraryAsset__Record']
+check('2 a derived code is used when none is stored') { rec_plan['Asset__Code'] == '19_1001' }
+check('2 the gallery name wins') { rec_plan['Asset__Name'] == 'Bath (plan symbol)' }
+check('2 no relative path: worked out from the root') { rec_plan['File__RelativePath'] == 'Na__CoreLib__2dAssets/19__Plan__Symbols/19_1001__Plan__Bath__.skp' }
+check('2 a missing thumbnail is left empty') { rec_plan['Thumbnail__Path'] == '' }
+check('2 is 2d true from a symbol key') { rec_plan['Asset__Is2d'] == true }
+check('2 is 2d null when the sender did not say') { AL.Na__AssetLink__Record(E_PLAN)['SketchUp__LibraryAsset__Record']['Asset__Is2d'].nil? }
+DM.data = { 'entries' => [E_PLAN] }
+check('2 no library root read: the configured root') do
+    r = AL.Na__AssetLink__Record(E_PLAN)['SketchUp__LibraryAsset__Record']
+    r['Library__Root'] == 'C:/Configured/Library' && r['File__RelativePath'] == ''
+end
+check('2 no relative path at all: get falls back to the full path') do
+    AL.Na__AssetLink__Record(E_PLAN)['SketchUp__LibraryAsset__AssetLibraryGet']['path'] == E_PLAN['path']
+end
+DM.data = saved_data
+check('2 a bare entry still gives a whole record') do
+    r = AL.Na__AssetLink__Record({ 'file_name' => 'Loose__Thing__.skp' })
+    r['SketchUp__LibraryAsset__Record']['Asset__Name'] == 'Loose Thing' && r['SketchUp__LibraryAsset__AssetLibraryBrowse']['query'] == 'Loose Thing'
+end
+
+# --- 3. Send to the Notepad, before the Notepad is loaded --------------------------
+
+r = AL.Na__AssetLink__SendToNotepad('D:/Elsewhere/nothing.skp')
+check('3 an asset not in the library: a clear message') { r[:ok] == false && r[:message].include?('Reload the library') && r[:message].include?('nothing.skp') }
+r = AL.Na__AssetLink__SendToNotepad(E_COLUMN['path'], { 'is_2d' => false })
+check('3 no Notepad loaded: a clear message, nothing raised') { r[:ok] == false && r[:message].include?('Notepad is not loaded') }
+
+# --- 4. Reveal: the Notepad card's click ------------------------------------------
+
+DM.dialog = nil
+DM.calls  = []
+UB.pushed = []
+r = AL.Na__AssetLink__Reveal('path' => E_COLUMN['path'])
+check('4 closed window: the Gallery tab is set before the window opens') { DM.calls == [[:tab, 'gallery'], [:show]] }
+check('4 closed window: nothing pushed into a page still loading') { UB.pushed.empty? }
+check('4 closed window: ok, named by its code') { r[:ok] == true && r[:message] == '11_2401: shown in the Component Editor Gallery.' }
+check('4 the page asks once: the waiting reveal arrives') do
+    AL.Na__AssetLink__DeliverPendingReveal &&
+        UB.pushed.length == 1 && UB.pushed[0][1] == 'Na__ComponentEditorTools__RevealAsset' &&
+        UB.pushed[0][2] == { 'path' => E_COLUMN['path'], 'relative_path' => "#{COLUMN_RD}/#{COLUMN_FN}", 'code' => '11_2401',
+                             'file_name' => COLUMN_FN, 'definition' => E_COLUMN['def_name'], 'found' => true }
+end
+check('4 a second ask gets nothing') { AL.Na__AssetLink__DeliverPendingReveal == false && UB.pushed.length == 1 }
+
+DM.dialog.visible = false
+AL.Na__AssetLink__Reveal('code' => '19_1001')
+AL.instance_variable_get(:@na_pending_reveal)['at'] -= 61
+check('4 a reveal older than a minute is dropped') { AL.Na__AssetLink__DeliverPendingReveal == false && UB.pushed.length == 1 }
+
+DM.calls  = []
+DM.dialog.visible = true
+r = AL.Na__AssetLink__Reveal('code' => '19_1001__')
+check('4 open window: pushed at once') { UB.pushed.length == 2 && UB.pushed[1][2]['path'] == E_PLAN['path'] && UB.pushed[1][2]['found'] == true }
+check('4 open window: nothing left waiting') { AL.Na__AssetLink__DeliverPendingReveal == false }
+check('4 open window: still switched to the Gallery') { DM.calls.first == [:tab, 'gallery'] }
+
+r = AL.Na__AssetLink__Reveal('code' => '77_7777', 'file_name' => 'Gone__.skp')
+check('4 not in the library: the Gallery searches, found false') do
+    UB.pushed.last[2]['found'] == false && UB.pushed.last[2]['code'] == '77_7777' && UB.pushed.last[2]['file_name'] == 'Gone__.skp'
+end
+check('4 not in the library: says so, still ok') { r[:ok] == true && r[:message].include?('searches for it') }
+check('4 no reference at all: refused') { AL.Na__AssetLink__Reveal({})[:ok] == false && AL.Na__AssetLink__Reveal('')[:ok] == false }
+DM.show_fails = true
+check('4 the window cannot open: a clear message') { AL.Na__AssetLink__Reveal('code' => '11_2401')[:message] == 'The Component Editor could not open.' }
+DM.show_fails = false
+
+# --- 5. Send with a Notepad that answers --------------------------------------------
+
+module Na__SketchUpNotepad
+    module Na__LibraryAsset
+        class << self
+            attr_accessor :received, :answer
+            def Na__LibraryAsset__Insert(record)
+                (@received ||= []) << record
+                raise 'notepad broke (test)' if @answer == :raise
+                @answer || { 'ok' => true, 'message' => 'string keys back' }
+            end
+        end
+    end
+end
+NL = Na__SketchUpNotepad::Na__LibraryAsset
+r  = AL.Na__AssetLink__SendToNotepad(E_COLUMN['path'], { 'is_2d' => true })
+check('5 the Notepad gets the whole record') do
+    NL.received.length == 1 && NL.received[0]['SketchUp__LibraryAsset__Record']['File__Path'] == E_COLUMN['path'] &&
+        NL.received[0]['SketchUp__LibraryAsset__Record']['Asset__Is2d'] == true
+end
+check('5 an answer with string keys is read') { r == { ok: true, message: 'string keys back' } }
+NL.answer = :raise
+check('5 a Notepad that raises: a message, nothing raised') { (x = AL.Na__AssetLink__SendToNotepad(E_COLUMN['path']))[:ok] == false && x[:message].include?('notepad broke') }
+NL.answer = 'nonsense'
+check('5 a Notepad that answers nonsense') { AL.Na__AssetLink__SendToNotepad(E_COLUMN['path']) == { ok: false, message: 'The Notepad gave no answer.' } }
+Na__SketchUpNotepad.send(:remove_const, :Na__LibraryAsset)
+
+# --- 6. The round trip through the REAL Notepad module (1.0.3) -----------------------
+
+module Na__SketchUpNotepad
+    module Na__DialogManager
+        class << self
+            attr_accessor :ready, :js, :shown, :statuses
+            def Na__Dialog__Show; @shown = (@shown || 0) + 1; true; end
+            def Na__Dialog__CallJs(target, payload = {})
+                return false unless @ready
+                (@js ||= []) << [target, JSON.parse(JSON.generate(payload))]
+                true
+            end
+            def Na__Dialog__Status(message, kind = 'info'); (@statuses ||= []) << [message, kind]; true; end
+            def Na__Dialog__AddCallback(_dialog, _name); true; end
+        end
+    end
+end
+NDM = Na__SketchUpNotepad::Na__DialogManager
+NOTEPAD_RB = File.expand_path('../../../../Na__SketchUpNotepad__Modules__/02__Src__AppModules/80__System__LibraryAsset/Na__SketchUpNotepad__LibraryAsset__Main__.rb', __dir__)
+check('6 the Notepad module is where the plugins live') { File.exist?(NOTEPAD_RB) }
+load NOTEPAD_RB
+Sketchup.active_model = Object.new
+NDM.ready = true
+
+r = AL.Na__AssetLink__SendToNotepad(E_COLUMN['path'], { 'is_2d' => false })
+target, payload = NDM.js.last
+text  = payload['text'].to_s
+lines = text.split("\n")
+check('6 sent: the Gallery hears it went') { r[:ok] == true && r[:message].start_with?("11_2401#{DOT}CutStone Column") }
+check('6 the note receives it at the caret') { target == 'Na__Notepad.LibraryAsset.receive' && payload['ok'] == true && payload['place'] == 'caret' && payload['kind'] == 'asset' }
+check('6 the heading the editor folds into a card') { lines[0] == "#### Library Asset: 11_2401#{DOT}CutStone Column TuscanOrder Rounded Type-01" }
+check('6 a blank line, then a json fence') { lines[1] == '' && lines[2] == '```json' && lines.last == '```' }
+json_text = lines[3..-2].join("\n")
+back      = JSON.parse(json_text)
+check('6 the block holds the record exactly') { back.keys == rec_all.keys && back['SketchUp__LibraryAsset__Record']['File__Path'] == E_COLUMN['path'] }
+check('6 is 2d false survives the house JSON') { back['SketchUp__LibraryAsset__Record']['Asset__Is2d'] == false }
+check('6 the house JSON writes is 2d unknown as null') do
+    unknown = JSON.parse(Na__SketchUpNotepad::Na__LibraryAsset.Na__LibraryAsset__BlockText(AL.Na__AssetLink__Record(E_PLAN)).split("\n")[3..-2].join("\n"))
+    unknown['SketchUp__LibraryAsset__Record'].key?('Asset__Is2d') && unknown['SketchUp__LibraryAsset__Record']['Asset__Is2d'].nil?
+end
+
+page_ref = {                                                    # <-- What the card's click sends (LibraryAsset.refOf)
+    'path'          => back['SketchUp__LibraryAsset__Record']['File__Path'],
+    'relative_path' => back['SketchUp__LibraryAsset__Record']['File__RelativePath'],
+    'code'          => back['SketchUp__LibraryAsset__Record']['Asset__Code'],
+    'file_name'     => back['SketchUp__LibraryAsset__Record']['File__Name'],
+    'definition'    => back['SketchUp__LibraryAsset__Record']['Asset__Definition']
+}
+DM.dialog = nil
+UB.pushed = []
+r = Na__SketchUpNotepad::Na__LibraryAsset.Na__LibraryAsset__Reveal(page_ref)
+check('6 the card click opens the Gallery on that asset') do
+    r[:ok] == true && AL.Na__AssetLink__DeliverPendingReveal && UB.pushed.last[2]['path'] == E_COLUMN['path'] && UB.pushed.last[2]['found'] == true
+end
+check('6 the duplicate is not the one shown (the path led)') { UB.pushed.last[2]['definition'] == E_COLUMN['def_name'] }
+pushed_before = UB.pushed.length
+r = Na__SketchUpNotepad::Na__LibraryAsset.Na__LibraryAsset__Reveal(back)                  # <-- The window is open now: pushed at once
+check('6 a whole record works as the reference too, window open') do
+    r[:ok] == true && UB.pushed.length == pushed_before + 1 && UB.pushed.last[2]['code'] == '11_2401' && UB.pushed.last[2]['found'] == true
+end
+
+NDM.ready = false
+NDM.js    = []
+r = AL.Na__AssetLink__SendToNotepad(E_PLAN['path'], { 'is_2d' => true })
+check('6 a Notepad still loading: sent, waiting') { r[:ok] == true && NDM.js.empty? }
+NDM.ready = true
+Na__SketchUpNotepad::Na__LibraryAsset.on_dialog_ready(nil)
+check('6 the page ready: it goes in at the end of the note') do
+    NDM.js.length == 1 && NDM.js[0][1]['place'] == 'end' && NDM.js[0][1]['text'].start_with?("#### Library Asset: 19_1001#{DOT}Bath (plan symbol)")
+end
+
+FileUtils.rm_rf(THUMB_DIR)
+
+if $na_failures.empty?
+    puts "Asset link (Gallery to Notepad and back) unit checks: #{$na_checks} of #{$na_checks} passed"
+else
+    warn "FAILED (#{$na_failures.length} of #{$na_checks}):"
+    $na_failures.each { |f| warn "  - #{f}" }
+    exit 1
+end

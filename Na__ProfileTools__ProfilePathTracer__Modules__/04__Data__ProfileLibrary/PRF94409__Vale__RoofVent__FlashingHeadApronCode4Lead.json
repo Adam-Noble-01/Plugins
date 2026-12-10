@@ -3,7 +3,7 @@
     "fileName"  :  "PRF94409__Vale__RoofVent__FlashingHeadApronCode4Lead.json",
     "description"  :  "Profile drawn in Na__ProfileTools__ProfilePathTracer.",
     "version"  :  "1.0.0",
-    "lastUpdated"  :  "04-Dec-2026",
+    "lastUpdated"  :  "08-Dec-2026",
     "namingConvention"  :  "All custom keys use Na__ prefixed three-stage naming.",
     "fieldPrefixes"  :  {
       "Na__Asset__"  :  "Top-level asset metadata and content blocks",
@@ -54,53 +54,53 @@
     "Na__Geometry__Vertices"  :  [
       {
         "VertexId"  :  "V001",
+        "PosY_mm"  :  -37.927,
+        "PosZ_mm"  :  34.678
+      },
+      {
+        "VertexId"  :  "V002",
+        "PosY_mm"  :  -35.114,
+        "PosZ_mm"  :  34.0
+      },
+      {
+        "VertexId"  :  "V003",
+        "PosY_mm"  :  56.4706,
+        "PosZ_mm"  :  34.0
+      },
+      {
+        "VertexId"  :  "V004",
+        "PosY_mm"  :  57.2161,
+        "PosZ_mm"  :  35.8
+      },
+      {
+        "VertexId"  :  "V005",
+        "PosY_mm"  :  -35.219,
+        "PosZ_mm"  :  35.8
+      },
+      {
+        "VertexId"  :  "V006",
+        "PosY_mm"  :  -36.801,
+        "PosZ_mm"  :  36.1
+      },
+      {
+        "VertexId"  :  "V007",
+        "PosY_mm"  :  -37.2,
+        "PosZ_mm"  :  37.157
+      },
+      {
+        "VertexId"  :  "V008",
+        "PosY_mm"  :  -37.2,
+        "PosZ_mm"  :  90.0
+      },
+      {
+        "VertexId"  :  "V009",
         "PosY_mm"  :  -39.0,
         "PosZ_mm"  :  90.0
       },
       {
-        "VertexId"  :  "V002",
-        "PosY_mm"  :  -38.9999,
-        "PosZ_mm"  :  37.1567
-      },
-      {
-        "VertexId"  :  "V003",
-        "PosY_mm"  :  -37.9271,
-        "PosZ_mm"  :  34.6779
-      },
-      {
-        "VertexId"  :  "V004",
-        "PosY_mm"  :  -35.1139,
-        "PosZ_mm"  :  34.0
-      },
-      {
-        "VertexId"  :  "V005",
-        "PosY_mm"  :  78.2545,
-        "PosZ_mm"  :  34.0
-      },
-      {
-        "VertexId"  :  "V006",
-        "PosY_mm"  :  79.0,
-        "PosZ_mm"  :  35.8
-      },
-      {
-        "VertexId"  :  "V007",
-        "PosY_mm"  :  -35.2191,
-        "PosZ_mm"  :  35.8
-      },
-      {
-        "VertexId"  :  "V008",
-        "PosY_mm"  :  -36.8011,
-        "PosZ_mm"  :  36.0997
-      },
-      {
-        "VertexId"  :  "V009",
-        "PosY_mm"  :  -37.1999,
-        "PosZ_mm"  :  37.1567
-      },
-      {
         "VertexId"  :  "V010",
-        "PosY_mm"  :  -37.2,
-        "PosZ_mm"  :  90.0
+        "PosY_mm"  :  -39.0,
+        "PosZ_mm"  :  37.157
       }
     ],
     "Na__Geometry__Edges"  :  [
@@ -179,7 +179,7 @@
     "Na__Geometry__CoordSystem"  :  "Right-handed | X=profile-width surrogate, Y=profile-height surrogate, Z=0 | Units=mm",
     "Na__Geometry__BoundingBox"  :  {
       "Na__Geometry__MinX_mm"  :  -39.0,
-      "Na__Geometry__MaxX_mm"  :  79.0,
+      "Na__Geometry__MaxX_mm"  :  57.2161,
       "Na__Geometry__MinY_mm"  :  34.0,
       "Na__Geometry__MaxY_mm"  :  90.0,
       "Na__Geometry__MinZ_mm"  :  0.0,
@@ -197,8 +197,8 @@
       {
         "VertexId"  :  "V001",
         "VertexName"  :  "Na__ProfileMesh__Vertex__V001",
-        "PosX_mm"  :  -39.0,
-        "PosY_mm"  :  90.0,
+        "PosX_mm"  :  -37.927,
+        "PosY_mm"  :  34.678,
         "PosZ_mm"  :  0.0,
         "Normal_X"  :  0.0,
         "Normal_Y"  :  0.0,
@@ -207,8 +207,8 @@
       {
         "VertexId"  :  "V002",
         "VertexName"  :  "Na__ProfileMesh__Vertex__V002",
-        "PosX_mm"  :  -38.9999,
-        "PosY_mm"  :  37.1567,
+        "PosX_mm"  :  -35.114,
+        "PosY_mm"  :  34.0,
         "PosZ_mm"  :  0.0,
         "Normal_X"  :  0.0,
         "Normal_Y"  :  0.0,
@@ -217,8 +217,8 @@
       {
         "VertexId"  :  "V003",
         "VertexName"  :  "Na__ProfileMesh__Vertex__V003",
-        "PosX_mm"  :  -37.9271,
-        "PosY_mm"  :  34.6779,
+        "PosX_mm"  :  56.4706,
+        "PosY_mm"  :  34.0,
         "PosZ_mm"  :  0.0,
         "Normal_X"  :  0.0,
         "Normal_Y"  :  0.0,
@@ -227,8 +227,8 @@
       {
         "VertexId"  :  "V004",
         "VertexName"  :  "Na__ProfileMesh__Vertex__V004",
-        "PosX_mm"  :  -35.1139,
-        "PosY_mm"  :  34.0,
+        "PosX_mm"  :  57.2161,
+        "PosY_mm"  :  35.8,
         "PosZ_mm"  :  0.0,
         "Normal_X"  :  0.0,
         "Normal_Y"  :  0.0,
@@ -237,8 +237,8 @@
       {
         "VertexId"  :  "V005",
         "VertexName"  :  "Na__ProfileMesh__Vertex__V005",
-        "PosX_mm"  :  78.2545,
-        "PosY_mm"  :  34.0,
+        "PosX_mm"  :  -35.219,
+        "PosY_mm"  :  35.8,
         "PosZ_mm"  :  0.0,
         "Normal_X"  :  0.0,
         "Normal_Y"  :  0.0,
@@ -247,8 +247,8 @@
       {
         "VertexId"  :  "V006",
         "VertexName"  :  "Na__ProfileMesh__Vertex__V006",
-        "PosX_mm"  :  79.0,
-        "PosY_mm"  :  35.8,
+        "PosX_mm"  :  -36.801,
+        "PosY_mm"  :  36.1,
         "PosZ_mm"  :  0.0,
         "Normal_X"  :  0.0,
         "Normal_Y"  :  0.0,
@@ -257,8 +257,8 @@
       {
         "VertexId"  :  "V007",
         "VertexName"  :  "Na__ProfileMesh__Vertex__V007",
-        "PosX_mm"  :  -35.2191,
-        "PosY_mm"  :  35.8,
+        "PosX_mm"  :  -37.2,
+        "PosY_mm"  :  37.157,
         "PosZ_mm"  :  0.0,
         "Normal_X"  :  0.0,
         "Normal_Y"  :  0.0,
@@ -267,8 +267,8 @@
       {
         "VertexId"  :  "V008",
         "VertexName"  :  "Na__ProfileMesh__Vertex__V008",
-        "PosX_mm"  :  -36.8011,
-        "PosY_mm"  :  36.0997,
+        "PosX_mm"  :  -37.2,
+        "PosY_mm"  :  90.0,
         "PosZ_mm"  :  0.0,
         "Normal_X"  :  0.0,
         "Normal_Y"  :  0.0,
@@ -277,8 +277,8 @@
       {
         "VertexId"  :  "V009",
         "VertexName"  :  "Na__ProfileMesh__Vertex__V009",
-        "PosX_mm"  :  -37.1999,
-        "PosY_mm"  :  37.1567,
+        "PosX_mm"  :  -39.0,
+        "PosY_mm"  :  90.0,
         "PosZ_mm"  :  0.0,
         "Normal_X"  :  0.0,
         "Normal_Y"  :  0.0,
@@ -287,8 +287,8 @@
       {
         "VertexId"  :  "V010",
         "VertexName"  :  "Na__ProfileMesh__Vertex__V010",
-        "PosX_mm"  :  -37.2,
-        "PosY_mm"  :  90.0,
+        "PosX_mm"  :  -39.0,
+        "PosY_mm"  :  37.157,
         "PosZ_mm"  :  0.0,
         "Normal_X"  :  0.0,
         "Normal_Y"  :  0.0,

@@ -1,0 +1,167 @@
+/* =============================================================================
+   NA SKETCHUP NOTEPAD - STYLE - EDITOR CARDS
+   =============================================================================
+
+   FILE       : Na__SketchUpNotepad__Style__EditorCards__.css
+   AUTHOR     : Noble Architecture
+   PURPOSE    : The slim cards the Notes editor shows for a picture line, a
+                camera capture and an object capture (1.0.2)
+   CREATED    : 10-Dec-2026
+
+   DESCRIPTION:
+   - Every card is one editor line tall and the full text width (contract
+     2.4): [icon] Kind NN . ref . detail ............ [Open].
+   - The card layer sits above the textarea; only the cards take the pointer,
+     so clicks beside them still reach the note.
+   - The card's own character in the backdrop is invisible: the card is drawn
+     over its line instead.
+   - The look follows DESIGN's card-row mock-up (10-Dec-2026): a pale warm
+     tint, the kind in bold navy like the icons, a muted ref and detail, and a
+     slim outlined Open button. Colours sampled from that mock-up.
+
+   ============================================================================= */
+
+
+/* REGION | The Layer -------------------------------------------------------- */
+
+.na-notepad__editor {
+    isolation : isolate;                                   /* The cards stay under any panel drawn over the note (the Block Viewer) */
+}
+
+.na-notepad__editor-backdrop .na-notepad__card-anchor {
+    color              : transparent;
+    -webkit-text-stroke : 0;
+}
+
+.na-notepad__cards {
+    position       : absolute;
+    top            : 0;
+    right          : 0;
+    bottom         : 0;
+    left           : 0;
+    z-index        : 2;
+    overflow       : hidden;
+    pointer-events : none;
+}
+
+.na-notepad__cards-inner {
+    position    : absolute;
+    top         : 0;
+    left        : 0;
+    right       : 0;
+    will-change : transform;
+}
+
+.na-notepad__cards--no-hit .na-notepad__card,
+.na-notepad__cards--no-hit .na-notepad__card * {
+    pointer-events : none !important;                      /* One hit test (offsetFromPoint) reads the text under a card */
+}
+
+/* endregion ------------------------------------------------------------------ */
+
+
+/* REGION | One Card ---------------------------------------------------------- */
+
+.na-notepad__card {
+    position       : absolute;
+    box-sizing     : border-box;
+    display        : flex;
+    align-items    : center;
+    gap            : 6px;
+    padding        : 0 3px 0 6px;
+    border         : 1px solid #d6d2cb;
+    border-radius  : var(--na-border-radius);
+    background     : #eceae6;
+    color          : #5f6469;
+    font-family    : var(--na-font-family);
+    font-size      : 8.5pt;
+    line-height    : 1.4;                                  /* Room below the baseline: underscores in ids and scene names must show */
+    white-space    : nowrap;
+    overflow       : hidden;
+    cursor         : pointer;
+    user-select    : none;
+    pointer-events : auto;
+}
+
+.na-notepad__card:hover {
+    border-color : #aaa59c;
+    background   : #e6e3de;
+}
+
+.na-notepad__card-icon {
+    flex   : 0 0 auto;
+    width  : 16px;
+    height : 16px;
+}
+
+.na-notepad__card-kind {
+    flex        : 0 0 auto;
+    font-weight : 700;
+    color       : #172b3a;                                 /* The icons' navy */
+}
+
+.na-notepad__card-sep {
+    flex  : 0 0 auto;
+    color : #8b8f93;
+}
+
+.na-notepad__card-ref,
+.na-notepad__card-detail {
+    flex          : 0 1 auto;
+    min-width     : 0;
+    overflow      : hidden;
+    text-overflow : ellipsis;
+}
+
+.na-notepad__card--missing .na-notepad__card-detail {
+    color : var(--na-error-color);
+}
+
+.na-notepad__card-fill {
+    flex : 1 1 auto;
+}
+
+.na-notepad__card-open {
+    flex          : 0 0 auto;
+    height        : calc(100% - 4px);
+    padding       : 0 9px;
+    border        : 1px solid #aaaaaa;
+    border-radius : 3px;
+    background    : #ffffff;
+    color         : #172b3a;
+    font-family   : var(--na-font-family);
+    font-size     : 8pt;
+    font-weight   : 400;
+    line-height   : 1;
+    cursor        : pointer;
+}
+
+.na-notepad__card-open:hover {
+    border-color : #7d786f;
+    background   : #f7f6f3;
+}
+
+/* endregion ------------------------------------------------------------------ */
+
+
+/* REGION | Selection and the Caret Beside a Card ------------------------------ */
+
+.na-notepad__card--selected {
+    border-color : var(--na-primary);
+    background   : rgba(120, 115, 105, 0.28);              /* --na-selection-tint, solid enough to read on a card */
+}
+
+.na-notepad__card--caret-before {
+    box-shadow : inset 2px 0 0 var(--na-text-color);       /* The caret is under the card: its Left edge shows it */
+}
+
+.na-notepad__card--caret-after {
+    box-shadow : inset -2px 0 0 var(--na-text-color);
+}
+
+/* endregion ------------------------------------------------------------------ */
+
+
+/* =============================================================================
+   END OF FILE
+   ============================================================================= */

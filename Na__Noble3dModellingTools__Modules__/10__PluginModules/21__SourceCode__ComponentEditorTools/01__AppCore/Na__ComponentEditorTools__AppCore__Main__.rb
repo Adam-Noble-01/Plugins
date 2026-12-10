@@ -42,6 +42,7 @@ require_relative '../12__McpOperations/Na__ComponentEditorTools__McpOperations__
 require_relative '../12__McpOperations/Na__ComponentEditorTools__McpOperations__Plan__'
 require_relative '../12__McpOperations/Na__ComponentEditorTools__McpOperations__AssetOps__'
 require_relative '../12__McpOperations/Na__ComponentEditorTools__McpOperations__DetailLibrary__'
+require_relative '../13__AssetLink/Na__ComponentEditorTools__AssetLink__Main__'
 require_relative 'Na__ComponentEditorTools__AppCore__PluginReloader__'
 require_relative 'Na__ComponentEditorTools__AppCore__DialogManager__'
 

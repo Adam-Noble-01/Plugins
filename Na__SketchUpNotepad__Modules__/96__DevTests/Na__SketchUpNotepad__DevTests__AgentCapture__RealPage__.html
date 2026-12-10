@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<!-- =============================================================================
+     NA SKETCHUP NOTEPAD - DEV TESTS - AGENT CAPTURE IN THE REAL PAGE
+     =============================================================================
+
+     FILE       : Na__SketchUpNotepad__DevTests__AgentCapture__RealPage__.html
+     AUTHOR     : Adam Noble - Noble Architecture
+     PURPOSE    : Opens CORE's real page (?devtest=1, the stub bridge and
+                  CAPTURE's stub) in a frame, then clicks the real buttons and
+                  checks the insert and its undo. Read only: nothing is saved.
+
+     RUN (headless Edge, file access between frames allowed):
+       msedge --headless=new --disable-gpu --allow-file-access-from-files
+              --window-size=625,900 --virtual-time-budget=15000 --dump-dom
+              "file:///<this file>"
+     Results land in <pre id="out">, ending "DONE n failed".
+     ============================================================================= -->
+<html>
+<head><meta charset="utf-8"><title>Agent Capture Real Page Test</title></head>
+<body>
+<iframe id="page" src="../Na__SketchUpNotepad__UiLayout__.html?devtest=1" style="width:625px;height:900px;border:0"></iframe>
+<pre id="out">RUNNING</pre>
+<script>
+(function () {
+    'use strict';
+    var R = [], FENCE = '\x60\x60\x60';
+    function ok(label, cond, detail) { R.push((cond ? 'PASS ' : 'FAIL ') + label + (cond || !detail ? '' : '  :: ' + detail)); }
+    function done() { document.getElementById('out').textContent = R.join('\n') + '\nDONE ' + R.filter(function (r) { return r.indexOf('FAIL') === 0; }).length + ' failed'; }
+    function wait(test, then, tries) {
+        tries = tries || 0;
+        if (test()) return then();
+        if (tries > 150) { ok('timed out waiting', false); return done(); }
+        setTimeout(function () { wait(test, then, tries + 1); }, 100);
+    }
+
+    var frame = document.getElementById('page');
+    frame.addEventListener('load', function () {
+        var w = frame.contentWindow, d = frame.contentDocument;
+        wait(function () { return d.documentElement.getAttribute('data-na-boot') === 'ready' && w.Na__Notepad && w.Na__Notepad.Capture && d.getElementById('Na__Notepad__Capture__CameraButton'); }, function () {
+            var NS = w.Na__Notepad, ed = NS.Editor, field = ed.element;
+            var toolbar = d.getElementById('Na__Notepad__Toolbar__Notes');
+            var cam = d.getElementById('Na__Notepad__Capture__CameraButton');
+            var obj = d.getElementById('Na__Notepad__Capture__ObjectButton');
+            var buttons = Array.prototype.slice.call(toolbar.querySelectorAll('button'));
+            var save = buttons.filter(function (b) { return /Save Notes/i.test(b.textContent); })[0];
+
+            ok('capture script loaded, nothing failed for it', (NS.Boot.failed || []).every(function (f) { return String(f).indexOf('AgentCapture') < 0; }), JSON.stringify(NS.Boot.failed));
+            ok('both buttons in the Notes toolbar', !!cam && !!obj && toolbar.contains(cam) && toolbar.contains(obj));
+            ok('house button class', cam.classList.contains('na-notepad__button') && obj.classList.contains('na-notepad__button'));
+            ok('Save Notes present', !!save);
+            var rc = cam.getBoundingClientRect(), ro = obj.getBoundingClientRect(), rs = save.getBoundingClientRect(), rt = toolbar.getBoundingClientRect();
+            ok('buttons sit before Save Notes', rc.right <= ro.left + 1 && ro.right <= rs.left + 1, [rc.left, ro.left, rs.left].join(','));
+            ok('Save Notes on the right edge', Math.abs(rs.right - rt.right) < 24, rs.right + ' vs ' + rt.right);
+            ok('buttons on one row with Save Notes', Math.abs(rc.top - rs.top) < 4 && Math.abs(ro.top - rs.top) < 4);
+            ok('capture CSS applied (8px gap)', w.getComputedStyle(d.getElementById('Na__Notepad__Capture__Buttons')).columnGap === '8px');
+
+            // Put the caret mid-note, then move focus away, as Adam clicking a button does.
+            ed.setText('Line one\nLine two\nLine three');
+            field.focus();
+            var at = 'Line one\n'.length;
+            field.setSelectionRange(at, at);
+            field.dispatchEvent(new w.Event('select'));
+            field.dispatchEvent(new w.KeyboardEvent('keyup', { key: 'ArrowRight' }));
+            field.blur();
+            var before = ed.getText();
+
+            cam.click();
+            wait(function () { return ed.getText() !== before; }, function () {
+                var after = ed.getText();
+                var idx = after.indexOf('#### Camera Capture');
+                ok('camera block inserted', idx >= 0);
+                ok('inserted at the last caret (after line one)', idx === at, 'at ' + idx);
+                ok('as its own block, rest of the note kept', after.slice(0, at) === 'Line one\n' && after.indexOf(FENCE + '\nLine two') > 0, JSON.stringify(after.slice(idx - 2, idx + 2)));
+                ok('the call reached the stub once', (w.Na__DevTests__CaptureCalls || []).filter(function (c) { return c.callback === 'Camera'; }).length === 1);
+                ok('button free again', !cam.disabled);
+
+                field.focus();
+                var undone = d.execCommand('undo');
+                ok('Ctrl+Z (the field\'s own undo) removes the insert', undone && ed.getText() === before, JSON.stringify(ed.getText().slice(0, 40)));
+
+                obj.click();
+                wait(function () { return ed.getText().indexOf('Objects for Agents') >= 0; }, function () {
+                    ok('object block inserted through the real page', ed.getText().indexOf(FENCE + 'text') > 0);
+                    var menu = NS.ContextMenu;
+                    ok('SPELL menu present to register with', !!menu && typeof menu.register === 'function');
+                    done();
+                });
+            });
+        });
+    });
+})();
+</script>
+</body>
+</html>

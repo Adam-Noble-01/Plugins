@@ -136,6 +136,25 @@ module Na__ValeLantern
             end
             # ---------------------------------------------------------------
 
+            # FUNCTION | Create or adopt a named SketchUp tag directly (for ADR helpers)
+            # ------------------------------------------------------------
+            # Used for runtime interaction tags such as Na__Door__Closed and
+            # 02__DoorHelpers__RotationPivots that belong to the SketchUp/GLB
+            # animation contract rather than the Lantern payload's part Tags table.
+            #
+            # @param model [Sketchup::Model]
+            # @param layer_name [String]
+            # @param entry [Hash] Optional { 'ColorRgb' => [r,g,b], 'LineStyle' => 'Dash', 'Visible' => true }
+            # @return [Sketchup::Layer, nil]
+            def self.na_ensure_named_tag(model, layer_name, entry = {})
+                return nil unless model
+                name = layer_name.to_s.strip
+                return nil if name.empty?
+
+                na_get_or_create_layer(model, name, entry.is_a?(Hash) ? entry : {})
+            end
+            # ---------------------------------------------------------------
+
 # endregion -------------------------------------------------------------------
 
 # -----------------------------------------------------------------------------

@@ -26,6 +26,16 @@
 // REGION | DOM Helpers
 // -----------------------------------------------------------------------------
 
+
+    // FUNCTION | Icon Plus Label on a Button (UiIcons helpers; plain words if they are missing)
+    function na_set_btn(button, icon_name, label, fallback, plain_text) {
+        if (typeof window.Na__ComponentEditorTools__SetButtonContent === 'function') {
+            window.Na__ComponentEditorTools__SetButtonContent(button, icon_name, label, fallback);
+        } else {
+            button.textContent = plain_text;
+        }
+    }
+
     function na_library_path_input() {
         return document.getElementById('na-settings-library-path');
     }
@@ -134,8 +144,9 @@
             var remove_btn = document.createElement('button');
             remove_btn.className = 'naComponentEditor__BlockedChipRemove';
             remove_btn.type = 'button';
-            remove_btn.textContent = '\u00d7';
-            remove_btn.title = 'Remove block';
+            na_set_btn(remove_btn, 'Delete', '', '\u00d7', '\u00d7');
+            remove_btn.title = 'Remove block for ' + entry_name;
+            remove_btn.setAttribute('aria-label', 'Remove block for ' + entry_name);
             remove_btn.setAttribute('data-entry', entry_name);
             remove_btn.addEventListener('click', function () {
                 var name = remove_btn.getAttribute('data-entry');
@@ -212,7 +223,7 @@
         var save_btn = document.createElement('button');
         save_btn.type = 'button';
         save_btn.className = 'naComponentEditor__Button';
-        save_btn.textContent = 'Save';
+        na_set_btn(save_btn, 'SaveFile', 'Save', '', 'Save');
         save_btn.title = 'Save changes to this alias';
         save_btn.addEventListener('click', function () {
             if (typeof window.Na__ComponentEditorTools__SetFolderAlias === 'function') {
@@ -227,8 +238,9 @@
         var remove_btn = document.createElement('button');
         remove_btn.type = 'button';
         remove_btn.className = 'naComponentEditor__Button naComponentEditor__Button--danger';
-        remove_btn.textContent = '\u00d7';
+        na_set_btn(remove_btn, 'Delete', '', '\u00d7', '\u00d7');
         remove_btn.title = 'Remove alias for ' + folder_name;
+        remove_btn.setAttribute('aria-label', 'Remove alias for ' + folder_name);
         remove_btn.addEventListener('click', function () {
             if (typeof window.Na__ComponentEditorTools__RemoveFolderAlias === 'function') {
                 window.Na__ComponentEditorTools__RemoveFolderAlias(folder_name);
@@ -295,7 +307,7 @@
         var remove_cat_btn = document.createElement('button');
         remove_cat_btn.type = 'button';
         remove_cat_btn.className = 'naComponentEditor__Button naComponentEditor__Button--danger naComponentEditor__TaxonomyCategoryRemove';
-        remove_cat_btn.textContent = 'Remove Category';
+        na_set_btn(remove_cat_btn, 'Delete', 'Remove Category', '', 'Remove Category');
         remove_cat_btn.addEventListener('click', function () {
             if (typeof window.Na__ComponentEditorTools__RemoveCategory === 'function') {
                 window.Na__ComponentEditorTools__RemoveCategory(category.name);
@@ -345,8 +357,9 @@
         var remove_btn = document.createElement('button');
         remove_btn.type = 'button';
         remove_btn.className = 'naComponentEditor__BlockedChipRemove';
-        remove_btn.textContent = '\u00d7';
-        remove_btn.title = 'Remove type';
+        na_set_btn(remove_btn, 'Delete', '', '\u00d7', '\u00d7');
+        remove_btn.title = 'Remove type ' + type_name;
+        remove_btn.setAttribute('aria-label', 'Remove type ' + type_name);
         remove_btn.addEventListener('click', function () {
             if (typeof window.Na__ComponentEditorTools__RemoveType === 'function') {
                 window.Na__ComponentEditorTools__RemoveType(category_name, type_name);
@@ -383,7 +396,7 @@
         var add_btn = document.createElement('button');
         add_btn.type = 'button';
         add_btn.className = 'naComponentEditor__Button';
-        add_btn.textContent = 'Add Type';
+        na_set_btn(add_btn, 'Add', 'Add Type', '', 'Add Type');
         add_btn.addEventListener('click', submit_type);
 
         input.addEventListener('keydown', function (evt) {

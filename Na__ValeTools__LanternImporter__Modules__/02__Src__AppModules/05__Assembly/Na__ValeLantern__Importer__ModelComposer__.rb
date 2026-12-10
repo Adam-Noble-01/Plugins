@@ -89,9 +89,10 @@ module Na__ValeLantern
             ConfigLoader       = Na__ValeLantern::Na__Importer::Na__ConfigLoader
             EdgeSoftener       = Na__ValeLantern::Na__Importer::Na__EdgeSoftener
             DefinitionRegistry = Na__ValeLantern::Na__Importer::Na__DefinitionRegistry
-            PrismBuilder       = Na__ValeLantern::Na__Importer::Na__PrismBuilder
-            MeshBuilder        = Na__ValeLantern::Na__Importer::Na__MeshBuilder
-            LineBuilder        = Na__ValeLantern::Na__Importer::Na__LineBuilder
+            PrismBuilder           = Na__ValeLantern::Na__Importer::Na__PrismBuilder
+            MeshBuilder            = Na__ValeLantern::Na__Importer::Na__MeshBuilder
+            LineBuilder            = Na__ValeLantern::Na__Importer::Na__LineBuilder
+            VentInteractionBuilder = Na__ValeLantern::Na__Importer::Na__VentInteractionBuilder
 
             NA_ATTRIBUTE_DICTIONARY = 'VghLantern'.freeze
             NA_OPERATION_NAME       = 'Import Vale Lantern'.freeze
@@ -753,8 +754,13 @@ module Na__ValeLantern
                 parts.each do |part|
                     next unless part.is_a?(Hash)
 
-                    entities = na_entities_for_part(model, assembly_entities, assembly_name, part, subgroups)
+                    entities, vent_rig = na_target_for_part(model, assembly_entities, assembly_name, part, subgroups)
                     next if entities.nil?
+
+                    if vent_rig
+                        built += 1 if VentInteractionBuilder.na_build_part(model, vent_rig, part, options)
+                        next
+                    end
 
                     case part['Kind'].to_s
                     when NA_KIND_PRISM
@@ -768,46 +774,71 @@ module Na__ValeLantern
                     end
                 end
 
+                subgroups.each_value do |record|
+                    VentInteractionBuilder.na_finalise_rig(record[:VentRig]) if record && record[:VentRig]
+                end
                 na_prune_empty_subgroups(model, subgroups)
                 built
             end
             private_class_method :na_build_parts
 
-            # HELPER FUNCTION | The entities a part should be built into
+            # HELPER FUNCTION | The entities (and optional ADR vent rig) a part builds into
             # ------------------------------------------------------------
             # The assembly's own entities when the part names no group, or a
-            # lazily created intermediate container when it does.
-            def self.na_entities_for_part(model, assembly_entities, assembly_name, part, subgroups)
+            # lazily created intermediate container when it does. When a roof vent
+            # part carries GroupInteraction (schema 1.4.0+), the container becomes
+            # ADR__RoofVentFixture__* and delegates inner hierarchy to VentInteractionBuilder.
+            def self.na_target_for_part(model, assembly_entities, assembly_name, part, subgroups)
                 group_key = part['GroupKey']
-                return assembly_entities if group_key.nil? || group_key.to_s.empty?
+                return [assembly_entities, nil] if group_key.nil? || group_key.to_s.empty?
 
-                key = group_key.to_s
+                key         = group_key.to_s
+                interactive = VentInteractionBuilder.na_interactive_part?(part)
+
                 unless subgroups.key?(key)
-                    group_name = (part['GroupName'] || key).to_s
+                    group_name = interactive ? VentInteractionBuilder.na_adr_name_for(part, key) : (part['GroupName'] || key).to_s
                     container, entities, definition = na_open_container(
                         model, assembly_entities, :PartGroup, "#{assembly_name}__#{group_name}", group_name
                     )
                     if container.nil?
                         DebugTools.na_warn("Part group '#{group_name}': container could not be created - parts go alongside it.")
                         subgroups[key] = nil
-                        return assembly_entities
+                        return [assembly_entities, nil]
                     end
 
                     na_stamp(container, 'RecordType', NA_RECORD_PART_GROUP)
                     na_stamp(container, 'GroupKey',   key)
-                    subgroups[key] = { :Container => container, :Entities => entities, :Definition => definition }
+                    subgroups[key] = {
+                        :Container  => container,
+                        :Entities   => entities,
+                        :Definition => definition,
+                        :VentRig    => nil
+                    }
                 end
 
                 record = subgroups[key]
-                return assembly_entities if record.nil?
+                return [assembly_entities, nil] if record.nil?
 
                 # The group's own record (1.7.1): a roof vent's settings, Detail
                 # Library stamp and side ride on its first part as GroupAttributes
                 # and belong on the vent's group, not on that one part.
                 na_stamp_all(record[:Container], part['GroupAttributes']) if part['GroupAttributes'].is_a?(Hash)
-                record[:Entities]
+
+                if record[:VentRig].nil? && interactive
+                    adr_name = VentInteractionBuilder.na_adr_name_for(part, key)
+                    record[:Container].name  = adr_name unless adr_name.empty?
+                    record[:Container].layer = model.layers[0] if model.layers[0]
+                    record[:VentRig] = VentInteractionBuilder.na_prepare_rig(
+                        model,
+                        record[:Entities],
+                        part['GroupInteraction'],
+                        part['GroupAttributes']
+                    )
+                end
+
+                [record[:Entities], record[:VentRig]]
             end
-            private_class_method :na_entities_for_part
+            private_class_method :na_target_for_part
 
             # HELPER FUNCTION | Remove intermediate containers nothing was built into
             # ------------------------------------------------------------

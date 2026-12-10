@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>ValeVision filters demo</title>
+<link rel="stylesheet" href="VvGallery__Filters__Excerpt__.css">
+<link rel="stylesheet" href="VvGallery__Filters__NewNestedProposal__.css">
+<style>
+    body { font-family: var(--Vale_FontFamily); background: #f5f5f5; color: #172b3a; padding: 24px; }
+    h2 { font-size: 14px; margin: 0 0 10px; }
+    section { margin-bottom: 36px; }
+    #new { max-width: 520px; }
+    #probe { font: 12px Consolas, monospace; margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<section>
+    <h2>1. ValeVision Gallery as it is: real CSS, drawer open</h2>
+    <div class="project-gallery__controls-left">
+        <div class="project-gallery__search-box"><input class="project-gallery__search-input" placeholder="Search projects..."></div>
+        <div class="filter-panel">
+            <button class="filter-panel__toggle" id="vv-toggle" type="button" aria-expanded="false">
+                <img src="Na__Icon__FilterFunnel__.svg" alt="" class="filter-panel__toggle-icon" width="14" height="14">
+                <span class="filter-panel__toggle-text">Project Filters</span>
+            </button>
+            <div class="filter-panel__drawer" id="vv-drawer">
+                <div class="project-gallery__sort-control"><select class="project-gallery__sort-select"><option>All Artists</option></select></div>
+                <div class="project-gallery__sort-control"><select class="project-gallery__sort-select"><option>All Designers</option></select></div>
+                <div class="project-gallery__sort-control"><select class="project-gallery__sort-select"><option>Date - Newest First</option></select></div>
+            </div>
+        </div>
+    </div>
+    <div id="probe"></div>
+</section>
+
+<section id="new">
+    <h2>2. NEW nested proposal (not in ValeVision), Category and Fixtures expanded</h2>
+    <button class="filter-panel__toggle" id="na-toggle" type="button">
+        <img src="Na__Icon__FilterFunnel__.svg" alt="" class="filter-panel__toggle-icon" width="14" height="14">
+        <span class="filter-panel__toggle-text">Filters</span>
+    </button>
+    <div class="na-chips" id="na-chips"></div>
+    <div class="na-filters"><div class="na-filters__inner"><div class="na-filters__card" id="na-panel"></div></div></div>
+</section>
+
+<script src="VvGallery__Filters__NewNestedProposal__.js"></script>
+<script>
+    // 1. Vanilla port of FilterPanel.jsx:49-87
+    var t = document.getElementById('vv-toggle'), d = document.getElementById('vv-drawer');
+    t.onclick = function () {
+        var open = d.classList.toggle('filter-panel__drawer--open');
+        t.classList.toggle('filter-panel__toggle--open', open);
+        t.querySelector('span').classList.toggle('filter-panel__toggle-text--hidden', open);
+        t.setAttribute('aria-expanded', open);
+    };
+    // 2. Proposal on dummy data
+    var api = naFiltersInit({
+        toggle: document.getElementById('na-toggle'),
+        panel : document.getElementById('na-panel'),
+        chips : document.getElementById('na-chips'),
+        data  : [
+            { key: 'folder', label: 'Folder', options: [ { value: '17', label: '17 Bathroom', count: 212 } ] },
+            { key: 'category', label: 'Category', options: [
+                { value: 'building', label: 'Building Parts', count: 183, childKey: 'type', children: [ { value: 'door', label: 'Door', count: 40 } ] },
+                { value: 'fixtures', label: 'Fixtures', count: 240, childKey: 'type', children: [
+                    { value: 'bathroom', label: 'Bathroom Fixtures', count: 120 }, { value: 'kitchen', label: 'Kitchen Fixtures', count: 64 }, { value: 'lighting', label: 'Lighting', count: 56 } ] },
+                { value: 'furniture', label: 'Furniture', count: 190, childKey: 'type', children: [ { value: 'lounge', label: 'Lounge', count: 55 } ] }
+            ] }
+        ]
+    });
+    if (location.hash === '#open') {
+        t.click(); api.setOpen(true);
+        var p = document.getElementById('na-panel');
+        p.querySelectorAll('.na-group__head')[1].click();
+        p.querySelectorAll('.na-row__expand')[1].click();
+        [].filter.call(p.querySelectorAll('.na-option'), function (b) { return b.dataset.value === 'bathroom'; })[0].click();
+        setTimeout(function () {
+            var cs = getComputedStyle(t), s = getComputedStyle(d.querySelector('select'));
+            document.getElementById('probe').textContent =
+                'computed: toggle border "' + cs.borderTopStyle + ' ' + cs.borderTopWidth + '"; select border "' + s.borderTopStyle + ' ' + s.borderTopWidth + '"; drawer width ' + d.offsetWidth + 'px';
+        }, 700);
+    }
+</script>
+</body>
+</html>

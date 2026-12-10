@@ -42,6 +42,8 @@ module TrueVision3D
         DOOR_ASSEMBLY_PREFIX      = "ADR".freeze                              # <-- Entity name prefix for door assemblies
         DOOR_MOD_PREFIX           = "MOD".freeze                              # <-- Moving / animatable panel prefix
         DOOR_ROT_PREFIX           = "ROT".freeze                              # <-- Rotation pivot marker prefix
+        DOOR_PIV_PREFIX           = "PIV".freeze                              # <-- Mechanism pivot basis marker prefix (roof vent trunnion / clevis)
+        DOOR_MECH_PREFIX          = "MCH__".freeze                            # <-- Coupled mechanism follower node prefix (ETR / Manual roof vents)
         DOOR_CLOSED_LAYER_NAME    = "Na__Door__Closed".freeze                 # <-- Runtime closed panel tag
         DOOR_OPEN_LAYER_NAME      = "Na__Door__Open".freeze                   # <-- Authoring-time open-state preview (NEVER exported)
         DOOR_MOD_ROT_TAG          = "__ROT__".freeze                          # <-- Rotation modifier token
@@ -136,10 +138,54 @@ module TrueVision3D
         # @return       [Boolean]
         # ---------------------------------------------------------------
         def self.Na__DoorHandler__IsClosedRuntimeMod?(entity)
-            return false unless Na__DoorHandler__IsAnimatableMod?(entity)
+            return false unless self.Na__DoorHandler__IsAnimatableMod?(entity)
             return false unless entity.respond_to?(:layer) && entity.layer
 
             entity.layer.name == DOOR_CLOSED_LAYER_NAME
+        end
+        # ---------------------------------------------------------------
+
+        # HELPER FUNCTION | Check if Entity is Canonical Closed Runtime Mechanism Follower
+        # ---------------------------------------------------------------
+        # Coupled roof-vent mechanism nodes (MCH__ETR__*, MCH__MAN__*) sit
+        # as direct ADR children tagged Na__Door__Closed. Retracted chain
+        # links (MCH__ETR__ChainLink__02..16) carry entity.hidden? == true
+        # in SketchUp so the shut 0-degree pose reads cleanly, while the
+        # exported Mesh and Linework GLBs require all links so the runtime
+        # chain march can reveal them as the sash opens.
+        #
+        # @param entity [Sketchup::Entity]
+        # @return       [Boolean]
+        # ---------------------------------------------------------------
+        def self.Na__DoorHandler__IsClosedRuntimeMechanism?(entity)
+            return false unless entity.is_a?(Sketchup::Group) || entity.is_a?(Sketchup::ComponentInstance)
+            return false unless entity.respond_to?(:layer) && entity.layer
+            return false unless entity.layer.name == DOOR_CLOSED_LAYER_NAME
+
+            name = self.Na__DoorHandler__GetEntityName(entity)
+            name.start_with?(DOOR_MECH_PREFIX)
+        end
+        # ---------------------------------------------------------------
+
+        # HELPER FUNCTION | Check if Entity is a Transform-Only Pivot Marker
+        # ---------------------------------------------------------------
+        # ROT### (door / roof-vent hinge pivot) and PIV### (roof-vent
+        # mechanism trunnion / clevis basis) nodes are consumed by
+        # TrueVision3D / ValeVision3D purely for their conjugated glTF
+        # node transform (position + orientation). Their SketchUp
+        # container group is often assigned to the excluded helper tag
+        # `02__DoorHelpers__RotationPivots` (or hidden), which would
+        # otherwise strip the pivot node from the GLB and cause double
+        # door leaves to swing around the ADR origin [0, 0, 0].
+        #
+        # @param entity [Sketchup::Entity]
+        # @return       [Boolean]
+        # ---------------------------------------------------------------
+        def self.Na__DoorHandler__IsPivotMarker?(entity)
+            return false unless entity.is_a?(Sketchup::Group) || entity.is_a?(Sketchup::ComponentInstance)
+
+            name = self.Na__DoorHandler__GetEntityName(entity)
+            name.start_with?(DOOR_ROT_PREFIX) || name.start_with?(DOOR_PIV_PREFIX)
         end
         # ---------------------------------------------------------------
 
@@ -191,9 +237,14 @@ module TrueVision3D
                 return [false, "open_state_preview_always_excluded"]          # <-- Never export; pre-rotated copy corrupts TV3D animation
             end
 
-            # Guard 2: closed-state runtime MOD — unconditionally included.
-            if Na__DoorHandler__IsClosedRuntimeMod?(entity)
-                return [true, "closed_runtime_mod_forced_export"]             # <-- Required door panel, bypass all guards
+            # Guard 2: closed-state runtime MOD or coupled MCH__ mechanism node - unconditionally included.
+            if self.Na__DoorHandler__IsClosedRuntimeMod?(entity) || self.Na__DoorHandler__IsClosedRuntimeMechanism?(entity)
+                return [true, "closed_runtime_mod_forced_export"]             # <-- Required door panel / mechanism node, bypass all guards
+            end
+
+            # Guard 3: transform-only ROT### / PIV### pivot markers - unconditionally included as empty transform nodes.
+            if self.Na__DoorHandler__IsPivotMarker?(entity)
+                return [true, "pivot_marker_forced_transform_only"]           # <-- Required hinge / mechanism pivot, bypass exclusion & visibility
             end
 
             return [false, "entity_hidden_in_sketchup"]    if entity.hidden?
@@ -267,7 +318,7 @@ module TrueVision3D
         # @param bin_buffer      [String]      Binary buffer (ASCII-8BIT)
         # ---------------------------------------------------------------
         def self.Na__DoorHandler__ExportDoorAssemblies(door_assemblies, gltf, bin_buffer)
-            Na__Log__Puts "\n    [DoorHandler v2.2.2] Exporting #{door_assemblies.length} mesh door assembly(ies)... (closed runtime MOD guard active)"
+            Na__Log__Puts "\n    [DoorHandler v2.2.3] Exporting #{door_assemblies.length} mesh door assembly(ies)... (closed runtime MOD + pivot marker guards active)"
 
             door_assemblies.each do |door_data|
                 Na__DoorHandler__BuildDoorAssemblyNodes(
@@ -294,7 +345,7 @@ module TrueVision3D
         # @param bin_buffer      [String]      Binary buffer (ASCII-8BIT)
         # ---------------------------------------------------------------
         def self.Na__DoorHandler__ExportDoorLinework(door_assemblies, gltf, bin_buffer)
-            Na__Log__Puts "\n    [DoorHandler/Linework v2.2.2] Exporting #{door_assemblies.length} linework door assembly(ies)... (closed runtime MOD guard active)"
+            Na__Log__Puts "\n    [DoorHandler/Linework v2.2.3] Exporting #{door_assemblies.length} linework door assembly(ies)... (closed runtime MOD + pivot marker guards active)"
 
             door_assemblies.each do |door_data|
                 Na__DoorHandler__BuildDoorAssemblyNodes(
@@ -384,11 +435,16 @@ module TrueVision3D
                 gltf["nodes"] << child_node
                 adr_node["children"] << child_node_index
 
-                # Extract geometry from this child's subtree in Y-up local space
-                if export_type == :linework
-                    Na__DoorHandler__ExtractChildLinework(child_entity, child_node_index, gltf, bin_buffer)
-                else
-                    Na__DoorHandler__ExtractChildGeometry(child_entity, child_node_index, gltf, bin_buffer)
+                # Extract geometry from this child's subtree in Y-up local space.
+                # Pivot markers (ROT### / PIV###) carry only a conjugated glTF
+                # node transform so SketchUp debug crosshairs and swing arcs can
+                # never leak into exported Mesh or Linework GLBs.
+                unless Na__DoorHandler__IsPivotMarker?(child_entity)
+                    if export_type == :linework
+                        Na__DoorHandler__ExtractChildLinework(child_entity, child_node_index, gltf, bin_buffer)
+                    else
+                        Na__DoorHandler__ExtractChildGeometry(child_entity, child_node_index, gltf, bin_buffer)
+                    end
                 end
             end
 

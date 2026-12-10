@@ -1,0 +1,304 @@
+
+/* ===== Na__CoreUi__Styles__Variables__.css lines 25,77 ===== */
+    /* CSS VARIABLES | Color Palette and Design Tokens */
+    /* ------------------------------------------------------------ */
+    :root {
+        /* Global Scale Macro */
+        --Vale_UIScale                     : 0.9;                          /* <-- Global UI scale macro (1 = 100%, 0.9 = 90%) */
+
+        /* Color Palette Variables */
+        --Vale_PrimaryBrand                : #172b3a;                      /* <-- Vale Garden Houses brand blue */
+        --Vale_BackgroundLight             : #f5f5f5;                      /* <-- Light background */
+        --Vale_BackgroundWhite             : #ffffff;                      /* <-- Pure white for panels */
+        --Vale_BackgroundDark              : #3a3a3a;                      /* <-- Dark background for contrast */
+        --Vale_TextPrimary                 : #172b3a;                      /* <-- Primary text color */
+        --Vale_TextSecondary               : #656565;                      /* <-- Secondary text */
+        --Vale_TextSubtle                  : #5a6d7a;                      /* <-- Subtle text (adjusted for blue) */
+        --Vale_TextLight                   : #ffffff;                      /* <-- Light text on dark backgrounds */
+        --Vale_BorderPrimary               : #172b3a;                      /* <-- Primary border color */
+        --Vale_BorderLight                 : #cccccc;                      /* <-- Light border color */
+        --Vale_HoverBackground             : #e8e8e8;                      /* <-- Hover state background */
+        --Vale_ActiveBackground            : #d0d0d0;                      /* <-- Active state background */
+        --Vale_StarGold                    : #ffd700;                      /* <-- Star rating color */
+        --Vale_StarEmpty                   : #cccccc;                      /* <-- Empty star color */
+        
+        /* Layout Dimension Variables */
+        --Vale_HeaderHeight                : calc(60px * var(--Vale_UIScale));   /* <-- Fixed header height */
+        --Vale_FooterHeight                : calc(50px * var(--Vale_UIScale));   /* <-- Fixed footer height */
+        --Vale_MaxContentWidth             : 1800px;                             /* <-- Maximum content width (layout constraint, not scaled) */
+        --Vale_BorderWidth                 : 2px;                                /* <-- Standard border thickness (not scaled, stays sharp) */
+        --Vale_BorderRadius                : calc(8px * var(--Vale_UIScale));    /* <-- Standard border radius */
+        --Vale_Spacing_Small               : calc(8px * var(--Vale_UIScale));    /* <-- Small spacing unit */
+        --Vale_Spacing_Medium              : calc(16px * var(--Vale_UIScale));   /* <-- Medium spacing unit */
+        --Vale_Spacing_Large               : calc(24px * var(--Vale_UIScale));   /* <-- Large spacing unit */
+        --Vale_Spacing_XLarge              : calc(32px * var(--Vale_UIScale));   /* <-- Extra large spacing unit */
+        --Vale_Spacing_XXLarge             : calc(50px * var(--Vale_UIScale));   /* <-- Extra extra large spacing unit */
+        
+        /* Typography Variables */
+        --Vale_FontFamily                  : 'Open Sans', sans-serif;            /* <-- Primary font */
+        --Vale_FontSize_Title              : calc(26px * var(--Vale_UIScale));   /* <-- Application title size */
+        --Vale_FontSize_Heading            : calc(24px * var(--Vale_UIScale));   /* <-- Heading text size */
+        --Vale_FontSize_SubHeading         : calc(18px * var(--Vale_UIScale));   /* <-- Sub-heading text size */
+        --Vale_FontSize_Standard           : calc(14px * var(--Vale_UIScale));   /* <-- Standard interface text */
+        --Vale_FontSize_Small              : calc(12px * var(--Vale_UIScale));   /* <-- Small text size */
+        --Vale_FontWeight_Light            : 300;                          /* <-- Light font weight */
+        --Vale_FontWeight_Regular          : 400;                          /* <-- Regular font weight */
+        --Vale_FontWeight_SemiBold         : 600;                          /* <-- Semi-bold font weight */
+        
+        /* Z-Index Layer Management */
+        --Vale_ZIndex_Header               : 1000;                         /* <-- Header layer */
+        --Vale_ZIndex_Modal                : 2000;                         /* <-- Modal overlay layer */
+        --Vale_ZIndex_Tooltip              : 3000;                         /* <-- Tooltip layer */
+        
+        /* Animation Variables */
+        --Vale_Transition_Fast             : 0.15s ease;                   /* <-- Fast transition */
+        --Vale_Transition_Standard         : 0.3s ease;                    /* <-- Standard transition */
+
+/* ===== Na__CoreUi__Styles__App__.css lines 27,31 ===== */
+    * {
+        box-sizing                         : border-box;                   /* <-- Include padding in width calculations */
+        margin                             : 0;                            /* <-- Remove default margins */
+        padding                            : 0;                            /* <-- Remove default padding */
+    }
+
+/* ===== Na__CoreUi__Styles__App__.css lines 332,429 ===== */
+    .project-gallery__controls-left {
+        display                            : flex;                         /* <-- Flexbox layout */
+        align-items                        : center;                       /* <-- Vertical centering */
+        width                              : 100%;                         /* <-- Full width so sort reaches the right edge */
+        gap                                : var(--Vale_Spacing_Medium);   /* <-- Consistent spacing between all toolbar items */
+    }
+    
+    .project-gallery__search-box {
+        position                           : relative;                     /* <-- Relative for clear button positioning */
+        flex                               : 1;                            /* <-- Fill all space between tabs and sort */
+        min-width                          : 0;                            /* <-- Allow flex to shrink; tablet/mobile breakpoints cap width */
+    }
+    
+    .project-gallery__search-input {
+        width                              : 100%;                         /* <-- Full width of container */
+        padding                            : var(--Vale_Spacing_Small) var(--Vale_Spacing_Medium);  /* <-- Input padding */
+        padding-right                      : 40px;                         /* <-- Extra space for clear button */
+        font-size                          : var(--Vale_FontSize_Standard);  /* <-- Standard font size */
+        font-family                        : var(--Vale_FontFamily);       /* <-- Match application font */
+        color                              : var(--Vale_TextPrimary);      /* <-- Primary text color */
+        background                         : var(--Vale_BackgroundWhite);  /* <-- White background */
+        border                             : var(--Vale_BorderWidth) solid var(--Vale_BorderMedium);  /* <-- Medium border */
+        border-radius                      : var(--Vale_BorderRadius);     /* <-- Rounded corners */
+        transition                         : all var(--Vale_Transition_Fast);  /* <-- Fast transition */
+    }
+    
+    .project-gallery__search-input::placeholder {
+        color                              : var(--Vale_TextTertiary);     /* <-- Tertiary text for placeholder */
+        opacity                            : 0.7;                          /* <-- Slightly transparent */
+    }
+    
+    .project-gallery__search-input:hover {
+        border-color                       : var(--Vale_PrimaryBrand);     /* <-- Brand color border on hover */
+    }
+    
+    .project-gallery__search-input:focus {
+        outline                            : none;                         /* <-- Remove default outline */
+        border-color                       : var(--Vale_PrimaryBrand);     /* <-- Brand color border on focus */
+        box-shadow                         : 0 0 0 3px rgba(23, 43, 58, 0.1);  /* <-- Subtle focus ring */
+    }
+    
+    .project-gallery__search-clear {
+        position                           : absolute;                     /* <-- Absolute positioning within search box */
+        right                              : var(--Vale_Spacing_Small);    /* <-- Position from right edge */
+        top                                : 50%;                          /* <-- Center vertically */
+        transform                          : translateY(-50%);             /* <-- Adjust for centering */
+        background                         : transparent;                  /* <-- Transparent background */
+        border                             : none;                         /* <-- No border */
+        color                              : var(--Vale_TextSecondary);    /* <-- Secondary text color */
+        font-size                          : 24px;                         /* <-- Large X icon */
+        line-height                        : 1;                            /* <-- Tight line height */
+        cursor                             : pointer;                      /* <-- Pointer cursor */
+        padding                            : 4px 8px;                      /* <-- Small padding for click area */
+        transition                         : all var(--Vale_Transition_Fast);  /* <-- Fast transition */
+        border-radius                      : 4px;                          /* <-- Slight rounding for hover effect */
+    }
+    
+    .project-gallery__search-clear:hover {
+        color                              : var(--Vale_TextPrimary);      /* <-- Darker on hover */
+        background                         : rgba(0, 0, 0, 0.05);          /* <-- Subtle hover background */
+    }
+    
+    .project-gallery__search-clear:active {
+        transform                          : translateY(-50%) scale(0.9);  /* <-- Slight press effect */
+    }
+    
+    .project-gallery__sort-control {
+        display                            : flex;                         /* <-- Flexbox layout */
+        align-items                        : center;                       /* <-- Vertical centering */
+        flex                               : 0 0 auto;                     /* <-- Fixed-size; search flex:1 fills the gap left of sort */
+    }
+    
+    .project-gallery__sort-label {
+        display                            : none;                         /* <-- Hidden; dropdown content makes context self-evident */
+    }
+    
+    .project-gallery__sort-select {
+        padding                            : var(--Vale_Spacing_Small) var(--Vale_Spacing_Medium);  /* <-- Select padding */
+        font-size                          : var(--Vale_FontSize_Standard);  /* <-- Standard font size */
+        font-family                        : var(--Vale_FontFamily);       /* <-- Match application font */
+        color                              : var(--Vale_TextPrimary);      /* <-- Primary text color */
+        background                         : var(--Vale_BackgroundWhite);  /* <-- White background */
+        border                             : var(--Vale_BorderWidth) solid var(--Vale_BorderMedium);  /* <-- Medium border */
+        border-radius                      : var(--Vale_BorderRadius);     /* <-- Rounded corners */
+        cursor                             : pointer;                      /* <-- Pointer cursor */
+        transition                         : all var(--Vale_Transition_Fast);  /* <-- Fast transition */
+        min-width                          : 200px;                        /* <-- Minimum width for readability */
+    }
+    
+    .project-gallery__sort-select:hover {
+        border-color                       : var(--Vale_PrimaryBrand);     /* <-- Brand color border on hover */
+    }
+    
+    .project-gallery__sort-select:focus {
+        outline                            : none;                         /* <-- Remove default outline */
+        border-color                       : var(--Vale_PrimaryBrand);     /* <-- Brand color border on focus */
+        box-shadow                         : 0 0 0 3px rgba(23, 43, 58, 0.1);  /* <-- Subtle focus ring */
+    }
+
+/* ===== Na__CoreUi__Styles__App__.css lines 431,515 ===== */
+    /* FILTER PANEL | Collapsible Toggle and Animated Drawer */
+    /* ------------------------------------------------------------ */
+    .filter-panel {
+        display                            : flex;                         /* <-- Horizontal layout for button + drawer */
+        align-items                        : center;                       /* <-- Vertically centred */
+        flex                               : 0 0 auto;                     /* <-- Fixed size; does not stretch */
+    }
+
+    .filter-panel__toggle {
+        display                            : flex;                         /* <-- Icon and text side by side */
+        align-items                        : center;                       /* <-- Vertically centred */
+        gap                                : 6px;                          /* <-- Tight gap between icon and text */
+        padding                            : var(--Vale_Spacing_Small) var(--Vale_Spacing_Medium); /* <-- Match dropdown padding */
+        font-size                          : var(--Vale_FontSize_Standard); /* <-- Standard interface text */
+        font-family                        : var(--Vale_FontFamily);       /* <-- Match application font */
+        font-weight                        : var(--Vale_FontWeight_Regular); /* <-- Regular weight */
+        color                              : var(--Vale_TextPrimary);      /* <-- Primary text color */
+        background                         : var(--Vale_BackgroundWhite);  /* <-- White background to match dropdowns */
+        border                             : var(--Vale_BorderWidth) solid var(--Vale_BorderMedium); /* <-- Match dropdown border */
+        border-radius                      : var(--Vale_BorderRadius);     /* <-- Rounded corners */
+        cursor                             : pointer;                      /* <-- Pointer cursor */
+        transition                         : all var(--Vale_Transition_Fast); /* <-- Fast hover transition */
+        white-space                        : nowrap;                       /* <-- Prevent text wrap */
+        line-height                        : 1;                            /* <-- Tight line height for icon alignment */
+    }
+
+    .filter-panel__toggle:hover {
+        border-color                       : var(--Vale_PrimaryBrand);     /* <-- Brand border on hover */
+    }
+
+    .filter-panel__toggle:focus {
+        outline                            : none;                         /* <-- Remove default outline */
+        border-color                       : var(--Vale_PrimaryBrand);     /* <-- Brand border on focus */
+        box-shadow                         : 0 0 0 3px rgba(23, 43, 58, 0.1); /* <-- Subtle focus ring */
+    }
+
+    .filter-panel__toggle-icon {
+        display                            : block;                        /* <-- Remove inline baseline gap */
+        flex-shrink                        : 0;                            /* <-- Prevent icon squishing */
+    }
+
+    .filter-panel__toggle--open {
+        border-color                       : var(--Vale_PrimaryBrand);     /* <-- Brand border when active */
+        background                         : var(--Vale_HoverBackground);  /* <-- Subtle active state background */
+    }
+
+    .filter-panel__toggle-text {
+        display                            : inline-block;                 /* <-- Needed for max-width transition */
+        max-width                          : 100px;                        /* <-- Wide enough to show "Project Filters" */
+        opacity                            : 1;                            /* <-- Fully visible when closed */
+        overflow                           : hidden;                       /* <-- Clips text during collapse */
+        transition                         : max-width var(--Vale_Transition_Standard),
+                                             opacity 0.2s ease,
+                                             margin-left var(--Vale_Transition_Standard); /* <-- Fade and collapse text */
+        margin-left                        : 2px;                          /* <-- Small nudge between icon and text */
+    }
+
+    .filter-panel__toggle-text--hidden {
+        max-width                          : 0;                            /* <-- Collapse text width to zero */
+        opacity                            : 0;                            /* <-- Fade text out */
+        margin-left                        : 0;                            /* <-- Remove gap as text disappears */
+    }
+
+    .filter-panel__drawer {
+        display                            : flex;                         /* <-- Horizontal row of dropdowns */
+        align-items                        : center;                       /* <-- Vertically centred */
+        gap                                : var(--Vale_Spacing_Medium);   /* <-- Consistent gap between dropdowns */
+        padding-left                       : 0;                            /* <-- No leading space when closed */
+        max-width                          : 0;                            /* <-- Collapsed: zero width */
+        opacity                            : 0;                            /* <-- Collapsed: invisible */
+        overflow                           : hidden;                       /* <-- Clip content during animation */
+        pointer-events                     : none;                         /* <-- Prevent interaction when hidden */
+        transition                         : max-width var(--Vale_Transition_Standard),
+                                             opacity 0.25s ease,
+                                             padding-left var(--Vale_Transition_Standard); /* <-- Smooth reveal animation */
+        box-sizing                         : content-box;                  /* <-- Ensure padding does not count against max-width */
+    }
+
+    .filter-panel__drawer--open {
+        max-width                          : 720px;                        /* <-- Open: wide enough for 3 dropdowns + gaps */
+        opacity                            : 1;                            /* <-- Open: fully visible */
+        padding-left                       : var(--Vale_Spacing_Medium);   /* <-- Adds spacing between toggle button and first dropdown */
+        pointer-events                     : auto;                         /* <-- Allow interaction when visible */
+    }
+    /* ------------------------------------------------------------ */
+
+/* ===== Na__CoreUi__Styles__App__.css lines 1997,2049 ===== */
+    /* RESPONSIVE | Filter Drawer Reflow (≤1300px — narrow desktop, tablet and mobile) */
+    /* ------------------------------------------------------------ */
+    /*
+     * Above 1300px the drawer keeps its inline animated 720px behaviour (there is
+     * enough room for the open drawer plus a usable search box on one row).
+     * At and below 1300px the open drawer can no longer fit inline without
+     * crushing the search box, so the whole filter panel drops onto its own
+     * full-width row and the dropdowns wrap and stretch — guaranteeing no
+     * horizontal overflow and a usable search box at every width.
+     * Drawer-scoped selectors are used so they override the mobile
+     * .project-gallery__sort-* rules regardless of source order.
+     */
+    @media (max-width: 1300px) {
+
+        .project-gallery__controls-left {
+            flex-wrap                      : wrap;                          /* <-- Allow the drawer to break onto its own row */
+        }
+
+        .filter-panel {
+            display                        : contents;                     /* <-- Dissolve the wrapper so the toggle and drawer become direct toolbar flex items */
+        }
+
+        .filter-panel__toggle {
+            order                          : 5;                             /* <-- Keep the funnel toggle inline on row 1, right after the search box */
+        }
+
+        .filter-panel__drawer {
+            order                          : 6;                             /* <-- Sit immediately after the toggle */
+            flex-wrap                      : wrap;                          /* <-- Dropdowns wrap instead of overflowing */
+            row-gap                        : var(--Vale_Spacing_Small);     /* <-- Vertical gap between wrapped dropdown rows */
+            max-height                     : 0;                             /* <-- Collapse height when closed so the wrapped dropdowns never stretch the toolbar row */
+            align-self                     : center;                        /* <-- Stay centred; never stretch the row while collapsed */
+        }
+
+        .filter-panel__drawer--open {
+            flex-basis                     : 100%;                          /* <-- Break the open drawer onto its own full-width row below the toolbar */
+            max-width                      : 100%;                          /* <-- Never cap the open drawer at a fixed 720px */
+            width                          : 100%;                          /* <-- Fill the full toolbar width */
+            max-height                     : none;                          /* <-- Release the height clamp so the open drawer shows in full */
+            padding-left                   : 0;                             /* <-- No leading indent when stacked full width */
+        }
+
+        .filter-panel__drawer .project-gallery__sort-control {
+            flex                           : 1 1 220px;                     /* <-- Each dropdown grows/shrinks and wraps as needed */
+            min-width                      : 0;                             /* <-- Permit shrink below intrinsic content width */
+            margin-left                    : 0;                             /* <-- Cancel any inherited margin-left push */
+        }
+
+        .filter-panel__drawer .project-gallery__sort-select {
+            width                          : 100%;                          /* <-- Fill its control cell */
+            min-width                      : 0;                             /* <-- Override the desktop 200px hard minimum */
+        }
+    }

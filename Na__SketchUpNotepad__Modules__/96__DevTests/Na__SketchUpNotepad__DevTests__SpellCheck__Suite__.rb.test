@@ -1,0 +1,207 @@
+# =============================================================================
+# NA SKETCHUP NOTEPAD - DEV TESTS - SPELL CHECK RUBY SUITE
+# =============================================================================
+#
+# FILE       : Na__SketchUpNotepad__DevTests__SpellCheck__Suite__.rb.test
+# AUTHOR     : Noble Architecture
+# PURPOSE    : Proves Na__SpellCheck's Ruby offline, on SketchUp's own Ruby:
+#              My Dictionary read, added to, taken from and written in the
+#              house layout, atomically, a broken file never overwritten, and
+#              the clipboard road for the right-click menu
+# CREATED    : 10-Dec-2026
+#
+# RUN (one line; the skill's runner, SketchUp's Ruby DLL, no SketchUp):
+#   python <skills>/15-sketchup-ruby-plugin-development-expert/sketchup-ruby-plugin-development-expert/scripts/su_ruby.py
+#       run Na__SketchUpNotepad__DevTests__SpellCheck__Suite__.rb.test --modules-root "<Plugins>/Na__SketchUpNotepad__Modules__"
+# FAULT : set NA_SPELL_MAIN to a changed copy of ...SpellCheck__Main__.rb to
+#         prove the suite catches it.
+#
+# Works in a temporary folder: Adam's real My Dictionary is never read or written.
+# The .rb.test name keeps Reload Plugin Data from loading it into SketchUp.
+#
+# =============================================================================
+
+require 'json'
+require 'tmpdir'
+require 'fileutils'
+
+$NA_PASS = 0
+$NA_FAIL = 0
+def check(name, ok, detail = '')
+    if ok then $NA_PASS += 1 else $NA_FAIL += 1; puts "FAIL  #{name}  #{detail}" end
+end
+
+ROOT    = $NA_MODULES_ROOT or raise 'pass --modules-root'
+SANDBOX = Dir.mktmpdir('na_spell_suite_')
+DICTS   = File.join(SANDBOX, '05__Data__Dictionaries')
+USERDIR = File.join(SANDBOX, '90__UserData__UserFiles', '03__UserData__CustomDictionary')
+USER    = File.join(USERDIR, 'Na__SketchUpNotepad__UserData__CustomDictionary__.json')
+SHIPPED_STARTER = File.join(ROOT, '05__Data__Dictionaries', 'Na__SketchUpNotepad__Dictionary__ArchitecturalTerms__.json')
+SHIPPED_USER    = File.join(ROOT, '90__UserData__UserFiles', '03__UserData__CustomDictionary', 'Na__SketchUpNotepad__UserData__CustomDictionary__.json')
+FileUtils.mkdir_p(DICTS)
+FileUtils.cp(SHIPPED_STARTER, DICTS)
+
+# -----------------------------------------------------------------------------
+# Stand-ins: CORE's paths and DialogManager, IMAGES' clipboard, a dialog
+# -----------------------------------------------------------------------------
+module Na__SketchUpNotepad
+    module Na__AppData
+        NA_PATH_DICTIONARIES   = DICTS
+        NA_PATH_USER_DICT_FILE = USER
+    end
+    module Na__DialogManager
+        @calls = []; @callbacks = {}; @status = []
+        class << self; attr_reader :calls, :callbacks, :status; end
+        def self.Na__Dialog__AddCallback(_dialog, name, &block) @callbacks[name] = block end
+        def self.Na__Dialog__CallJs(target, payload = {}) @calls << [target, JSON.parse(JSON.generate(payload))]; true end
+        def self.Na__Dialog__Status(message, kind = 'info') @status << [message, kind] end
+    end
+    module Na__Clipboard
+        @set = []
+        class << self; attr_reader :set; end
+        def self.set_text(text, &on_done) @set << text; on_done&.call({ ok: true, message: '' }); 'NJ_test' end
+    end
+end
+DM = Na__SketchUpNotepad::Na__DialogManager
+
+require File.join(ROOT, '02__Src__AppModules', '03__AppUtils', 'Na__SketchUpNotepad__AppUtils__JsonHouseStyle__.rb')
+require(ENV['NA_SPELL_MAIN'] || File.join(ROOT, '02__Src__AppModules', '20__System__SpellCheck', 'Na__SketchUpNotepad__SpellCheck__Main__.rb'))
+SC = Na__SketchUpNotepad::Na__SpellCheck
+
+def call(name, payload = {}) DM.callbacks.fetch(name).call(payload) end
+def last_js(target) (DM.calls.reverse.find { |t, _| t == target } || [nil, nil])[1] end
+def app_words(path = USER) JSON.parse(File.read(path, mode: 'r:bom|utf-8'))['Na__SketchUpNotepad__CustomDictionary__Groups'].find { |g| g['Group__Key'] == 'AddedInTheApp' }['Group__Words'] end
+def temps() Dir.glob(File.join(USERDIR, '.*.tmp')) end
+
+# -----------------------------------------------------------------------------
+# 1. The shipped files
+# -----------------------------------------------------------------------------
+starter = SC.Na__Spell__ReadFile(SHIPPED_STARTER, SC::NA_STARTER_PREFIX)
+check('the shipped starter list reads', starter[:ok] && !starter[:missing], starter[:error])
+check('it has its six groups', starter[:groups].map { |g| g[:key] } == %w[ConstructionTerms Abbreviations PracticeAndSoftware ManufacturersAndBrands JoineryAndBuildingTerms NobleAndValeWorkflow], starter[:groups].map { |g| g[:key] }.inspect)
+check('it holds 346 words, cill, glazebar, Kingspan and Velux among them', starter[:groups].sum { |g| g[:words].length } == 346 && (%w[cill glazebar Kingspan Velux] - starter[:groups].flat_map { |g| g[:words] }).empty?)
+check('its brand group keeps the names with accents', starter[:groups].flat_map { |g| g[:words] }.include?("Sch\u00FCco"))
+shipped = SC.Na__Spell__ReadFile(SHIPPED_USER, SC::NA_USER_PREFIX)
+check('the shipped My Dictionary reads, empty, with My Words and the app group', shipped[:ok] && shipped[:groups].map { |g| g[:key] } == %w[MyWords AddedInTheApp] && shipped[:groups].all? { |g| g[:words].empty? })
+both = [SHIPPED_STARTER, SHIPPED_USER].all? do |path|
+    text = File.binread(path).force_encoding('UTF-8')
+    text == SC.Na__Spell__Dump(JSON.parse(text))
+end
+check('both shipped files are exactly what the house writer writes', both)
+
+# -----------------------------------------------------------------------------
+# 2. Callbacks and the ready payload (no My Dictionary on this PC yet)
+# -----------------------------------------------------------------------------
+SC.register_callbacks(Object.new)
+check('five callbacks registered', DM.callbacks.keys.sort == %w[Na__Notepad__Spell__AddWord Na__Notepad__Spell__ClipboardGetText Na__Notepad__Spell__ClipboardSetText Na__Notepad__Spell__GetDictionaries Na__Notepad__Spell__RemoveWord], DM.callbacks.keys.inspect)
+SC.on_dialog_ready(Object.new)
+ready = last_js('Na__Notepad.Spell.onUserDictionary')
+check('on_dialog_ready sends both lists', ready && ready['ok'] == true && ready['groups'] == [] && ready['starter']['ok'] == true && ready['starter']['groups'].length == 6, ready.inspect[0, 200])
+check('the payload names the app group', ready && ready['appGroupKey'] == 'AddedInTheApp')
+check('the paths shown are short', ready && !ready['file'].include?(':') && ready['file'].end_with?('CustomDictionary__.json'), ready && ready['file'])
+call('Na__Notepad__Spell__GetDictionaries')
+check('GetDictionaries answers too', DM.calls.count { |t, _| t == 'Na__Notepad.Spell.onUserDictionary' } == 2)
+
+# -----------------------------------------------------------------------------
+# 3. Add: the file is created, sorted, in the house layout, atomically
+# -----------------------------------------------------------------------------
+call('Na__Notepad__Spell__AddWord', { 'word' => 'Kingspan' })
+saved = last_js('Na__Notepad.Spell.onUserDictionarySaved')
+check('the first Add creates My Dictionary', File.file?(USER))
+check('the answer says it was added', saved && saved['ok'] && saved['action'] == 'add' && saved['message'].include?('Added'), saved.inspect[0, 200])
+check('the answer carries the file as written', saved && saved['dictionary']['groups'].find { |g| g['key'] == 'AddedInTheApp' }['words'] == ['Kingspan'])
+%w[zinco Brumwell aardvarkish Velux’s].each { |w| call('Na__Notepad__Spell__AddWord', { 'word' => w }) }
+check('the app group is kept alphabetical, case ignored', app_words == %w[aardvarkish Brumwell Kingspan Velux’s zinco], app_words.inspect)
+text = File.binread(USER).force_encoding('UTF-8')
+check('the file is exactly the house writer\'s output', text == SC.Na__Spell__Dump(JSON.parse(text)))
+check('root keys hug their colons, with a blank line between', text.include?("},\n\n    \"Na__SketchUpNotepad__CustomDictionary__UpdatedIso\": \""))
+check('group keys line up and words go one to a line', text.include?("            \"Group__Words\" : [\n                \"aardvarkish\",\n                \"Brumwell\","))
+check('no BOM, LF line ends, ends with a newline', !text.start_with?("\uFEFF") && !text.include?("\r") && text.end_with?("}\n"))
+check('UpdatedIso is ValeVision\'s form', JSON.parse(text)['Na__SketchUpNotepad__CustomDictionary__UpdatedIso'] =~ /\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z\z/)
+check('no temporary file left behind', temps.empty?, temps.inspect)
+
+before = File.binread(USER)
+call('Na__Notepad__Spell__AddWord', { 'word' => 'KINGSPAN' })
+saved = last_js('Na__Notepad.Spell.onUserDictionarySaved')
+check('a word already there, in any case, is not added twice', File.binread(USER) == before && saved['ok'] && saved['message'].include?('already'))
+['two words', 'Na__Notepad', '123', '', "it's'", 'co-op', 'x' * 61].each do |bad|
+    call('Na__Notepad__Spell__AddWord', { 'word' => bad })
+    saved = last_js('Na__Notepad.Spell.onUserDictionarySaved')
+    check("“#{bad[0, 12]}” is refused and nothing is written", saved['ok'] == false && File.binread(USER) == before, saved['message'])
+end
+check("ValeVision's word rule: isn't and Velux’s are words", SC.Na__Spell__CleanWord("isn't") == "isn't" && SC.Na__Spell__CleanWord(' Velux’s ') == 'Velux’s')
+
+# -----------------------------------------------------------------------------
+# 4. Remove: only the app's own words
+# -----------------------------------------------------------------------------
+call('Na__Notepad__Spell__RemoveWord', { 'word' => 'brumwell' })
+saved = last_js('Na__Notepad.Spell.onUserDictionarySaved')
+check('Remove takes an app-added word out, case ignored', !app_words.include?('Brumwell') && saved['ok'] && saved['action'] == 'remove', app_words.inspect)
+
+data = JSON.parse(File.read(USER))
+check('a new file starts with My Words, then the app group', data['Na__SketchUpNotepad__CustomDictionary__Groups'].map { |g| g['Group__Key'] } == %w[MyWords AddedInTheApp])
+data['Na__SketchUpNotepad__CustomDictionary__Groups'].find { |g| g['Group__Key'] == 'MyWords' }['Group__Words'] = ['Handword']
+data['Na__SketchUpNotepad__CustomDictionary__Groups'].insert(1, { 'Group__Key' => 'Clients', 'Group__Title' => 'Clients', 'Group__Note' => 'mine', 'Group__Words' => ['Abbasi', 'Corrett'] })
+data['Na__SketchUpNotepad__CustomDictionary__Meta']['Meta__Extra'] = 'Adam wrote this'
+File.binwrite(USER, "\uFEFF" + JSON.pretty_generate(data))                    # <-- Hand-edited, in another layout, with a BOM
+call('Na__Notepad__Spell__RemoveWord', { 'word' => 'Handword' })
+saved = last_js('Na__Notepad.Spell.onUserDictionarySaved')
+check('a hand-written word is not removed by the app', saved['ok'] == false && saved['message'].include?('by hand'), saved['message'])
+call('Na__Notepad__Spell__AddWord', { 'word' => 'Thorpe' })
+data2 = JSON.parse(File.read(USER, mode: 'r:bom|utf-8'))
+groups = data2['Na__SketchUpNotepad__CustomDictionary__Groups']
+check('a BOM file reads and Add works', app_words.include?('Thorpe'))
+check("Adam's own groups and Meta survive an Add", groups.map { |g| g['Group__Key'] } == %w[MyWords Clients AddedInTheApp] && groups[1]['Group__Words'] == %w[Abbasi Corrett] && groups[0]['Group__Words'] == ['Handword'] && data2['Na__SketchUpNotepad__CustomDictionary__Meta']['Meta__Extra'] == 'Adam wrote this')
+check('a hand-edited file is put back in the house layout on the next write', File.binread(USER).force_encoding('UTF-8') == SC.Na__Spell__Dump(data2))
+call('Na__Notepad__Spell__AddWord', { 'word' => 'abbasi' })
+check('a word in any group counts as already there', !app_words.map(&:downcase).include?('abbasi'))
+
+# -----------------------------------------------------------------------------
+# 5. A broken file is never overwritten
+# -----------------------------------------------------------------------------
+broken = "{\n    \"Na__SketchUpNotepad__CustomDictionary__Groups\": [\n        { \"Group__Key\": \"MyWords\", \"Group__Words\": [\"a\" \"b\"] }\n    ]\n}\n"
+File.binwrite(USER, broken)
+SC.on_dialog_ready(Object.new)
+ready = last_js('Na__Notepad.Spell.onUserDictionary')
+check('a broken file is reported, not read', ready['ok'] == false && ready['error'].include?('CustomDictionary__.json will not read'), ready['error'])
+check('the starter list still arrives', ready['starter']['groups'].length == 6)
+call('Na__Notepad__Spell__AddWord', { 'word' => 'Garnett' })
+saved = last_js('Na__Notepad.Spell.onUserDictionarySaved')
+check('Add is refused on a broken file, which is left exactly as it was', saved['ok'] == false && saved['message'].include?('not been touched') && File.binread(USER) == broken, saved['message'])
+File.binwrite(USER, '{"Na__SketchUpNotepad__CustomDictionary__Groups": {"x": 1}}')
+check('a file of the wrong shape is refused too', SC.Na__Spell__ReadFile(USER, SC::NA_USER_PREFIX)[:ok] == false)
+File.delete(USER)
+
+# -----------------------------------------------------------------------------
+# 6. A refused rename (file open elsewhere) still writes, and tidies up
+# -----------------------------------------------------------------------------
+call('Na__Notepad__Spell__AddWord', { 'word' => 'Hollinwell' })
+class << File
+    alias_method :na_real_rename, :rename
+    def rename(*) raise Errno::EACCES, 'locked by another program' end
+end
+call('Na__Notepad__Spell__AddWord', { 'word' => 'Vero' })
+class << File
+    alias_method :rename, :na_real_rename
+end
+check('with the rename refused, the word is still written', app_words == %w[Hollinwell Vero], app_words.inspect)
+check('and no temporary file is left', temps.empty?, temps.inspect)
+
+# -----------------------------------------------------------------------------
+# 7. The clipboard road for the right-click menu
+# -----------------------------------------------------------------------------
+call('Na__Notepad__Spell__ClipboardSetText', { 'text' => 'copied words' })
+check('Copy falls back to Na__Clipboard.set_text', Na__SketchUpNotepad::Na__Clipboard.set == ['copied words'])
+call('Na__Notepad__Spell__ClipboardGetText')
+got = last_js('Na__Notepad.ContextMenu.onClipboardText')
+check('Paste without get_text says to use Ctrl+V', got && got['ok'] == false && got['message'].include?('Ctrl+V'), got.inspect)
+module Na__SketchUpNotepad::Na__Clipboard
+    def self.get_text(&on_done) on_done.call({ ok: true, text: "from the clipboard\nline two", message: '' }); 'NJ_read' end
+end
+call('Na__Notepad__Spell__ClipboardGetText')
+got = last_js('Na__Notepad.ContextMenu.onClipboardText')
+check('Paste with get_text hands the text to the page', got && got['ok'] == true && got['text'] == "from the clipboard\nline two", got.inspect)
+
+FileUtils.rm_rf(SANDBOX)
+puts "Spell check Ruby suite: #{$NA_PASS} passed, #{$NA_FAIL} failed."
+raise "#{$NA_FAIL} failed" if $NA_FAIL > 0

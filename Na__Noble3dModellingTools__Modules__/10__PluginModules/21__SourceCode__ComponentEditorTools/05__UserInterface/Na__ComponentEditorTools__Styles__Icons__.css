@@ -1,0 +1,135 @@
+/* =============================================================================
+   NA COMPONENT EDITOR TOOLS - UI STYLES | ICONS
+   =============================================================================
+   FILE       : Na__ComponentEditorTools__Styles__Icons__.css
+   PURPOSE    : The house line icons in every tab: icon holders, buttons with
+                an icon and a label, and the icon-led tab buttons
+   CREATED    : 10-Dec-2026 (0.6.12)
+
+   The SVGs draw in #172b3a; here that ink takes the colour of the text around
+   it, so one file serves navy on white and white on the blue active state.
+   A holder with no icon yet is empty and hidden, and the button keeps its
+   words (Adam, 10-Dec-2026: "upgrade all buttons with svg").
+   ============================================================================= */
+
+
+/* -----------------------------------------------------------------------------
+   #region | Icon Holders
+   ----------------------------------------------------------------------------- */
+
+.naCET__Icon {
+    display                         : inline-flex;
+    align-items                     : center;
+    justify-content                 : center;
+    flex                            : 0 0 auto;
+    width                           : 16px;
+    height                          : 16px;
+    line-height                     : 0;
+    color                           : inherit;
+}
+
+.naCET__Icon:empty {
+    display                         : none;
+}
+
+.naCET__Icon svg {
+    display                         : block;
+    width                           : 100%;
+    height                          : 100%;
+    overflow                        : visible;
+}
+
+.naCET__Icon svg[stroke="#172b3a" i],
+.naCET__Icon svg [stroke="#172b3a" i] {
+    stroke                          : currentColor;
+}
+
+.naCET__Icon svg [fill="#172b3a" i] {
+    fill                            : currentColor;
+}
+
+.naCET__Icon--lg {
+    width                           : 20px;
+    height                          : 20px;
+}
+
+/* An icon-only button shows its fallback text (a cross, a 2D) until its icon is drawn. */
+.naCET__Icon:not(:empty) + .naCET__BtnLabel--fallback {
+    display                         : none;
+}
+
+/* #endregion ---------------------------------------------------------------- */
+
+
+/* -----------------------------------------------------------------------------
+   #region | Buttons With an Icon
+   ----------------------------------------------------------------------------- */
+
+.naCET__HasIcon {
+    display                         : inline-flex;
+    align-items                     : center;
+    justify-content                 : center;
+    gap                             : 6px;
+}
+
+.naCET__IconOnly {
+    padding-left                    : 7px;
+    padding-right                   : 7px;
+}
+
+.naCET__BtnLabel {
+    white-space                     : nowrap;
+}
+
+/* A click on an icon or a label lands on the button itself: some handlers are
+   delegated and test event.target (the Enable Monitor Selection overlays). */
+.naCET__Icon,
+.naCET__BtnLabel,
+.naCET__TabLabel {
+    pointer-events                  : none;
+}
+
+/* #endregion ---------------------------------------------------------------- */
+
+
+/* -----------------------------------------------------------------------------
+   #region | Tab Buttons: Icon-Led (Plugin Skill Lesson L070)
+   Each tab shows its icon; the active tab shows its name as well. The name is
+   always in the tooltip and the aria-label. The label folds with the same
+   motion as the ValeVision filter toggle (0.3 s width, 0.2 s fade).
+   ----------------------------------------------------------------------------- */
+
+.naComponentEditor__TabButton {
+    display                         : inline-flex;
+    align-items                     : center;
+    gap                             : 6px;
+    min-height                      : 30px;
+    color                           : var(--naComponentEditor_Text);
+    font-family                     : inherit;
+    transition                      : border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.naComponentEditor__TabButton--active {
+    color                           : #ffffff;
+}
+
+.naCET__TabLabel {
+    display                         : inline-block;
+    max-width                       : 140px;
+    overflow                        : hidden;
+    white-space                     : nowrap;
+    opacity                         : 1;
+    transition                      : max-width 0.3s ease, opacity 0.2s ease, margin-left 0.3s ease;
+}
+
+.naComponentEditor__TabButton:not(.naComponentEditor__TabButton--active) .naCET__Icon:not(:empty) + .naCET__TabLabel {
+    max-width                       : 0;
+    opacity                         : 0;
+    margin-left                     : -6px;
+}
+
+/* #endregion ---------------------------------------------------------------- */
+
+/* =============================================================================
+   END OF FILE
+   ============================================================================= */

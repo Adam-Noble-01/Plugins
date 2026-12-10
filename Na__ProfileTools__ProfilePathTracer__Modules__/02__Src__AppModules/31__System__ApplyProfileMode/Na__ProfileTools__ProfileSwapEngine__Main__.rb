@@ -37,6 +37,12 @@
 #       placement settings" — which is what the dialog's Regenerate Trace button
 #       sends after the insert point has been moved.
 #
+#   Na__SwapEngine__ReverseHanding(model, groups) -> Hash  (v1.6.19)
+#       The model right-click's Reverse Profile: flips the profile to the
+#       other side of each trace's path with a world mirror toggle about its
+#       datum, rebuilt in place, one undo step. Why a toggle and not
+#       ReverseDirection: see the method.
+#
 #   PATH OFFSETS travel to and from the dialog as TYPED: 'startOffset' is the
 #   end the user called Start. The assembly stores them in traversal order and
 #   flags the pair when the two differ (OffsetEndsSwapped — an Interactive run
@@ -49,7 +55,8 @@
 #   bounds.max.z), so re-applying it later would mirror about a DIFFERENT plane
 #   — the assembly would jump position. The stored flag is therefore carried
 #   through untouched and the dialog disables the Reverse control while a trace
-#   is bound.
+#   is bound. A placed trace's handing is flipped instead by
+#   Na__SwapEngine__ReverseHanding, which never touches the transformation.
 #
 #   SchemaVersion. A pre-1.2.0 assembly was swept with the legacy right-handed
 #   path frame; Na__RegenEngine keys its frame choice off the stored version.
@@ -272,6 +279,122 @@ module Na__ProfileTools__ProfilePathTracer
         rescue => error
             Na__DebugTools.Na__Debug__Warn("SwapEngine: swap failed: #{error.message}")
             self.Na__SwapEngine__FailureResult("Swap failed: #{error.message}")
+        end
+
+    # endregion ----------------------------------------------------------------
+
+    # -------------------------------------------------------------------------
+    # REGION | Public - Reverse Profile Handing (model right-click, v1.6.19)
+    # -------------------------------------------------------------------------
+
+        # Flips which side of the path a placed trace's profile stands on, the
+        # flip the dialog's Reverse gives a NEW trace, without the pain of
+        # mirroring it by hand in the model.
+        #
+        # WHY A MIRROR TOGGLE, NOT ReverseDirection. Reverse is baked into the
+        # assembly's own transformation at build time (a Z mirror about the top
+        # of its bounds, see WHAT IS DELIBERATELY NOT SWAPPABLE), so applying it
+        # to a standing trace would move it. Reverse is a 180 deg roll plus a
+        # mirror through the path, which IS a mirror of the profile across the
+        # path's own vertical plane. That mirror is a world mirror toggle about
+        # the profile's datum, which sits on the path: the trace rebuilds in
+        # place with nothing moved, on a level path the result is the dialog's
+        # Reverse exactly, on a sloped or 3D path it is still the true handing
+        # flip, and doing it twice gives back the trace it started as.
+        #
+        # Which toggle: the frame puts the profile's local X across the path
+        # (x_axis = T x Z) and local Y up. Rotation steps 1 and 3 turn local Y
+        # across the path instead, so those steps flip Y (flipXWorld); steps 0
+        # and 2 flip X (flipYWorld). The world flips run last in
+        # Na__Mirror__ApplyToggles, after any centre flip, so the toggle is a
+        # pure mirror of whatever the trace showed before.
+        #
+        # One undo step for every trace touched. Open traces are stepped out of
+        # BEFORE the operation starts: changing the active path inside an
+        # operation would split it.
+        def self.Na__SwapEngine__ReverseHanding(model, parent_groups)
+            return self.Na__SwapEngine__FailureResult('No active model.') unless model
+
+            groups = Array(parent_groups).select { |group| Na__DataSerializer.Na__DataSerializer__GroupValid?(group) }
+            return self.Na__SwapEngine__FailureResult(
+                'Select a Profile Trace assembly (or any part of one) first, then Reverse Profile.'
+            ) if groups.empty?
+
+            groups.each { |group| Na__RegenEngine.Na__RegenEngine__LeaveAssemblyContext(group) }
+
+            reversed  = []
+            failures  = []
+            trace_ids = []
+
+            model.start_operation('Reverse Profile', true)
+            groups.each do |parent_group|
+                trace_id = Na__DataSerializer.Na__DataSerializer__ReadTraceId(parent_group).to_s
+                trace_ids << trace_id unless trace_id.empty?
+                outcome = self.Na__SwapEngine__ReverseOneTrace(model, parent_group, trace_id)
+                if outcome[:isSwapped]
+                    reversed << trace_id
+                else
+                    failures << { 'traceId' => trace_id, 'reason' => outcome[:reason] }
+                end
+            end
+
+            # Nothing rebuilt: abort, so no empty step is left on the undo stack.
+            # Only this operation is aborted; the rebuilds inside it opened none.
+            reversed.empty? ? model.abort_operation : model.commit_operation
+
+            self.Na__SwapEngine__BuildReverseResult(groups.length, trace_ids, reversed, failures)
+        rescue => error
+            (model.abort_operation rescue nil)
+            Na__DebugTools.Na__Debug__Warn("SwapEngine: reverse failed: #{error.message}")
+            self.Na__SwapEngine__FailureResult("Reverse Profile failed: #{error.message}")
+        end
+
+        def self.Na__SwapEngine__HandingToggleKey(rotation_step)
+            rotation_step.to_i.odd? ? 'flipXWorld' : 'flipYWorld'
+        end
+
+        # A red Edit Path line would be swept along with the reverse, finishing
+        # the path edit as a side effect, so that trace is left for the user to
+        # finish or discard first.
+        def self.Na__SwapEngine__ReverseOneTrace(model, parent_group, trace_id)
+            payload = Na__DataSerializer.Na__DataSerializer__ReadParentPayload(parent_group)
+            return { isSwapped: false, reason: 'trace carries no Profile Path Tracer dictionary' } unless payload
+
+            if Na__DataSerializer.Na__DataSerializer__FindEditPathGroup(parent_group)
+                return { isSwapped: false, reason: 'its path edit is still open: finish or discard it first' }
+            end
+
+            toggle_states = payload['ToggleStates'].is_a?(Hash) ? payload['ToggleStates'].dup : {}
+            toggle_key    = self.Na__SwapEngine__HandingToggleKey(payload['RotationStep'])
+            toggle_states[toggle_key] = toggle_states[toggle_key] != true
+
+            self.Na__SwapEngine__SwapOneTrace(
+                model, trace_id, '', { 'ToggleStates' => toggle_states },
+                wrap_in_operation: false, parent_group: parent_group
+            )
+        end
+
+        def self.Na__SwapEngine__BuildReverseResult(group_count, trace_ids, reversed, failures)
+            status = if reversed.empty?
+                "Reverse Profile failed: #{failures.map { |f| "#{f['traceId']} #{f['reason']}" }.uniq.join('; ')}"
+            elsif failures.empty?
+                group_count == 1 ? "#{reversed.first} reversed: the profile now stands on the other side of its path." :
+                                   "#{reversed.length} traces reversed."
+            else
+                "#{reversed.length} of #{group_count} traces reversed. " \
+                "Skipped: #{failures.map { |f| "#{f['traceId']} (#{f['reason']})" }.join(', ')}"
+            end
+
+            self.Na__SwapEngine__ReportStatus(status)
+
+            {
+                'isSwapped'     => !reversed.empty?,
+                'swappedCount'  => reversed.length,
+                'failedCount'   => failures.length,
+                'failures'      => failures,
+                'traceIds'      => trace_ids.uniq,
+                'statusMessage' => status
+            }
         end
 
     # endregion ----------------------------------------------------------------

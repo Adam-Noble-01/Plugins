@@ -14,6 +14,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Na Component Editor Tools</title>
     <link rel="stylesheet" href="Na__ComponentEditorTools__Styles__.css">
+    <link rel="stylesheet" href="Na__ComponentEditorTools__Styles__Icons__.css">
+    <link rel="stylesheet" href="Na__ComponentEditorTools__Styles__Gallery__.css">
 </head>
 <!-- endregion --------------------------------------------------------------- -->
 
@@ -39,27 +41,27 @@
         <!-- REGION | Tab Action Bar ----------------------------------------- -->
         <div class="naComponentEditor__TabActionBar">
             <nav class="naComponentEditor__TabBar naComponentEditor__TabBar--galleryActive">
-                <button class="naComponentEditor__TabButton" data-tab-id="overview" type="button">Overview</button>
-                <button class="naComponentEditor__TabButton" data-tab-id="attributes" type="button">Attributes</button>
-                <button class="naComponentEditor__TabButton" data-tab-id="thumbnail" type="button">Thumbnail</button>
-                <button class="naComponentEditor__TabButton" data-tab-id="export" type="button">Export</button>
-                <button class="naComponentEditor__TabButton" data-tab-id="settings" type="button">Settings</button>
-                <button class="naComponentEditor__TabButton" data-tab-id="advanced" type="button">Advanced</button>
+                <!-- Icon-led tabs (0.6.12): the active tab also shows its name; every tab names itself in its tooltip -->
+                <button class="naComponentEditor__TabButton" data-tab-id="overview" type="button" title="Overview" aria-label="Overview"><span class="naCET__Icon" data-na-icon="Overview" aria-hidden="true"></span><span class="naCET__TabLabel">Overview</span></button>
+                <button class="naComponentEditor__TabButton" data-tab-id="attributes" type="button" title="Attributes" aria-label="Attributes"><span class="naCET__Icon" data-na-icon="Attributes" aria-hidden="true"></span><span class="naCET__TabLabel">Attributes</span></button>
+                <button class="naComponentEditor__TabButton" data-tab-id="thumbnail" type="button" title="Thumbnail" aria-label="Thumbnail"><span class="naCET__Icon" data-na-icon="Thumbnail" aria-hidden="true"></span><span class="naCET__TabLabel">Thumbnail</span></button>
+                <button class="naComponentEditor__TabButton" data-tab-id="export" type="button" title="Export" aria-label="Export"><span class="naCET__Icon" data-na-icon="Export" aria-hidden="true"></span><span class="naCET__TabLabel">Export</span></button>
+                <button class="naComponentEditor__TabButton" data-tab-id="settings" type="button" title="Settings" aria-label="Settings"><span class="naCET__Icon" data-na-icon="Settings" aria-hidden="true"></span><span class="naCET__TabLabel">Settings</span></button>
+                <button class="naComponentEditor__TabButton" data-tab-id="advanced" type="button" title="Advanced" aria-label="Advanced"><span class="naCET__Icon" data-na-icon="Advanced" aria-hidden="true"></span><span class="naCET__TabLabel">Advanced</span></button>
                 <span class="naComponentEditor__TabDivider" aria-hidden="true"></span>
-                <button class="naComponentEditor__TabButton naComponentEditor__TabButton--active" data-tab-id="gallery" type="button">Gallery</button>
-                <button class="naComponentEditor__TabButton" data-tab-id="index" type="button">Index</button>
+                <button class="naComponentEditor__TabButton naComponentEditor__TabButton--active" data-tab-id="gallery" type="button" title="Gallery" aria-label="Gallery"><span class="naCET__Icon" data-na-icon="Gallery" aria-hidden="true"></span><span class="naCET__TabLabel">Gallery</span></button>
+                <button class="naComponentEditor__TabButton" data-tab-id="index" type="button" title="Index" aria-label="Index"><span class="naCET__Icon" data-na-icon="Index" aria-hidden="true"></span><span class="naCET__TabLabel">Index</span></button>
                 <span class="naComponentEditor__TabDivider" aria-hidden="true"></span>
+                <!-- Gallery toolbar (0.6.12): home, search, the nested filters panel's toggle, the 2D switch -->
                 <div class="naComponentEditor__GalleryFilters">
-                    <select id="na-gallery-folder-filter" class="naComponentEditor__Select naComponentEditor__GalleryFolderFilter">
-                        <option value="">All Folders</option>
-                    </select>
-                    <select id="na-gallery-category-filter" class="naComponentEditor__Select naComponentEditor__GalleryCategoryFilter">
-                        <option value="">All Categories</option>
-                    </select>
-                    <select id="na-gallery-type-filter" class="naComponentEditor__Select naComponentEditor__GalleryTypeFilter">
-                        <option value="">All Types</option>
-                    </select>
-                    <input id="na-gallery-search" class="naComponentEditor__Input naComponentEditor__GallerySearch" type="text" placeholder="Search components&hellip;">
+                    <button id="na-gallery-btn-home" class="naCET__ToolBtn naCET__ToolBtn--current" type="button" title="Gallery home: every category" aria-label="Gallery home"><span class="naCET__Icon" data-na-icon="Home" aria-hidden="true"></span><span class="naCET__BtnLabel naCET__BtnLabel--fallback">Home</span></button>
+                    <div class="naCET__SearchBox">
+                        <span class="naCET__Icon naCET__SearchIcon" data-na-icon="Search" aria-hidden="true"></span>
+                        <input id="na-gallery-search" class="naComponentEditor__Input naComponentEditor__GallerySearch" type="text" placeholder="Search components&hellip;" aria-label="Search components" autocomplete="off" spellcheck="false">
+                        <button id="na-gallery-search-clear" class="naCET__SearchClear" type="button" title="Clear the search" aria-label="Clear the search" hidden><span class="naCET__Icon" data-na-icon="ClearField" aria-hidden="true"></span><span class="naCET__BtnLabel naCET__BtnLabel--fallback">&times;</span></button>
+                    </div>
+                    <button id="na-gallery-btn-filters" class="naCET__FiltersToggle" type="button" title="Open the filters" aria-expanded="false" aria-controls="na-gallery-filter-panel"><span class="naCET__Icon" data-na-icon="Filters" aria-hidden="true"></span><span class="naCET__FiltersToggleText">Filters</span><span id="na-gallery-filter-count" class="naCET__FiltersBadge" hidden></span></button>
+                    <button id="na-gallery-btn-2d" class="naCET__Switch2D" type="button" role="switch" aria-checked="false" aria-label="Show 2D assets" title="2D assets are hidden: click to show them"><span class="naCET__Icon" data-na-icon="Toggle2D" aria-hidden="true"></span><span class="naCET__BtnLabel naCET__BtnLabel--fallback">2D</span><span class="naCET__SwitchTrack" aria-hidden="true"><span class="naCET__SwitchKnob"></span></span></button>
                 </div>
                 <div class="naComponentEditor__IndexFilters">
                     <select id="na-index-folder-filter" class="naComponentEditor__Select naComponentEditor__IndexFolderFilter">
@@ -76,12 +78,12 @@
             </nav>
             <div class="naComponentEditor__HeaderActions">
                 <div class="naComponentEditor__AuditingActions">
-                    <button id="na-component-btn-monitor-selection" class="naComponentEditor__Button naComponentEditor__MonitorBtn naComponentEditor__MonitorBtn--off" type="button">Monitor Selection: Off</button>
-                    <button id="na-component-btn-header-refresh" class="naComponentEditor__Button" type="button">Reload Library</button>
+                    <button id="na-component-btn-monitor-selection" class="naComponentEditor__Button naComponentEditor__MonitorBtn naComponentEditor__MonitorBtn--off naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="MonitorSelectionOff" aria-hidden="true"></span><span class="naCET__BtnLabel">Monitor Selection: Off</span></button>
+                    <button id="na-component-btn-header-refresh" class="naComponentEditor__Button naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="ReloadLibrary" aria-hidden="true"></span><span class="naCET__BtnLabel">Reload Library</span></button>
                 </div>
                 <div class="naComponentEditor__IndexActions">
-                    <button id="na-index-btn-load" class="naComponentEditor__Button naComponentEditor__Button--primary" type="button">Load / Reload</button>
-                    <button id="na-index-btn-collapse-all" class="naComponentEditor__Button" type="button">Collapse All</button>
+                    <button id="na-index-btn-load" class="naComponentEditor__Button naComponentEditor__Button--primary naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="ReloadLibrary" aria-hidden="true"></span><span class="naCET__BtnLabel">Load / Reload</span></button>
+                    <button id="na-index-btn-collapse-all" class="naComponentEditor__Button naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="CollapseAll" aria-hidden="true"></span><span class="naCET__BtnLabel">Collapse All</span></button>
                 </div>
             </div>
         </div>
@@ -96,7 +98,7 @@
                 <div class="naComponentEditor__CaptureOverlay naComponentEditor__CaptureOverlay--overview">
                     <div class="naComponentEditor__CaptureOverlayInner">
                         <p class="naComponentEditor__CaptureOverlayMessage">Enable <strong>Monitor Selection</strong> then click a component in the model to load all auditing data.</p>
-                        <button class="naComponentEditor__Button naComponentEditor__Button--primary naComponentEditor__CaptureOverlayBtn" type="button">Enable Monitor Selection</button>
+                        <button class="naComponentEditor__Button naComponentEditor__Button--primary naComponentEditor__CaptureOverlayBtn naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="MonitorSelection" aria-hidden="true"></span><span class="naCET__BtnLabel">Enable Monitor Selection</span></button>
                     </div>
                 </div>
 
@@ -107,7 +109,7 @@
                             <h2 class="naComponentEditor__PanelHeading">Component Geometry</h2>
                             <p class="naComponentEditor__PanelSubheading">Recursive counts across all nested groups and components.</p>
                         </div>
-                        <button id="na-component-btn-copy-stats" class="naComponentEditor__Button naComponentEditor__GeomCopyBtn" type="button" title="Copy all stats to clipboard as plain text">&#128203; Copy Stats</button>
+                        <button id="na-component-btn-copy-stats" class="naComponentEditor__Button naComponentEditor__GeomCopyBtn naCET__HasIcon" type="button" title="Copy all stats to clipboard as plain text"><span class="naCET__Icon" data-na-icon="CopyStats" aria-hidden="true"></span><span class="naCET__BtnLabel">Copy Stats</span></button>
                     </div>
 
                     <div class="naComponentEditor__Grid2">
@@ -168,8 +170,8 @@
                     </label>
                     <div style="height:10px;"></div>
                     <div class="naComponentEditor__ButtonRow">
-                        <button id="na-component-btn-apply-fields" class="naComponentEditor__Button naComponentEditor__Button--primary" type="button">Apply Edits</button>
-                        <button id="na-component-btn-update-component" class="naComponentEditor__Button" type="button">Update Component</button>
+                        <button id="na-component-btn-apply-fields" class="naComponentEditor__Button naComponentEditor__Button--primary naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="ApplyEdits" aria-hidden="true"></span><span class="naCET__BtnLabel">Apply Edits</span></button>
+                        <button id="na-component-btn-update-component" class="naComponentEditor__Button naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="UpdateComponent" aria-hidden="true"></span><span class="naCET__BtnLabel">Update Component</span></button>
                     </div>
                 </section>
 
@@ -199,7 +201,7 @@
                 <div class="naComponentEditor__CaptureOverlay naComponentEditor__CaptureOverlay--attributes">
                     <div class="naComponentEditor__CaptureOverlayInner">
                         <p class="naComponentEditor__CaptureOverlayMessage">Enable <strong>Monitor Selection</strong> then click a component in the model to load attribute data.</p>
-                        <button class="naComponentEditor__Button naComponentEditor__Button--primary naComponentEditor__CaptureOverlayBtn" type="button">Enable Monitor Selection</button>
+                        <button class="naComponentEditor__Button naComponentEditor__Button--primary naComponentEditor__CaptureOverlayBtn naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="MonitorSelection" aria-hidden="true"></span><span class="naCET__BtnLabel">Enable Monitor Selection</span></button>
                     </div>
                 </div>
                 <section class="naComponentEditor__Panel">
@@ -239,7 +241,7 @@
                         </label>
                         <div class="naComponentEditor__Label" style="justify-content:flex-end;">
                             <span>&nbsp;</span>
-                            <button id="na-component-btn-set-attribute" class="naComponentEditor__Button naComponentEditor__Button--primary" type="button">Set Attribute</button>
+                            <button id="na-component-btn-set-attribute" class="naComponentEditor__Button naComponentEditor__Button--primary naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="SetAttribute" aria-hidden="true"></span><span class="naCET__BtnLabel">Set Attribute</span></button>
                         </div>
                     </div>
                 </section>
@@ -264,7 +266,7 @@
                 <div class="naComponentEditor__CaptureOverlay naComponentEditor__CaptureOverlay--thumbnail">
                     <div class="naComponentEditor__CaptureOverlayInner">
                         <p class="naComponentEditor__CaptureOverlayMessage">Enable <strong>Monitor Selection</strong> then click a component in the model to load thumbnail data.</p>
-                        <button class="naComponentEditor__Button naComponentEditor__Button--primary naComponentEditor__CaptureOverlayBtn" type="button">Enable Monitor Selection</button>
+                        <button class="naComponentEditor__Button naComponentEditor__Button--primary naComponentEditor__CaptureOverlayBtn naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="MonitorSelection" aria-hidden="true"></span><span class="naCET__BtnLabel">Enable Monitor Selection</span></button>
                     </div>
                 </div>
 
@@ -272,8 +274,8 @@
                     <h2 class="naComponentEditor__PanelHeading">Visible View Render And Thumbnail</h2>
                     <p id="na-component-thumbnail-message" class="naComponentEditor__PanelSubheading">Save the literal active viewport render, including visible dimensions, style effects, and watermark overlays.</p>
                     <div class="naComponentEditor__ButtonRow">
-                        <button id="na-component-btn-refresh-thumbnail" class="naComponentEditor__Button naComponentEditor__Button--primary" type="button">Save Visible View Render</button>
-                        <button id="na-component-btn-capture-viewport" class="naComponentEditor__Button" type="button">Export Viewport PNG</button>
+                        <button id="na-component-btn-refresh-thumbnail" class="naComponentEditor__Button naComponentEditor__Button--primary naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="SaveRender" aria-hidden="true"></span><span class="naCET__BtnLabel">Save Visible View Render</span></button>
+                        <button id="na-component-btn-capture-viewport" class="naComponentEditor__Button naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="ExportImage" aria-hidden="true"></span><span class="naCET__BtnLabel">Export Viewport PNG</span></button>
                     </div>
                 </section>
 
@@ -304,7 +306,7 @@
                 <div class="naComponentEditor__CaptureOverlay naComponentEditor__CaptureOverlay--export">
                     <div class="naComponentEditor__CaptureOverlayInner">
                         <p class="naComponentEditor__CaptureOverlayMessage">Enable <strong>Monitor Selection</strong> then click a component in the model to load export data.</p>
-                        <button class="naComponentEditor__Button naComponentEditor__Button--primary naComponentEditor__CaptureOverlayBtn" type="button">Enable Monitor Selection</button>
+                        <button class="naComponentEditor__Button naComponentEditor__Button--primary naComponentEditor__CaptureOverlayBtn naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="MonitorSelection" aria-hidden="true"></span><span class="naCET__BtnLabel">Enable Monitor Selection</span></button>
                     </div>
                 </div>
 
@@ -312,8 +314,8 @@
                     <h2 class="naComponentEditor__PanelHeading">Multi-View Asset JSON Export</h2>
                     <p id="na-export-message" class="naComponentEditor__PanelSubheading">Generate a preview of the 2D projections and 3D mesh data captured from the selected component, then export the unified Na asset JSON file.</p>
                     <div class="naComponentEditor__ButtonRow">
-                        <button id="na-export-btn-generate" class="naComponentEditor__Button naComponentEditor__Button--primary" type="button">Generate Preview</button>
-                        <button id="na-export-btn-write" class="naComponentEditor__Button" type="button" disabled>Export JSON File</button>
+                        <button id="na-export-btn-generate" class="naComponentEditor__Button naComponentEditor__Button--primary naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="GeneratePreview" aria-hidden="true"></span><span class="naCET__BtnLabel">Generate Preview</span></button>
+                        <button id="na-export-btn-write" class="naComponentEditor__Button naCET__HasIcon" type="button" disabled><span class="naCET__Icon" data-na-icon="ExportJson" aria-hidden="true"></span><span class="naCET__BtnLabel">Export JSON File</span></button>
                     </div>
                 </section>
 
@@ -365,7 +367,7 @@
                     <p class="naComponentEditor__PanelSubheading">Set the root folder that Gallery and Index will scan for .skp component files.</p>
                     <div class="naComponentEditor__LibraryPathRow">
                         <input id="na-settings-library-path" class="naComponentEditor__Input naComponentEditor__LibraryPathInput" type="text" readonly placeholder="No folder configured">
-                        <button id="na-settings-btn-browse-library" class="naComponentEditor__Button naComponentEditor__Button--primary" type="button">Browse&hellip;</button>
+                        <button id="na-settings-btn-browse-library" class="naComponentEditor__Button naComponentEditor__Button--primary naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="Browse" aria-hidden="true"></span><span class="naCET__BtnLabel">Browse&hellip;</span></button>
                     </div>
                 </section>
 
@@ -373,7 +375,7 @@
                     <h2 class="naComponentEditor__PanelHeading">Library Index</h2>
                     <p class="naComponentEditor__PanelSubheading">The index is cached to disk so it loads instantly on next open. Use Refresh to force a full re-scan (purges cache and re-extracts all files).</p>
                     <div class="naComponentEditor__ButtonRow">
-                        <button id="na-settings-btn-refresh-library" class="naComponentEditor__Button naComponentEditor__Button--primary" type="button">Refresh Library</button>
+                        <button id="na-settings-btn-refresh-library" class="naComponentEditor__Button naComponentEditor__Button--primary naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="ReloadLibrary" aria-hidden="true"></span><span class="naCET__BtnLabel">Refresh Library</span></button>
                     </div>
                 </section>
 
@@ -381,7 +383,7 @@
                     <h2 class="naComponentEditor__PanelHeading">Plugin Maintenance</h2>
                     <p class="naComponentEditor__PanelSubheading">Reload plugin Ruby files and rebuild the dialog without restarting SketchUp.</p>
                     <div class="naComponentEditor__ButtonRow">
-                        <button id="na-component-btn-settings-reload" class="naComponentEditor__Button" type="button">Reload Plugin</button>
+                        <button id="na-component-btn-settings-reload" class="naComponentEditor__Button naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="ReloadPlugin" aria-hidden="true"></span><span class="naCET__BtnLabel">Reload Plugin</span></button>
                     </div>
                 </section>
 
@@ -393,7 +395,7 @@
                             <div id="na-settings-taxonomy-list" class="naComponentEditor__TaxonomyList"></div>
                             <div class="naComponentEditor__BlockedAddRow">
                                 <input id="na-settings-category-input" class="naComponentEditor__Input naComponentEditor__BlockedInput" type="text" placeholder="New category name&hellip;">
-                                <button id="na-settings-btn-add-category" class="naComponentEditor__Button" type="button">Add Category</button>
+                                <button id="na-settings-btn-add-category" class="naComponentEditor__Button naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="Add" aria-hidden="true"></span><span class="naCET__BtnLabel">Add Category</span></button>
                             </div>
                         </div>
                     </details>
@@ -407,7 +409,7 @@
                         <input id="na-settings-alias-folder-name"  class="naComponentEditor__Input naComponentEditor__FolderAliasInput--folder"  type="text"   placeholder="Raw folder name (e.g. Na__CoreLib__3dAssets)&hellip;">
                         <input id="na-settings-alias-label"        class="naComponentEditor__Input naComponentEditor__FolderAliasInput--label"   type="text"   placeholder="Display label&hellip;">
                         <input id="na-settings-alias-order"        class="naComponentEditor__Input naComponentEditor__FolderAliasInput--order"   type="number" placeholder="Order" min="0">
-                        <button id="na-settings-btn-add-folder-alias" class="naComponentEditor__Button" type="button">Add / Update</button>
+                        <button id="na-settings-btn-add-folder-alias" class="naComponentEditor__Button naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="Add" aria-hidden="true"></span><span class="naCET__BtnLabel">Add / Update</span></button>
                     </div>
                 </section>
 
@@ -422,7 +424,7 @@
                                 <div id="na-settings-blocked-folder-list" class="naComponentEditor__BlockedList"></div>
                                 <div class="naComponentEditor__BlockedAddRow">
                                     <input id="na-settings-blocked-folder-input" class="naComponentEditor__Input naComponentEditor__BlockedInput" type="text" placeholder="Folder name to block&hellip;">
-                                    <button id="na-settings-btn-add-blocked-folder" class="naComponentEditor__Button" type="button">Add</button>
+                                    <button id="na-settings-btn-add-blocked-folder" class="naComponentEditor__Button naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="Add" aria-hidden="true"></span><span class="naCET__BtnLabel">Add</span></button>
                                 </div>
                             </section>
 
@@ -432,7 +434,7 @@
                                 <div id="na-settings-blocked-file-list" class="naComponentEditor__BlockedList"></div>
                                 <div class="naComponentEditor__BlockedAddRow">
                                     <input id="na-settings-blocked-file-input" class="naComponentEditor__Input naComponentEditor__BlockedInput" type="text" placeholder="File name to block (e.g. temp.skp)&hellip;">
-                                    <button id="na-settings-btn-add-blocked-file" class="naComponentEditor__Button" type="button">Add</button>
+                                    <button id="na-settings-btn-add-blocked-file" class="naComponentEditor__Button naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="Add" aria-hidden="true"></span><span class="naCET__BtnLabel">Add</span></button>
                                 </div>
                             </section>
 
@@ -451,7 +453,25 @@
 
             <!-- REGION | Tab: Gallery --------------------------------------- -->
             <section id="na-component-tab-gallery" class="naComponentEditor__TabPanel naComponentEditor__TabPanel--active" data-tab-id="gallery">
-                <div id="na-gallery-grid" class="naComponentEditor__GalleryGrid"></div>
+                <!-- Landing page (0.6.12): All, then a section per category, a card per type -->
+                <div id="na-gallery-landing" class="naCET__GalleryLanding" aria-label="Gallery home"></div>
+                <!-- Browse view: the filters panel, the header with its chips, the grid -->
+                <div id="na-gallery-browse" class="naCET__GalleryBrowse" hidden>
+                    <div class="naCET__GalleryTop">
+                        <div id="na-gallery-filter-panel" class="naCET__Filters" aria-hidden="true">
+                            <div class="naCET__FiltersInner">
+                                <div id="na-gallery-filter-card" class="naCET__FiltersCard"></div>
+                            </div>
+                        </div>
+                        <div class="naCET__BrowseHeader">
+                            <h2 id="na-gallery-browse-title" class="naCET__BrowseTitle">All Components</h2>
+                            <span id="na-gallery-browse-count" class="naCET__BrowseCount"></span>
+                            <button id="na-gallery-btn-show-2d" class="naCET__LinkBtn" type="button" hidden></button>
+                            <div id="na-gallery-active-chips" class="naCET__Chips"></div>
+                        </div>
+                    </div>
+                    <div id="na-gallery-grid" class="naComponentEditor__GalleryGrid"></div>
+                </div>
             </section>
             <!-- endregion --------------------------------------------------- -->
 
@@ -485,9 +505,9 @@
                 <div class="naAdvanced__Heading">
                     <div><h2>Advanced component editor</h2><p id="na-advanced-source">Query the current model or choose Advanced on a library Index row.</p></div>
                     <div class="naAdvanced__Actions">
-                        <button id="na-advanced-current" class="naComponentEditor__Button" type="button">Use current model</button>
-                        <button id="na-advanced-query" class="naComponentEditor__Button naComponentEditor__Button--primary" type="button">Query tags &amp; materials</button>
-                        <button id="na-advanced-save-file" class="naComponentEditor__Button" type="button" disabled>Save file + backup</button>
+                        <button id="na-advanced-current" class="naComponentEditor__Button naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="UseCurrentModel" aria-hidden="true"></span><span class="naCET__BtnLabel">Use current model</span></button>
+                        <button id="na-advanced-query" class="naComponentEditor__Button naComponentEditor__Button--primary naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="Search" aria-hidden="true"></span><span class="naCET__BtnLabel">Query tags &amp; materials</span></button>
+                        <button id="na-advanced-save-file" class="naComponentEditor__Button naCET__HasIcon" type="button" disabled><span class="naCET__Icon" data-na-icon="SaveFile" aria-hidden="true"></span><span class="naCET__BtnLabel">Save file + backup</span></button>
                     </div>
                 </div>
                 <p class="naAdvanced__Notice">Edits affect the entire queried model, including nested and unused definitions. Row Save and Delete are undoable in SketchUp. Save file writes all current model changes to disk and keeps an original backup.</p>
@@ -496,16 +516,16 @@
                 <div class="naAdvanced__Workspace">
                     <div class="naAdvanced__Inventory">
                         <div class="naAdvanced__Actions">
-                            <button id="na-advanced-tags" class="naComponentEditor__Button" type="button" aria-pressed="true">Tags</button>
-                            <button id="na-advanced-materials" class="naComponentEditor__Button" type="button" aria-pressed="false">Materials</button>
+                            <button id="na-advanced-tags" class="naComponentEditor__Button naCET__HasIcon" type="button" aria-pressed="true"><span class="naCET__Icon" data-na-icon="Tags" aria-hidden="true"></span><span class="naCET__BtnLabel">Tags</span></button>
+                            <button id="na-advanced-materials" class="naComponentEditor__Button naCET__HasIcon" type="button" aria-pressed="false"><span class="naCET__Icon" data-na-icon="Materials" aria-hidden="true"></span><span class="naCET__BtnLabel">Materials</span></button>
                             <input id="na-advanced-filter" type="search" placeholder="Filter names…" aria-label="Filter tags or materials">
-                            <button id="na-advanced-edit" class="naComponentEditor__Button" type="button" disabled>Edit list →</button>
+                            <button id="na-advanced-edit" class="naComponentEditor__Button naCET__HasIcon" type="button" disabled><span class="naCET__Icon" data-na-icon="Edit" aria-hidden="true"></span><span class="naCET__BtnLabel">Edit list</span></button>
                         </div>
                         <div id="na-advanced-list" class="naAdvanced__List"><p class="naAdvanced__Empty">Run a query to list every tag and material in this model.</p></div>
                         <details id="na-advanced-breakdown"><summary>Model contents breakdown</summary><div id="na-advanced-contents"></div></details>
                     </div>
                     <aside id="na-advanced-editor" class="naAdvanced__Editor" hidden aria-label="Resource editor">
-                        <div class="naAdvanced__Heading"><h3 id="na-advanced-editor-title">Tags editor</h3><button id="na-advanced-close" class="naComponentEditor__Button" type="button">Close</button></div>
+                        <div class="naAdvanced__Heading"><h3 id="na-advanced-editor-title">Tags editor</h3><button id="na-advanced-close" class="naComponentEditor__Button naCET__HasIcon" type="button"><span class="naCET__Icon" data-na-icon="Close" aria-hidden="true"></span><span class="naCET__BtnLabel">Close</span></button></div>
                         <p id="na-advanced-editor-help">Delete moves every entity on that tag to Untagged. The default tag is protected.</p>
                         <div id="na-advanced-edit-list"></div>
                     </aside>
@@ -523,6 +543,7 @@
 
     <!-- REGION | Scripts ---------------------------------------------------- -->
     <script src="Na__ComponentEditorTools__UiBridge__.js"></script>
+    <script src="Na__ComponentEditorTools__UiIcons__.js"></script>
     <script src="Na__ComponentEditorTools__GeometryClipboard__.js"></script>
     <script src="Na__ComponentEditorTools__Tab__Overview__.js"></script>
     <script src="Na__ComponentEditorTools__Tab__Attributes__.js"></script>
@@ -530,6 +551,8 @@
     <script src="Na__ComponentEditorTools__Tab__Export__.js"></script>
     <script src="Na__ComponentEditorTools__Tab__Settings__.js"></script>
     <script src="Na__ComponentEditorTools__Tab__Gallery__.js"></script>
+    <script src="Na__ComponentEditorTools__Gallery__Landing__.js"></script>
+    <script src="Na__ComponentEditorTools__Gallery__FilterPanel__.js"></script>
     <script src="Na__ComponentEditorTools__Tab__Index__.js"></script>
     <script src="Na__ComponentEditorTools__Tab__Advanced__.js"></script>
     <script src="Na__ComponentEditorTools__TabRouter__.js"></script>

@@ -18,6 +18,23 @@ never to be any.
 
 
 # ---------------------------------------------------------
+### Vale Lantern Importer - Version 1.7.2 - 10-Dec-2026
+#### FEATURE - Interactive ValeVision Roof Vent Rigs (`ADR__RoofVentFixture__*`, `MOD001`, `ROT001`, `PIV001/002`, `MCH__*`)
+
+Structures each placed roof vent carrying `GroupInteraction` (Lantern Designer payload schema `1.4.0+`) as a complete ValeVision-ready `ADR` assembly inside `08__RoofVents`, while keeping 100% backward compatibility with older `1.3.1` payloads.
+
+- **VentInteractionBuilder (`05__Assembly/Na__ValeLantern__Importer__VentInteractionBuilder__.rb`, registered in `NA_MODULE_CHAIN`):**
+  - Builds each interactive vent `PartGroup` as `ADR__RoofVentFixture__{Side}__{Index}` (`Layer0`, stamped `RecordType = "ValeLanternPartGroup"` + `GroupAttributes` so `LanternReloader` sweeps orphaned definitions cleanly on reload).
+  - Routes `fixedKerb` (and fallback) parts into `Kerb__Stationary` (`Sketchup::Group` on `Layer0`, identity transform) and `movingSash` parts into `MOD001__ROT__{AngleToken}-Deg__RoofVentSash` (`Sketchup::Group` on `Na__Door__Closed`, identity transform), preserving every child part's `VGH__27..32` tag and local `Transform`.
+  - Builds `ROT001__RotationPoint__RoofVentHingeCentre` as a right-handed `Sketchup::Group` (`det = +1`) on `Layer0` (`Geom::Transformation.axes(HingePivot, DownSlopeUnit, OutwardNormalUnit, HingeAxisUnit)`), drawing its hinge axis rod, three `+-50 mm` crosshairs, and 12-segment `250 mm` outward skyward swing arc with V-arrowhead as internal `Sketchup::Edge` entities tagged `02__DoorHelpers__RotationPivots` (`Dash`, `[255, 0, 0]`) and painted `MTE201__LineColour__Red`.
+  - When `GroupInteraction['Mechanism']` is present, builds `PIV001__Mechanism__TrunnionBasis` (`Layer0`, `Geom::Transformation.axes(TrunnionPivot, AxisT, BasisU, BasisV)`, `+-30 mm` 3-axis red crosshair) and `PIV002__Mechanism__ClevisClosed` (`Layer0`, `Geom::Transformation.translation(ClevisClosed)`, `+-25 mm` 3-axis red crosshair).
+  - Wraps each `mechanism` part (`MCH__ETR__*` / `MCH__MAN__*`) in its own direct child `Sketchup::Group` inside `ADR`, tagged `Na__Door__Closed`, transformed to `canon_tr` (`MechCanonicalTransform`), with the part `ComponentInstance` placed at `canon_tr.inverse * part_closed_tr` (`0.000000 mm` world parity) and `mch_group.hidden = true` when `HiddenClosedRuntime == true` (hiding the 15 retracted push-chain links in SketchUp at `0 deg` while keeping them force-exportable into both Mesh and Linework GLBs via `DoorObjectHandling` v2.16.6).
+- **Config, ConfigLoader, TagManager, DataLibBridge, MeshBuilder (`ConfigVersion: 1.7.2`):**
+  - Added `Na__ValeLantern__Importer__Config__RoofVentInteraction` config block and typed `ConfigLoader` accessors with zero hardcoded magic numbers.
+  - Added `TagManager.na_ensure_named_tag`, `DataLibBridge` `[255, 0, 0]` fallback for `MTE201__LineColour__Red`, and optional `override_transformation` on `MeshBuilder.na_place_instance`.
+
+
+# ---------------------------------------------------------
 ### Vale Lantern Importer - Version 1.7.1 - 08-Dec-2026
 #### FEATURE - Roof Vents from the Detail Library: Per-Face Materials, Face Winding, SSOT Names and Edge Palette
 
