@@ -42,17 +42,18 @@
             var cam = d.getElementById('Na__Notepad__Capture__CameraButton');
             var obj = d.getElementById('Na__Notepad__Capture__ObjectButton');
             var buttons = Array.prototype.slice.call(toolbar.querySelectorAll('button'));
-            var save = buttons.filter(function (b) { return /Save Notes/i.test(b.textContent); })[0];
+            var save = d.getElementById('Na__Notepad__Button__SaveNotes');
 
             ok('capture script loaded, nothing failed for it', (NS.Boot.failed || []).every(function (f) { return String(f).indexOf('AgentCapture') < 0; }), JSON.stringify(NS.Boot.failed));
             ok('both buttons in the Notes toolbar', !!cam && !!obj && toolbar.contains(cam) && toolbar.contains(obj));
             ok('house button class', cam.classList.contains('na-notepad__button') && obj.classList.contains('na-notepad__button'));
-            ok('Save Notes present', !!save);
+            ok('Save Notes present', !!save && save.getAttribute('aria-label') === 'Save Notes' && save.textContent === 'Save');
+            ok('every toolbar icon loaded', buttons.every(function (b) { var i = b.querySelector('img'); return i && i.complete && i.naturalWidth > 0; }), buttons.map(function (b) { var i = b.querySelector('img'); return i ? i.getAttribute('src') + ':' + i.naturalWidth : 'none'; }).join(' '));
             var rc = cam.getBoundingClientRect(), ro = obj.getBoundingClientRect(), rs = save.getBoundingClientRect(), rt = toolbar.getBoundingClientRect();
             ok('buttons sit before Save Notes', rc.right <= ro.left + 1 && ro.right <= rs.left + 1, [rc.left, ro.left, rs.left].join(','));
             ok('Save Notes on the right edge', Math.abs(rs.right - rt.right) < 24, rs.right + ' vs ' + rt.right);
             ok('buttons on one row with Save Notes', Math.abs(rc.top - rs.top) < 4 && Math.abs(ro.top - rs.top) < 4);
-            ok('capture CSS applied (8px gap)', w.getComputedStyle(d.getElementById('Na__Notepad__Capture__Buttons')).columnGap === '8px');
+            ok('capture CSS applied (4px gap between tiles, 1.0.8)', w.getComputedStyle(d.getElementById('Na__Notepad__Capture__Buttons')).columnGap === '4px');
 
             // Put the caret mid-note, then move focus away, as Adam clicking a button does.
             ed.setText('Line one\nLine two\nLine three');

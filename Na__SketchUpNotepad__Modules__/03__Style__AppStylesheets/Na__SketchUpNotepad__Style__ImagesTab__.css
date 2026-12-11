@@ -4,8 +4,8 @@
 
    FILE       : Na__SketchUpNotepad__Style__ImagesTab__.css
    AUTHOR     : Adam Noble / Noble Architecture
-   PURPOSE    : The Images tab: its bar, the remove confirm strip and the grid
-                of picture cards
+   PURPOSE    : The Images tab: the grid of picture cards, and at its foot the
+                remove confirm strip and the bar (1.0.8)
    CREATED    : 10-Dec-2026
 
    - Scoped to .Na__Notepad__Images__*, so nothing here reaches the note.
@@ -19,8 +19,7 @@
 .Na__Notepad__Images__Panel {
     display        : flex;
     flex-direction : column;
-    min-height     : 0;
-    padding-bottom : 6px;
+    min-height     : 0;                                     /* 1.0.8: no bottom padding, the bar sits on the foot as the other tabs' do */
 }
 
 .Na__Notepad__Images__Panel[hidden] {
@@ -32,41 +31,37 @@
 
 /* REGION | Bar and Buttons --------------------------------------------------- */
 
+/* 1.0.8: the confirm strip and the bar ride at the foot of the tab, like the
+   Notepad and View & Share bars (Adam, 11-Dec-2026). The panel scrolls: with few
+   pictures the foot is pushed down by margin-top auto, with many it sticks to the
+   bottom while the grid scrolls under it. CORE's na-notepad__toolbar and
+   na-notepad__button--tile give the look. */
+.Na__Notepad__Images__Foot {
+    position   : sticky;
+    bottom     : 0;
+    z-index    : 2;
+    margin-top : auto;
+    padding-top: 10px;
+    background : var(--na-background, #f8f8f8);
+}
+
 .Na__Notepad__Images__Bar {
-    position         : sticky;
-    top              : 0;
-    z-index          : 2;
-    display          : flex;
-    flex-wrap        : wrap;
-    align-items      : center;
-    gap              : 8px;
-    padding          : 0 0 10px 0;
-    background       : var(--na-background, #f8f8f8);
+    margin-top : 0;
 }
 
 .Na__Notepad__Images__Button {
-    margin-top  : 0;                                        /* CORE's .na-notepad__button gives the look */
     white-space : nowrap;
 }
 
-.Na__Notepad__Images__Button--quiet {
-    background : var(--na-surface, #ffffff);
-    color      : var(--na-primary, #787369);
-    box-shadow : inset 0 0 0 1px var(--na-border-color, #d0d0d0);
-}
-
-.Na__Notepad__Images__Button--quiet:hover {
-    background : var(--na-surface, #ffffff);
-    color      : var(--na-primary-hover, #555041);
-    box-shadow : inset 0 0 0 1px var(--na-primary, #787369), 0 2px 4px rgba(0, 0, 0, 0.1);
-}
-
 .Na__Notepad__Images__Button--danger {
-    background : var(--na-error-color, #a33b2b);
+    color        : var(--na-error-color, #a33b2b);
+    border-color : #e3c2bb;
 }
 
 .Na__Notepad__Images__Button--danger:hover {
-    background : #7f2c20;
+    color        : #ffffff;
+    background   : var(--na-error-color, #a33b2b);
+    border-color : var(--na-error-color, #a33b2b);
 }
 
 .Na__Notepad__Images__Panel[data-na-busy] .Na__Notepad__Images__Button:disabled {
@@ -94,7 +89,7 @@
     flex-wrap     : wrap;
     align-items   : center;
     gap           : 8px;
-    margin        : 0 0 10px 0;
+    margin        : 0 0 6px 0;
     padding       : 8px 10px;
     background    : #fbf1ef;
     border        : 1px solid #e3c2bb;

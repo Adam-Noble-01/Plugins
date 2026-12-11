@@ -30,6 +30,27 @@ anything here waits for an agent, so Send reaches an agent on its next SketchUp 
 # VERSION HISTORY
 # =============================================================================
 
+## Version 0.1.20 - 11-Dec-2026 - Copy for Agent: No Thread, No Reply Footer
+
+### Asked For
+Adam, 11-Dec-2026, on the Notepad's object block: *"we removed the agent reporting in there becuase it wastes time and
+tool calls with the agent ... jusst stick to reporting sketchup data efficiently"*; then, of this footer: *"Yes, strip
+it"*.
+
+### What Changed
+- **The footer** (`NamingStandards__.json`, `handoff.footer`) no longer tells the agent to read the inbox or reply in
+  the thread. It now reads: "The ids are persistent ids for the Na SketchUp MCP (entity_get, selection_set,
+  entity_query)."
+- **No thread lines** in the Copy for Agent text: removed from the Ruby copy (`CopyForAgent__.rb`, the right-click
+  item and the key, with `na_thread_lines` and `NA_THREAD_TAIL`) and from the page's copy (`AgentHandoff__.js`).
+- **Kept:** the header, the model line, each object's id, type, path, tag and size, its standard name, its flag and
+  its last change.
+- **Tests:** a new core check says the copied text has no Thread, inbox, reply or agent_outliner. It caught a
+  deliberate fault, a messaging footer. Core suite 334 of 334; Store 42 of 42.
+
+### Not Yet Tested Inside SketchUp
+The right-click Copy for Agent and the page's copy button, pasted into a chat.
+
 ## Version 0.1.19 - 02-Dec-2026 - Copy for Agent in SketchUp's Right-Click Menu, and a Key You Bind
 
 ### Asked For

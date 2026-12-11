@@ -100,9 +100,9 @@ loaded = report.select { |r| r[0] == :loaded }.map { |r| r[1] }
 check('1 Constants, ModelNotes, DialogManager loaded', loaded.length == 3)
 check('1 a file not built yet is skipped quietly', report.any? { |r| r[0] == :skipped && r[1].include?('NotBuilt') })
 real_list = File.read(main)[/NA_LOAD_MANIFEST = \[(.*?)\]/m, 1].to_s.scan(/'([^']+\.rb)'/).flatten
-contract  = %w[AppData__Constants AppUtils__JsonHouseStyle AppUtils__Clipboard AppCore__ModelNotes AppCore__DialogManager SpellCheck__Main ImageStore__Encoder ImageStore__Main ViewAndShare__Main AgentCapture__Main LibraryAsset__Main]
+contract  = %w[AppData__Constants AppUtils__JsonHouseStyle AppUtils__Clipboard AppCore__ModelNotes AppCore__DialogManager SpellCheck__Main ImageStore__Encoder ImageStore__Main ViewAndShare__Main AgentCapture__Main LibraryAsset__Main ImageLink__Main]
 check('1 the real manifest lists every Ruby file in the contract, in order', real_list.map { |f| f[/SketchUpNotepad__(.+)__\.rb/, 1] } == contract)
-check('1 the real system list matches the contract', DM::NA_SYSTEM_MODULES.sort == %i[Na__Clipboard Na__ImageEncoder Na__SpellCheck Na__ImageStore Na__ViewAndShare Na__AgentCapture Na__LibraryAsset].sort)
+check('1 the real system list matches the contract', DM::NA_SYSTEM_MODULES.sort == %i[Na__Clipboard Na__ImageEncoder Na__SpellCheck Na__ImageStore Na__ViewAndShare Na__AgentCapture Na__LibraryAsset Na__ImageLink].sort)
 
 # Two fake systems stand in for the real ones: one works, one raises everywhere
 module Na__SketchUpNotepad
@@ -119,7 +119,7 @@ DM.send(:remove_const, :NA_SYSTEM_MODULES)
 DM.const_set(:NA_SYSTEM_MODULES, %i[Na__FakeBroken Na__FakeGood].freeze)
 
 # ---- 2. Constants ----------------------------------------------------------------------
-check('2 version 1.0.3 under both names', AD::NA_VERSION == '1.0.3' && AD::VERSION == '1.0.3')
+check('2 version 1.0.8 under both names', AD::NA_VERSION == '1.0.8' && AD::VERSION == '1.0.8')
 check('2 modules root resolved from the file', File.basename(AD::NA_PATH_MODULES_ROOT) == 'Na__SketchUpNotepad__Modules__')
 check('2 UiLayout exists', File.exist?(AD::NA_PATH_UI_LAYOUT))
 check('2 1.0.0 keys kept', AD::NA_NOTES_DICTIONARY == 'na_notebook_dictionary' && AD::NA_NOTES_KEY == 'notes' && AD::NA_DIALOG_TITLE == 'Noble Architecture | Notepad' && AD::NA_PREFERENCES_KEY == 'com.noble-architecture.notepad')

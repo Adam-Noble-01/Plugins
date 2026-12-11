@@ -22,7 +22,8 @@
         <button type="button" id="naImageViewer_btnChoose" class="naImageViewer__Btn naImageViewer__Btn--primary naImageViewer__Tile" title="Select a folder of photos" aria-label="Select Folder" onclick="window.location='skp:choose_folder@'; return false;"><span class="naImageViewer__TileIcon">{{ICON:Icon__NaAdminMenu__ProjectManager__}}</span><span class="naImageViewer__TileLabel">Folder</span></button>
         <button type="button" data-toolset-open="view" class="naImageViewer__Btn naImageViewer__Tile naImageViewer__Tile--opens" title="View tools: fit, fill, zoom, rotate and full screen" aria-label="View" aria-expanded="false"><span class="naImageViewer__TileIcon">{{ICON:Icon__ImageViewer__View__}}</span><span class="naImageViewer__TileLabel">View</span></button>
         <button type="button" data-toolset-open="measure" class="naImageViewer__Btn naImageViewer__Tile naImageViewer__Tile--opens" title="Measuring tools: dimensions, reference, count and angle" aria-label="Measure" aria-expanded="false"><span class="naImageViewer__TileIcon">{{ICON:Icon__ImageViewer__Tape__}}</span><span class="naImageViewer__TileLabel">Measure</span></button>
-        <button type="button" id="naImageViewer_btnMarkup" class="naImageViewer__Btn naImageViewer__Tile" title="Markup: highlight, draw and erase on the photo. Marks are kept in the SketchUp model." aria-label="Markup"><span class="naImageViewer__TileIcon">{{ICON:Icon__ImageViewer__Markup__}}</span><span class="naImageViewer__TileLabel">Markup</span></button>
+        <button type="button" id="naImageViewer_btnMarkup" class="naImageViewer__Btn naImageViewer__Tile" title="Markup (M): highlight, draw and erase on the photo. Marks are kept in the SketchUp model." aria-label="Markup"><span class="naImageViewer__TileIcon">{{ICON:Icon__ImageViewer__Markup__}}</span><span class="naImageViewer__TileLabel">Markup</span></button>
+        <button type="button" id="naImageViewer_btnCapture" class="naImageViewer__Btn naImageViewer__Tile" title="Capture Viewport &amp; Markup: the SketchUp view as a picture, ready to mark up. Kept in the SketchUp model." aria-label="Capture Viewport and Markup"><span class="naImageViewer__TileIcon">{{ICON:Icon__ImageViewer__CaptureViewport__}}</span><span class="naImageViewer__TileLabel">Capture</span></button>
       </div>
 
       <div class="naImageViewer__ToolRow" data-toolset="view">
@@ -75,7 +76,16 @@
     <!-- Main: thumbnails + canvas viewer -->
     <div class="naImageViewer__Main">
 
-      <div class="naImageViewer__Thumbs" id="naImageViewer_thumbs"></div>
+      <!-- The left bar: two galleries, the folder's photos and this model's viewport
+           captures. Each tab shows its count; the list below shows the open one's pictures. -->
+      <div class="naImageViewer__SideBar" id="naImageViewer_sideBar">
+        <div class="naImageViewer__GalleryTabs" id="naImageViewer_galleryTabs" role="tablist" aria-label="Galleries">
+          <button type="button" id="naImageViewer_tabPhotos" class="naImageViewer__GalleryTab naImageViewer__GalleryTab--active" role="tab" aria-selected="true" aria-controls="naImageViewer_thumbs" data-gallery="photos" title="Photos: the pictures in the chosen folder"><span class="naImageViewer__GalleryTabIcon">{{ICON:Icon__ImageViewer__GalleryPhotos__}}</span><span class="naImageViewer__GalleryTabLabel">Photos</span><span class="naImageViewer__GalleryTabCount" id="naImageViewer_countPhotos">0</span></button>
+          <button type="button" id="naImageViewer_tabCaptures" class="naImageViewer__GalleryTab" role="tab" aria-selected="false" aria-controls="naImageViewer_thumbs" data-gallery="captures" title="Captures: viewport captures kept in this SketchUp model"><span class="naImageViewer__GalleryTabIcon">{{ICON:Icon__ImageViewer__GalleryCaptures__}}</span><span class="naImageViewer__GalleryTabLabel">Captures</span><span class="naImageViewer__GalleryTabCount" id="naImageViewer_countCaptures">0</span></button>
+        </div>
+        <div class="naImageViewer__ThumbsEmpty" id="naImageViewer_galleryEmpty" hidden></div>
+        <div class="naImageViewer__Thumbs" id="naImageViewer_thumbs"></div>
+      </div>
 
       <!-- Fold the thumbnails away for more photo; open by default, remembered -->
       <button type="button" class="naImageViewer__ThumbsFold" id="naImageViewer_thumbsFold" title="Hide the thumbnails" aria-label="Hide the thumbnails" aria-controls="naImageViewer_thumbs" aria-expanded="true"><svg viewBox="0 0 10 16" width="8" height="13" aria-hidden="true"><polyline points="7 2 2 8 7 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -114,7 +124,7 @@
                 <svg viewBox="0 0 8 16" width="8" height="16" aria-hidden="true"><g fill="currentColor"><circle cx="2" cy="3" r="1.2"/><circle cx="6" cy="3" r="1.2"/><circle cx="2" cy="8" r="1.2"/><circle cx="6" cy="8" r="1.2"/><circle cx="2" cy="13" r="1.2"/><circle cx="6" cy="13" r="1.2"/></g></svg>
               </span>
 
-              <button type="button" id="naImageViewer_markupPen" class="naImageViewer__MarkupTool" title="Pen (P). Click again for colours and sizes." aria-label="Pen" aria-pressed="false">
+              <button type="button" id="naImageViewer_markupPen" class="naImageViewer__MarkupTool" title="Pen (P). Hold Shift for a straight line. Click again for colours and sizes." aria-label="Pen" aria-pressed="false">
                 <svg class="naImageViewer__MarkupSvg" viewBox="0 0 24 24" aria-hidden="true">
                   <path class="naImageViewer__MarkupBarOutline" d="M3.5 21.2h11"/>
                   <path class="naImageViewer__MarkupPenBar" d="M3.5 21.2h11"/>
@@ -123,7 +133,7 @@
                 </svg>
               </button>
 
-              <button type="button" id="naImageViewer_markupHl" class="naImageViewer__MarkupTool" title="Highlighter (H). Click again for colours and sizes." aria-label="Highlighter" aria-pressed="false">
+              <button type="button" id="naImageViewer_markupHl" class="naImageViewer__MarkupTool" title="Highlighter (H). Hold Shift for a straight line. Click again for colours and sizes." aria-label="Highlighter" aria-pressed="false">
                 <svg class="naImageViewer__MarkupSvg" viewBox="0 0 24 24" aria-hidden="true">
                   <path class="naImageViewer__MarkupBarOutline" d="M3.5 21.4h13"/>
                   <path class="naImageViewer__MarkupHlBar" d="M3.5 21.4h13"/>
@@ -131,6 +141,17 @@
                   <path class="naImageViewer__MarkupHlFill" d="M7.8 10.5l4.5 4.5-2.12 2.12-4.5-4.5z"/>
                 </svg>
               </button>
+
+              <button type="button" id="naImageViewer_markupAnnotation" class="naImageViewer__MarkupTool" title="Annotation (A): click the point, then where the note goes. Click again for its options." aria-label="Annotation" aria-pressed="false">
+                <svg class="naImageViewer__MarkupSvg" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle class="naImageViewer__MarkupAnEnd" cx="5.2" cy="18.3" r="2.3"/>
+                  <path class="naImageViewer__MarkupLine" d="M7.5 18.3h1.3c2.6 0 2.4-9.8 5-9.8h1"/>
+                  <path class="naImageViewer__MarkupLine" d="M16.6 8.5h4.6M16.6 12.4h3.2"/>
+                </svg>
+              </button>
+
+              <!-- The Polygon tool's place (WORKER__VectorPolygons puts its button here through registerTool) -->
+              <span class="naImageViewer__MarkupSlot" id="naImageViewer_markupSlotVector"></span>
 
               <button type="button" id="naImageViewer_markupEraser" class="naImageViewer__MarkupTool" title="Eraser (E). Click again for what it takes and its size." aria-label="Eraser" aria-pressed="false">
                 <svg class="naImageViewer__MarkupSvg" viewBox="0 0 24 24" aria-hidden="true">
@@ -184,6 +205,22 @@
         <!-- Status bar -->
         <div class="naImageViewer__StatusBar">
           <div class="naImageViewer__StatusText" id="naImageViewer_meta">No folder selected</div>
+          <button id="naImageViewer_btnSnapshotNotepad" class="naImageViewer__Btn" title="Snapshot to Notepad: what you see now (zoom, dimensions, marks) baked into a picture in the SketchUp Notepad"><span class="naImageViewer__BtnLong">Snapshot to Notepad</span><span class="naImageViewer__BtnShort">Snapshot</span></button>
+          <button id="naImageViewer_btnSendNotepad" class="naImageViewer__Btn" title="Send to Notepad: this photo into the SketchUp Notepad at its cursor; with marks, the marked-up picture"><span class="naImageViewer__BtnLong">Send to Notepad</span><span class="naImageViewer__BtnShort">Send Photo</span></button>
+          <!-- Captures only (CaptureGallery.js shows them): the whole capture with its marks to the Notepad, and delete -->
+          <!-- Adam's order: [Snapshot to Notepad] [Send to Notepad] | Capture New [Clip] | [Delete] [Save Image] [Reveal] [Copy Path] -->
+          <button id="naImageViewer_btnSendCapture" class="naImageViewer__Btn naImageViewer__Btn--withIcon" title="Send to Notepad: this capture with all its marks, full size, into the SketchUp Notepad at its cursor. The capture stays here, still editable." hidden><span class="naImageViewer__BtnIcon">{{ICON:Icon__ImageViewer__SendToNotepad__}}</span><span class="naImageViewer__BtnLong">Send to Notepad</span><span class="naImageViewer__BtnShort">Send</span></button>
+          <!-- Capture New (0.9.57, Adam 11-Dec-2026): between its own two dividers, in both galleries; the same
+               capture as the Capture tile and the Capture New Markup shortcut. CaptureGallery.js hides a divider
+               whose group has nothing showing -->
+          <span class="naImageViewer__ToolbarDivider naImageViewer__StatusDivider" data-na-status-divider></span>
+          <button id="naImageViewer_btnCaptureNew" class="naImageViewer__Btn naImageViewer__Btn--withIcon" title="Capture New: take the SketchUp view as a new capture and open it with the Markup pen ready. The command Image Viewer: Capture New Markup (Extensions, Na__Noble3dModellingTools) does the same from SketchUp, and a shortcut can be bound to it in Window &gt; Preferences &gt; Shortcuts" aria-label="Capture New"><span class="naImageViewer__BtnIcon">{{ICON:Icon__ImageViewer__CaptureViewport__}}</span><span class="naImageViewer__BtnLong">Capture New</span><span class="naImageViewer__BtnShort">Capture</span></button>
+          <!-- Clip (contract 4.10, 0.9.56): after Capture New, as both make a new capture (MANAGER, board post 21); Photos
+               only (CaptureGallery.js hides it in Captures). Adam: "whatever your
+               zoomed in on here is cropped and passed as a image to the new markup tab, then navigate the menu to it" -->
+          <button id="naImageViewer_btnClip" class="naImageViewer__Btn naImageViewer__Btn--withIcon" title="Clip: the part of the photo you see now, at the photo's own pixels with its marks, as a new capture, opened in Captures with the Markup pen ready (one undo step in SketchUp)" aria-label="Clip"><span class="naImageViewer__BtnIcon">{{ICON:Icon__ImageViewer__ClipView__}}</span>Clip</button>
+          <span class="naImageViewer__ToolbarDivider naImageViewer__StatusDivider" data-na-status-divider></span>
+          <button id="naImageViewer_btnDeleteCapture" class="naImageViewer__Btn naImageViewer__Btn--withIcon" title="Delete this capture and its marks from the model (one undo step in SketchUp)" hidden><span class="naImageViewer__BtnIcon">{{ICON:Icon__ImageViewer__Delete__}}</span>Delete</button>
           <button id="naImageViewer_btnSaveImage" class="naImageViewer__Btn" title="Save Image (Ctrl+S): this photo with its dimensions and marks, full size, beside the original as name__DimensionsAdded__.ext">Save Image</button>
           <button id="naImageViewer_btnReveal" class="naImageViewer__Btn" title="Reveal in file explorer">Reveal</button>
           <button id="naImageViewer_btnCopy"   class="naImageViewer__Btn" title="Copy file path to clipboard">Copy Path</button>
@@ -333,6 +370,12 @@
     {{MARKUP_SCRIPT}}
   </script>
 
+  <!-- NA-JOB 11-Dec-2026 | WORKER__VectorPolygons | start: polygons, after Markup so its pill's slot and registerTool are there -->
+  <script>
+    {{VECTOR_TOOL_SCRIPT}}
+  </script>
+  <!-- NA-JOB 11-Dec-2026 | WORKER__VectorPolygons | end -->
+
   <script>
     {{MEASUREMENT_SCRIPT}}
   </script>
@@ -351,6 +394,25 @@
 
   <script>
     {{COUNT_TOOL_SCRIPT}}
+  </script>
+
+  <script>
+    {{NOTEPAD_LINK_SCRIPT}}
+  </script>
+
+  <!-- Viewport captures (0.9.56): after the Notepad link, whose answers it passes on -->
+  <script>
+    {{CAPTURE_GALLERY_SCRIPT}}
+  </script>
+
+  <!-- The capture animation's page half (0.9.57): inert until Ruby calls it -->
+  <script>
+    {{CAPTURE_FLIGHT_SCRIPT}}
+  </script>
+
+  <!-- The card menu (contract 4.8): last, so every button it presses exists -->
+  <script>
+    {{CARD_MENU_SCRIPT}}
   </script>
 
 </body>

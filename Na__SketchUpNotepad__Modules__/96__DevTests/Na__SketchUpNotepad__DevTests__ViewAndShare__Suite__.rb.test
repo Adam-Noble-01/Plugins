@@ -1,4 +1,4 @@
-# NA SKETCHUP NOTEPAD - DEV TESTS - VIEW AND SHARE (offline Ruby suite, 36 checks)
+# NA SKETCHUP NOTEPAD - DEV TESTS - VIEW AND SHARE (offline Ruby suite, 42 checks)
 # Run from the plugin skill folder (never named .rb: Reload Plugin Data would load it):
 #   python scripts/su_ruby.py run "<this file>" --modules-root "<Plugins>/Na__SketchUpNotepad__Modules__" --log "<your own log path>"
 # Needs Microsoft Edge (the bake is real). Runs on SketchUp 2026's Ruby 3.2.2 (2027's 3.4 does not boot offline).
@@ -115,6 +115,10 @@ check('statuses go through CallJs to Share.onStatus', Na__SketchUpNotepad::Na__D
 check('finished sequence frees the button', st['busy'] == false)
 check('missing image named in the status', st['message'].include?('Image-03'))
 check('Win+V hint in the status', st['message'].include?('Win+V'))
+check('1.0.8 toast words: a warning title, the full words as detail', st['title'] == 'Copied, with a warning' && st['detail'].to_s.include?('Image-03'))
+cb.log.clear
+dlg.callbacks['Na__Notepad__Share__CopyAll'].call(nil, JSON.generate({ text: 'just text', images: [] })); UI.run_timers
+check('1.0.8 toast words: a clean copy is Copied, with Win+V in the detail', dlg.last_status['title'] == 'Copied' && dlg.last_status['detail'].to_s.include?('Win+V'))
 cb.log.clear; cb.instance_variable_set(:@history, false)
 dlg.callbacks['Na__Notepad__Share__CopyAll'].call(nil, JSON.generate({ text: 'just text', images: [] })); UI.run_timers
 check('history off is said in the status', dlg.last_status['message'].include?('Clipboard history is OFF') && dlg.last_status['kind'] == 'error')
@@ -126,6 +130,9 @@ check('a failed sequence reports its reason', dlg.last_status['kind'] == 'error'
 cb.yield_result = nil
 dlg.callbacks['Na__Notepad__Share__CopyAll'].call(nil, JSON.generate({ text: '  ', images: [] }))
 check('empty note refused', dlg.last_status['message'].start_with?('Nothing to copy'))
+check('1.0.8 toast words: Nothing to copy, The note is empty.', dlg.last_status['title'] == 'Nothing to copy' && dlg.last_status['detail'] == 'The note is empty.')
+check('1.0.8 a held clipboard in plain words', S.na_clipboard_reason('Exception calling "SetDataObject" with "4" argument(s): "Requested Clipboard operation did not succeed."') == 'Another app was holding the clipboard. Try again in a moment.')
+check('1.0.8 any other reason kept, cut to 160', S.na_clipboard_reason('x' * 300).length == 160 && S.na_clipboard_reason('Disk full') == 'Disk full')
 
 # ---- Bake to PDF (real Edge) ------------------------------------------------------
 body = %(<h2>VALE ORANGERY 9/10</h2><p>Front:</p><figure><img src="file:///Na__NotepadImage/IMG_0a1b2c3d" alt=""><figcaption>Image-01</figcaption></figure>) +
@@ -169,6 +176,7 @@ check('the PDF exists with a %PDF signature', File.file?(pdf) && File.binread(pd
 check('the PDF holds two images', File.file?(pdf) && File.binread(pdf).scan(%r{/Subtype\s*/Image}).length >= 2)
 check('path copied to the clipboard', cb.log.include?([:text, pdf]))
 check('final status says the path was copied', st['message'].start_with?('PDF baked, path copied'))
+check('1.0.8 toast words: PDF baked, Its path is on the clipboard.', st['title'] == 'PDF baked' && st['detail'] == 'Its path is on the clipboard.')
 check('the bake profile folder was deleted', !profile.nil? && !File.exist?(profile))
 check('temp HTML and log removed', Dir.glob(File.join(OUT, '02__AppCache__BakedPdfs', '*.{html,log}')).empty?)
 puts "      PDF: #{pdf} (#{File.file?(pdf) ? File.size(pdf) : 0} bytes)"

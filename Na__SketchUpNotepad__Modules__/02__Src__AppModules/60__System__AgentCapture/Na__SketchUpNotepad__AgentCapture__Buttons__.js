@@ -5,12 +5,13 @@
 // FILE       : Na__SketchUpNotepad__AgentCapture__Buttons__.js
 // AUTHOR     : Adam Noble / Noble Architecture
 // PURPOSE    : The Capture Camera and Copy Object for Agents buttons on the
-//              Notes toolbar, and the same two actions in the app's own
+//              Notes toolbar (shown as Camera and Objects with the cards'
+//              icons, 1.0.6), and the same two actions in the app's own
 //              right-click menu
 //
 // DESCRIPTION:
 // - Adam, 10-Dec-2026: the camera "and or scene name and details as an agent
-//   readable codeblock", and the selected objects' Agent Outliner text, both
+//   readable codeblock", and the selected objects' SketchUp data (1.0.4), both
 //   pasted "to the last cursor location in the notepad".
 // - A click asks Ruby (Na__Notepad__Capture__Camera / __Object); Ruby answers
 //   through Na__Notepad.Capture.onResult({ ok, kind, text, message }) and the
@@ -41,12 +42,15 @@
         Object     : 'Na__Notepad__Capture__ObjectButton'
     });
 
+    // Label: the menu item and the screen reader's name. Short: the button's one word (Adam, 11-Dec-2026: the long
+    // labels were "super awkward"). Icon: the card each one puts in the note, drawn at the tiles' weight (1.0.8).
     const Na__Capture__ACTIONS = Object.freeze({
-        camera : { Callback : 'Na__Notepad__Capture__Camera', Label : 'Capture Camera',         Tip : 'Put the camera and scene, as an agent-readable block, at the cursor' },
-        object : { Callback : 'Na__Notepad__Capture__Object', Label : 'Copy Object for Agents', Tip : 'Put the selected objects, as the Agent Outliner writes them, at the cursor' }
+        camera : { Callback : 'Na__Notepad__Capture__Camera', Label : 'Capture Camera',         Short : 'Camera',  Icon : 'Na__SketchUpNotepad__Icon__ButtonCamera__.svg',  Tip : 'Put the camera and scene, as an agent-readable block, at the cursor' },
+        object : { Callback : 'Na__Notepad__Capture__Object', Label : 'Copy Object for Agents', Short : 'Objects', Icon : 'Na__SketchUpNotepad__Icon__ButtonObjects__.svg', Tip : 'Put the selected objects\' ids, tags, sizes and origins at the cursor' }
     });
+    const Na__Capture__ICON_FOLDER    = '01__AppAssets__SketchUpNotepad/';          // <-- From the page, as the cards' icons
 
-    const Na__Capture__BUTTON_CLASS   = 'na-notepad__button Na__Notepad__Capture__Button';  // <-- CORE's house button look (Save Notes')
+    const Na__Capture__BUTTON_CLASS   = 'na-notepad__button na-notepad__button--tile Na__Notepad__Capture__Button';  // <-- CORE's tile (1.0.8), as Save's
     const Na__Capture__MENU_SECTION   = 'capture';
     const Na__Capture__MENU_ORDER     = 30;                                         // <-- SPELL's order: spelling 10, editing 20, CAPTURE 30, IMAGES 40
     const Na__Capture__BUSY_TIMEOUT_MS = 15000;                                     // <-- Unlocks a button if Ruby never answers
@@ -154,8 +158,17 @@
         button.type        = 'button';
         button.id          = id;
         button.className   = Na__Capture__BUTTON_CLASS;
-        button.textContent = action.Label;
-        button.title       = action.Tip;
+        button.title       = action.Label + '. ' + action.Tip;                  // <-- The tooltip keeps the full name
+        button.setAttribute('aria-label', action.Label);
+        const icon = document.createElement('img');
+        icon.className = 'na-notepad__button-icon';
+        icon.src       = Na__Capture__ICON_FOLDER + action.Icon;
+        icon.alt       = '';
+        const label = document.createElement('span');
+        label.className   = 'na-notepad__button-label';
+        label.textContent = action.Short;
+        button.appendChild(icon);
+        button.appendChild(label);
         button.addEventListener('mousedown', function (event) { event.preventDefault(); });   // <-- Keep the editor's caret and focus
         button.addEventListener('click', function () { Na__Capture.request(kind); });
         return button;

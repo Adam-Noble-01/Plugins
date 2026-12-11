@@ -1,0 +1,653 @@
+# Image Viewer Viewport Captures: the store, in SketchUp's own bundled Ruby (no
+# SketchUp: a model double that refuses any write outside an undo operation and
+# can undo the last step, and a view double whose write_image writes a real PNG).
+#
+# Run: python "<plugin skill>/scripts/su_ruby.py" run tests/capture_store.rb.test
+#  - the key every store keeps a capture's work under
+#  - the encoder: byte for byte, SHA-256, chunks, refusals
+#  - a capture lands in the model and the cache in one undo step, numbered
+#  - the cache is rebuilt byte for byte from the model; the 30-day purge
+#  - delete: one undo step through every store's Forget; an undo brings it back
+# Every file goes in a temp folder: never the plugin's own cache.
+Encoding.const_set(:UTF_8, Encoding.find('UTF-8')) unless Encoding.const_defined?(:UTF_8)
+Encoding.const_set(:BINARY, Encoding.find('ASCII-8BIT')) unless Encoding.const_defined?(:BINARY)
+Encoding.default_external = Encoding.find('UTF-8')
+require 'json'
+require 'zlib'
+require 'tmpdir'
+require 'fileutils'
+require 'digest'
+
+MODULE_DIR = File.expand_path('..', __dir__)
+
+$passes = 0
+$fails = 0
+def check(name, cond, detail = nil)
+  if cond
+    $passes += 1
+  else
+    $fails += 1
+    puts "FAIL  #{name}#{detail.nil? ? '' : '  ' + detail.inspect}"
+  end
+end
+
+def raises(klass = StandardError)
+  yield
+  nil
+rescue klass => e
+  e
+end
+
+# ----------------------------------------------------------------------------- doubles
+module UI
+  def self.start_timer(*_a); 1; end
+  def self.stop_timer(*_a); nil; end
+end
+
+class FakeDictionary
+  attr_reader :name, :h
+  def initialize(model, name); @model = model; @name = name; @h = {}; end
+  def [](k); @h[k]; end
+  def []=(k, v); @model.guard!; @h[k] = v; end
+  def delete_key(k); @model.guard!; @h.delete(k); end
+  def key?(k); @h.key?(k); end
+  def length; @h.length; end
+  def keys; @h.keys; end
+end
+
+class FakeDictionaries
+  def initialize(model); @model = model; end
+  def [](name); @model.dicts[name]; end
+  def delete(name); @model.guard!; @model.dicts.delete(name); end
+  def each(&block); @model.dicts.values.each(&block); end
+end
+
+# A model whose writes must sit inside an operation; each committed operation
+# keeps the state before it, so undo! puts it back as SketchUp's Undo would.
+class FakeModel
+  attr_reader :dicts, :operations, :aborted
+  attr_accessor :fail_on_write_number
+  def initialize; @dicts = {}; @operations = []; @open = nil; @aborted = 0; @undo = []; @writes = 0; @fail_on_write_number = nil; end
+  def guard!
+    raise 'write outside an undo operation' unless @open
+    @writes += 1
+    raise 'disk full' if @fail_on_write_number && @writes == @fail_on_write_number
+  end
+  def open?; !@open.nil?; end
+  def snapshot; @dicts.map { |n, d| [n, d.h.dup] }.to_h; end
+  def restore(snap)
+    @dicts = {}
+    snap.each { |n, h| d = FakeDictionary.new(self, n); h.each { |k, v| d.h[k] = v }; @dicts[n] = d }
+  end
+  def start_operation(name, _disable_ui = false, *)
+    raise 'operations cannot be nested' if @open
+    @open = name
+    @before = snapshot
+    @writes = 0
+    true
+  end
+  def commit_operation; raise 'no operation open' unless @open; @operations << @open; @undo << [@open, @before]; @open = nil; true; end
+  def abort_operation
+    raise 'abort_operation with no operation open would undo the last step' unless @open
+    restore(@before)
+    @open = nil
+    @aborted += 1
+    true
+  end
+  def undo!
+    name, before = @undo.pop
+    restore(before)
+    name
+  end
+  def set_attribute(dict, key, value)
+    guard!
+    (@dicts[dict] ||= FakeDictionary.new(self, dict))[key] = value
+  end
+  def get_attribute(dict, key, default = nil)
+    d = @dicts[dict]
+    d && d.key?(key) ? d[key] : default
+  end
+  def attribute_dictionary(name, create = false)
+    @dicts[name] = FakeDictionary.new(self, name) if create && !@dicts[name]
+    @dicts[name]
+  end
+  def attribute_dictionaries; @dicts.empty? ? nil : FakeDictionaries.new(self); end
+  def title; 'Test Model'; end
+end
+
+# A real PNG, w x h, one colour (enough for the store: it never decodes pixels).
+def make_png(w, h, rgb)
+  chunk = lambda do |type, data|
+    [data.bytesize].pack('N') + type + data + [Zlib.crc32(type + data)].pack('N')
+  end
+  row = "\x00".b + (rgb.pack('C3') * w)
+  raw = row * h
+  "\x89PNG\r\n\x1A\n".b + chunk.call('IHDR'.b, [w, h, 8, 2, 0, 0, 0].pack('NNCCCCC')) +
+    chunk.call('IDAT'.b, Zlib::Deflate.deflate(raw)) + chunk.call('IEND'.b, ''.b)
+end
+
+# A view: device pixels (2025+) or only vpwidth (older); write_image writes a
+# real PNG at the size asked, a different colour each time, and keeps the options.
+class FakeView
+  attr_reader :calls
+  attr_accessor :fail_write, :write_nothing
+  def initialize(w, h, device: true, scale: 1.5)
+    @w = w; @h = h; @device = device; @scale = scale; @calls = []; @n = 0
+    @fail_write = false; @write_nothing = false
+  end
+  def vpwidth; @device ? (@w / @scale) : @w; end
+  def vpheight; @device ? (@h / @scale) : @h; end
+  def respond_to_missing?(name, priv = false); (name == :device_width || name == :device_height) ? @device : super; end
+  def method_missing(name, *args)
+    return @w if name == :device_width && @device
+    return @h if name == :device_height && @device
+    super
+  end
+  def write_image(opts)
+    @calls << opts
+    return false if @fail_write
+    return true if @write_nothing
+    @n += 1
+    File.binwrite(opts[:filename], make_png(opts[:width], opts[:height], [40 * @n % 256, 120, 200]))
+    true
+  end
+end
+
+# ----------------------------------------------------------------------------- load the modules (the stores, as the Loader does)
+%w[CaptureEncoder CaptureStore MarkupPersistence DimensionPersistence ToolStatePersistence].each do |part|
+  path = File.join(MODULE_DIR, "Na__Noble3dModellingTools__ImageCarousel__#{part}__.rb")
+  load path
+end
+vector = File.join(MODULE_DIR, 'Na__Noble3dModellingTools__ImageCarousel__VectorPersistence__.rb')
+load vector if File.file?(vector)
+NS    = Na__Noble3dModellingTools
+STORE = NS::Na__ImageCarousel__CaptureStore
+ENC   = NS::Na__ImageCarousel__CaptureEncoder
+def cs(name, *args); STORE.public_send("Na__ImageCarousel__CaptureStore__#{name}", *args); end
+
+TMP   = Dir.mktmpdir('na_capture_store_')
+CACHE = File.join(TMP, '01__AppCache__ViewportCaptures').tr('\\', '/')
+cs('SetCacheDir', CACHE)
+check('the cache points at the temp folder', cs('CacheDir') == CACHE && File.directory?(CACHE), cs('CacheDir'))
+check('a cache folder of another name is refused', raises(ArgumentError) { cs('SetCacheDir', File.join(TMP, 'Elsewhere')) })
+check('the real cache folder is the plugin\'s 90__AppCache', STORE::NA_CACHE_DIR.tr('\\', '/') == File.expand_path('../../90__AppCache__TempFilesCache/01__AppCache__ViewportCaptures', MODULE_DIR).tr('\\', '/'), STORE::NA_CACHE_DIR)
+check('the config sidecar is read', cs('Config', true)[:max_edge_px] == 4096 && cs('Config')[:purge_after_days] == 30 && cs('Config')[:antialias] == true, cs('Config'))
+
+# ----------------------------------------------------------------------------- 1. the key
+k = 'capture:cap_3fa9c1d2'
+check('key: a cache path, forward slashes', cs('KeyForPath', 'C:/x/90__AppCache__TempFilesCache/01__AppCache__ViewportCaptures/CAP_3fa9c1d2__ViewportCapture__.png') == k)
+check('key: backslashes and capitals', cs('KeyForPath', 'C:\\x\\01__AppCache__ViewportCaptures\\CAP_3FA9C1D2__ViewportCapture__.PNG') == k)
+check('key: a key already made', cs('KeyForPath', k) == k)
+check('key: a capture file among the photos stays a photo', cs('KeyForPath', 'D:/Photos/CAP_3fa9c1d2__ViewportCapture__.png').nil?)
+check('key: a photo', cs('KeyForPath', 'D:/Photos/house.jpg').nil?)
+check('key: nothing', cs('KeyForPath', nil).nil? && cs('KeyForPath', '').nil?)
+check('key: a near miss', cs('KeyForPath', 'C:/x/01__AppCache__ViewportCaptures/CAP_3fa9c1d__ViewportCapture__.png').nil? && cs('KeyForPath', 'capture:cap_3fa9c1d2x').nil?)
+check('key: id and back', cs('IdForKey', k) == 'CAP_3fa9c1d2' && cs('KeyForId', 'CAP_3fa9c1d2') == k && cs('KeyForId', 'IMG_3fa9c1d2').nil?)
+check('key: the colon keeps it off every photo key', k.include?(':'))
+
+# ----------------------------------------------------------------------------- 2. the encoder
+png = make_png(37, 21, [10, 20, 30])
+big = make_png(300, 300, [1, 2, 3]) + ('x' * 50_000).b          # trailing bytes: more than one chunk
+enc = ENC.encode_bytes(big, id: 'CAP_00000001', number: 3, caption: 'Viewport Capture 03', source_name: 'SketchUp viewport')
+rec = enc['record']
+check('encoder: the record says what it is', rec['ViewportCapture__Record__Format'] == 'png' && rec['ViewportCapture__Record__WidthPx'] == 300 &&
+      rec['ViewportCapture__Record__Number'] == 3 && rec['ViewportCapture__Record__Sha256'] == Digest::SHA256.hexdigest(big), rec)
+check('encoder: chunks within the safe value size', enc['chunks'].length > 1 && enc['chunks'].all? { |c| c.length <= 16_000 } && rec['ViewportCapture__Record__ChunkCount'] == enc['chunks'].length)
+check('encoder: byte for byte back', ENC.decode_bytes(JSON.generate(rec), enc['chunks']) == big)
+check('encoder: a tampered chunk fails its check', raises(ArgumentError) { c = enc['chunks'].dup; c[0] = c[0].tr('A', 'B'); ENC.decode_bytes(rec, c) })
+check('encoder: a missing chunk is named', (e = raises(ArgumentError) { ENC.decode_bytes(rec, enc['chunks'][0..-2]) }) && e.message.include?('of'))
+check('encoder: refuses a bad id', raises(ArgumentError) { ENC.encode_bytes(png, id: 'IMG_00000001', number: 1) })
+check('encoder: refuses a missing number', raises(ArgumentError) { ENC.encode_bytes(png, id: 'CAP_00000001', number: 0) })
+check('encoder: refuses what is not a picture', raises(ArgumentError) { ENC.encode_bytes('GIF89a....'.b, id: 'CAP_00000001', number: 1) })
+check('encoder: refuses an empty capture', raises(ArgumentError) { ENC.encode_bytes(''.b, id: 'CAP_00000001', number: 1) })
+check('encoder: refuses too big, in megabytes', (e = raises(ArgumentError) { ENC.encode_bytes(png, id: 'CAP_00000001', number: 1, max_bytes: 10) }) && e.message.include?('MB'))
+jpg = File.binread(File.join(__dir__, 'fixtures', 'exif', 'plain.jpg'))
+check('encoder: a JPEG is read too', ENC.encode_bytes(jpg, id: 'CAP_00000002', number: 1)['record']['ViewportCapture__Record__Format'] == 'jpg')
+
+# ----------------------------------------------------------------------------- 3. a capture
+model = FakeModel.new
+view  = FakeView.new(1920, 1080)
+e1 = cs('Capture', model, view)
+id1 = e1['id']
+dict1 = "#{id1}__Na__Noble3dModellingTools__ImageCarousel__CaptureData"
+check('capture: one undo step, named', model.operations == ['Image Viewer: Capture Viewport'], model.operations)
+check('capture: write_image at the device pixels, antialiased, PNG', view.calls.length == 1 && view.calls[0][:width] == 1920 && view.calls[0][:height] == 1080 &&
+      view.calls[0][:antialias] == true && view.calls[0][:transparent] == false && view.calls[0][:filename].end_with?('.png'), view.calls)
+check('capture: the entry', e1['number'] == 1 && e1['caption'] == 'Viewport Capture 01' && e1['key'] == cs('KeyForId', id1) && e1['cached'] == true &&
+      e1['width'] == 1920 && e1['height'] == 1080, e1)
+check('capture: its cache path is in the cache with its id first', e1['path'] == "#{CACHE}/#{id1}__ViewportCapture__.png" && File.file?(e1['path']), e1['path'])
+check('capture: the key helper knows its cache path', cs('KeyForPath', e1['path']) == e1['key'])
+bytes1 = File.binread(e1['path'])
+stored = ENC.decode_bytes(model.get_attribute(dict1, 'Record'), (1..JSON.parse(model.get_attribute(dict1, 'Record'))['ViewportCapture__Record__ChunkCount']).map { |i| model.get_attribute(dict1, format('Chunk__%04d', i)) })
+check('capture: the model holds the same bytes as the cache', stored == bytes1 && bytes1.start_with?("\x89PNG".b))
+check('capture: the next number is kept in the model', model.get_attribute('Na__Noble3dModellingTools__ImageCarousel__Captures', 'NextNumber') == 2)
+check('capture: no temp file left', Dir.glob(File.join(CACHE, '*')).map { |p| File.basename(p) } == [File.basename(e1['path'])], Dir.glob(File.join(CACHE, '*')))
+e2 = cs('Capture', model, view)
+check('capture: the second is Viewport Capture 02', e2['number'] == 2 && e2['caption'] == 'Viewport Capture 02' && e2['id'] != id1, e2)
+check('capture: a new id each time', e2['id'] =~ /\ACAP_[0-9a-f]{8}\z/)
+
+# sizes
+big_view = FakeView.new(6000, 3000)
+cs('Capture', model, big_view)
+check('size: the longest side held to 4096, shape kept', big_view.calls[0][:width] == 4096 && big_view.calls[0][:height] == 2048, big_view.calls[0])
+old_view = FakeView.new(1280, 720, device: false)
+check('size: before 2025, vpwidth (already device pixels)', cs('CaptureSize', old_view, 4096) == [1280, 720])
+check('size: device_width is the logical size times the scale', cs('CaptureSize', FakeView.new(3000, 1500, scale: 2.0), 4096) == [3000, 1500])
+check('size: a view with no size is refused', raises(ArgumentError) { cs('CaptureSize', FakeView.new(0, 0), 4096) })
+
+# refusals leave nothing behind
+ops_before = model.operations.length
+files_before = Dir.glob(File.join(CACHE, '*')).sort
+bad = FakeView.new(800, 600); bad.fail_write = true
+check('refused: write_image false, said plainly', (e = raises(ArgumentError) { cs('Capture', model, bad) }) && e.message.include?('could not write'))
+bad2 = FakeView.new(800, 600); bad2.write_nothing = true
+check('refused: no file written', raises(ArgumentError) { cs('Capture', model, bad2) })
+check('refused: no model, no view', raises(ArgumentError) { cs('Capture', nil, view) } && raises(ArgumentError) { cs('Capture', model, nil) })
+model.fail_on_write_number = 3
+check('refused: the model write fails', raises(StandardError) { cs('Capture', model, view) })
+model.fail_on_write_number = nil
+check('refused: nothing kept, no file left, no operation open', model.operations.length == ops_before && !model.open? && Dir.glob(File.join(CACHE, '*')).sort == files_before,
+      [model.operations.length, Dir.glob(File.join(CACHE, '*')).sort - files_before])
+check('refused: the aborted write rolled the model back', cs('IdsInModel', model).length == 3)
+e4 = cs('Capture', model, view)
+check('numbers carry on after a refusal', e4['number'] == 4, e4['number'])
+
+# ----------------------------------------------------------------------------- 4. the manifest and the cache
+man = cs('Manifest', model)
+check('manifest: every capture, in number order', man.map { |x| x['number'] } == [1, 2, 3, 4] && man.all? { |x| x['cached'] }, man.map { |x| x['number'] })
+sha = man.map { |x| [x['id'], Digest::SHA256.file(x['path']).hexdigest] }.to_h
+FileUtils.rm_f(Dir.glob(File.join(CACHE, '*')))
+check('cache wiped', Dir.glob(File.join(CACHE, '*')).empty?)
+man2 = cs('Manifest', model)
+check('rebuilt from the model, byte for byte', man2.all? { |x| x['cached'] && File.file?(x['path']) && Digest::SHA256.file(x['path']).hexdigest == sha[x['id']] }, man2.map { |x| x['path'] })
+File.binwrite(man2[0]['path'], 'short')
+cs('Manifest', model)
+check('a cache file of the wrong size is rebuilt', Digest::SHA256.file(man2[0]['path']).hexdigest == sha[man2[0]['id']])
+old = Time.now - 40 * 86_400
+File.utime(old, old, man2[1]['path'])
+cs('EnsureCached', model, man2[1]['id'])
+check('using a cache file touches it', File.mtime(man2[1]['path']) > Time.now - 60)
+check('a capture the model lacks has no cache', cs('EnsureCached', model, 'CAP_00000000').nil?)
+
+# a newer layout or a broken record reads as no capture, never a crash
+model.start_operation('test')
+model.set_attribute('CAP_abcdef01__Na__Noble3dModellingTools__ImageCarousel__CaptureData', 'Record', '{"ViewportCapture__Record__Schema":9}')
+model.set_attribute('CAP_abcdef02__Na__Noble3dModellingTools__ImageCarousel__CaptureData', 'Record', 'not json')
+model.commit_operation
+check('a broken or newer record is skipped', cs('Manifest', model).length == 4)
+model.undo!
+
+# purge
+now = Time.now
+keep = man2[2]['path']
+stale = man2[3]['path']
+File.utime(now - 31 * 86_400, now - 31 * 86_400, stale)
+cut = File.join(CACHE, 'CAP_11111111__ViewportCapture__.png.writing')
+File.binwrite(cut, 'x'); File.utime(now - 7200, now - 7200, cut)
+fresh_cut = File.join(CACHE, 'CAP_22222222__ViewportCapture__.capturing.png')
+File.binwrite(fresh_cut, 'x')
+other = File.join(CACHE, 'notes.txt')
+File.binwrite(other, 'not ours'); File.utime(now - 90 * 86_400, now - 90 * 86_400, other)
+gone = cs('PurgeCache', 30, now)
+check('purge: unused 30 days goes, used stays', !File.file?(stale) && File.file?(keep), gone)
+check('purge: a write cut short over an hour ago goes, a fresh one stays', !File.file?(cut) && File.file?(fresh_cut))
+check('purge: nothing that is not ours', File.file?(other))
+check('purge: the count', gone == 2, gone)
+check('purge: 0 days purges nothing', cs('PurgeCache', 0, now) == 0)
+cs('Manifest', model)
+check('purged, then rebuilt on use', File.file?(stale))
+File.delete(fresh_cut)
+
+# ----------------------------------------------------------------------------- 5. marks kept under the capture key
+MP = NS::Na__ImageCarousel__MarkupPersistence
+DP = NS::Na__ImageCarousel__DimensionPersistence
+TP = NS::Na__ImageCarousel__ToolStatePersistence
+capKey = e2['key']
+check('marks: the markup store keys a capture by its capture key (B\'s line)', MP.Na__ImageCarousel__MarkupPersistence__KeyForPath(e2['path'], 'D:/Photos') == capKey,
+      MP.Na__ImageCarousel__MarkupPersistence__KeyForPath(e2['path'], 'D:/Photos'))
+check('marks: so do dimensions and tool state', DP.Na__ImageCarousel__DimensionPersistence__KeyForPath(e2['path'], 'D:/Photos') == capKey)
+check('marks: a photo keeps its own key', MP.Na__ImageCarousel__MarkupPersistence__KeyForPath('D:/Photos/a/house.jpg', 'D:/Photos') == 'a/house.jpg')
+
+# ----------------------------------------------------------------------------- 6. delete: one undo step through every store
+# Each store holds an entry for capture 2, and one for a photo that must survive.
+model.start_operation('seed')
+model.set_attribute('Na__Noble3dModellingTools__ImageCarousel__Markup', capKey, '{"schema":1,"strokes":[1]}')
+model.set_attribute('Na__Noble3dModellingTools__ImageCarousel__Markup', 'a/house.jpg', '{"schema":1,"strokes":[2]}')
+model.set_attribute('Na__Noble3dModellingTools__ImageCarousel__Dimensions', capKey, '{"schema":1}')
+model.set_attribute('Na__Noble3dModellingTools__ImageCarousel__Counts', capKey, '{"schema":1}')
+model.set_attribute('Na__Noble3dModellingTools__ImageCarousel__AngleGuides', capKey, '{"schema":1}')
+model.set_attribute('Na__Noble3dModellingTools__ImageCarousel__AngleGuides', 'a/house.jpg', '{"schema":1}')
+model.set_attribute('Na__Noble3dModellingTools__ImageCarousel__Vector', capKey, '{"schema":1,"polygons":[1]}')
+model.set_attribute('Na__Noble3dModellingTools__ImageCarousel__Vector', 'a/house.jpg', '{"schema":1,"polygons":[2]}')
+model.commit_operation
+DP.na_pending[capKey] = { 'text' => '{"held":1}' }
+TP.na_pending('protractor')[capKey] = { 'text' => '{"held":1}' }
+bytes2 = File.binread(e2['path'])
+ops = model.operations.length
+res = begin
+  cs('Delete', model, e2['path'])
+rescue StandardError => e                               # <-- A delete that raises is a failure, not a stopped suite
+  check('delete: runs without raising', false, "#{e.class}: #{e.message}")
+  model.abort_operation if model.open?
+  {}
+end
+check('delete: one undo step, named', model.operations.length == ops + 1 && model.operations.last == 'Image Viewer: Delete Viewport Capture', model.operations.last(2))
+check('delete: the capture is gone from the model', !cs('IdsInModel', model).include?(e2['id']) && res['ok'] && res['key'] == capKey, res)
+check('delete: and from the cache', !File.file?(e2['path']))
+check('delete: dimensions forgotten, held entry too', model.get_attribute('Na__Noble3dModellingTools__ImageCarousel__Dimensions', capKey).nil? && !DP.na_pending.key?(capKey) &&
+      res['forgotten']['Na__ImageCarousel__DimensionPersistence'] == true, res['forgotten'])
+check('delete: tool state forgotten in every tool, held entry too', model.get_attribute('Na__Noble3dModellingTools__ImageCarousel__Counts', capKey).nil? &&
+      model.get_attribute('Na__Noble3dModellingTools__ImageCarousel__AngleGuides', capKey).nil? && !TP.na_pending('protractor').key?(capKey) &&
+      res['forgotten']['Na__ImageCarousel__ToolStatePersistence'] == true)
+check('delete: a photo\'s work is untouched', model.get_attribute('Na__Noble3dModellingTools__ImageCarousel__AngleGuides', 'a/house.jpg') == '{"schema":1}' &&
+      model.get_attribute('Na__Noble3dModellingTools__ImageCarousel__Markup', 'a/house.jpg') == '{"schema":1,"strokes":[2]}')
+check('delete: the markup store is asked when it can forget (B)', !MP.respond_to?(:Na__ImageCarousel__MarkupPersistence__Forget) ||
+      (res['forgotten']['Na__ImageCarousel__MarkupPersistence'] == true && model.get_attribute('Na__Noble3dModellingTools__ImageCarousel__Markup', capKey).nil?), res['forgotten'])
+check('delete: the vector store is asked when it can forget (C)', !defined?(NS::Na__ImageCarousel__VectorPersistence) ||
+      !NS::Na__ImageCarousel__VectorPersistence.respond_to?(:Na__ImageCarousel__VectorPersistence__Forget) || res['forgotten'].key?('Na__ImageCarousel__VectorPersistence'), res['forgotten'])
+if defined?(NS::Na__ImageCarousel__VectorPersistence) && NS::Na__ImageCarousel__VectorPersistence.respond_to?(:Na__ImageCarousel__VectorPersistence__Forget)
+  VP = NS::Na__ImageCarousel__VectorPersistence
+  check('vector: its key for a capture is the capture key', VP.Na__ImageCarousel__VectorPersistence__KeyForPath(e2['path'], 'D:/Photos') == capKey)
+  check('vector: the capture\'s polygons went in the same step, the photo\'s stayed', res['forgotten']['Na__ImageCarousel__VectorPersistence'] == true &&
+        model.get_attribute('Na__Noble3dModellingTools__ImageCarousel__Vector', capKey).nil? &&
+        model.get_attribute('Na__Noble3dModellingTools__ImageCarousel__Vector', 'a/house.jpg') == '{"schema":1,"polygons":[2]}', res['forgotten'])
+end
+check('delete: the other captures stay', cs('Manifest', model).map { |x| x['number'] } == [1, 3, 4])
+e5 = cs('Capture', model, view)
+check('delete: a number is never given again', e5['number'] == 5, e5['number'])
+check('delete: refuses a capture the model lacks, and a photo', raises(ArgumentError) { cs('Delete', model, e2['key']) } && raises(ArgumentError) { cs('Delete', model, 'D:/Photos/house.jpg') })
+
+# undo brings it back: the model's copy, then the cache rebuilt byte for byte
+model.undo!                                                        # the capture of number 5
+check('undo: the step undone is the delete', model.undo! == 'Image Viewer: Delete Viewport Capture')
+check('undo: the capture and its dimensions are back in the model', cs('IdsInModel', model).include?(e2['id']) &&
+      model.get_attribute('Na__Noble3dModellingTools__ImageCarousel__Dimensions', capKey) == '{"schema":1}')
+check('undo: its polygons are back too', !defined?(VP) || model.get_attribute('Na__Noble3dModellingTools__ImageCarousel__Vector', capKey) == '{"schema":1,"polygons":[1]}')
+back = cs('Manifest', model).find { |x| x['id'] == e2['id'] }
+check('undo: the cache is rebuilt byte for byte', back && File.binread(back['path']) == bytes2)
+
+# Forget writes first and drops what is held after: a failed write raises and loses nothing unsaved (board post 7)
+model.start_operation('seed 2')
+model.set_attribute('Na__Noble3dModellingTools__ImageCarousel__Dimensions', 'capture:cap_0000beef', '{"schema":1}')
+model.set_attribute('Na__Noble3dModellingTools__ImageCarousel__Protractors', 'capture:cap_0000beef', '{"schema":1}')
+model.commit_operation
+DP.na_pending['capture:cap_0000beef'] = { 'text' => '{"held":2}' }
+TP.na_pending('count')['capture:cap_0000beef'] = { 'text' => '{"held":2}' }
+model.start_operation('forget test')
+model.fail_on_write_number = 1
+check('forget: a failed dimension write raises', raises(StandardError) { DP.Na__ImageCarousel__DimensionPersistence__Forget(model, 'capture:cap_0000beef') })
+check('forget: and the held dimensions are still there', DP.na_pending.key?('capture:cap_0000beef'))
+model.abort_operation
+model.start_operation('forget test 2')
+model.fail_on_write_number = 1
+check('forget: a failed tool state write raises', raises(StandardError) { TP.Na__ImageCarousel__ToolStatePersistence__Forget(model, 'capture:cap_0000beef') })
+check('forget: and the held tool state is still there', TP.na_pending('count').key?('capture:cap_0000beef'))
+model.abort_operation
+model.fail_on_write_number = nil
+model.start_operation('forget test 3')
+check('forget: a good write then drops what is held', DP.Na__ImageCarousel__DimensionPersistence__Forget(model, 'capture:cap_0000beef') == true &&
+      TP.Na__ImageCarousel__ToolStatePersistence__Forget(model, 'capture:cap_0000beef') == true && !DP.na_pending.key?('capture:cap_0000beef') &&
+      !TP.na_pending('count').key?('capture:cap_0000beef') && model.get_attribute('Na__Noble3dModellingTools__ImageCarousel__Protractors', 'capture:cap_0000beef').nil?)
+check('forget: nothing to remove is false', DP.Na__ImageCarousel__DimensionPersistence__Forget(model, 'capture:cap_0000beef') == false &&
+      TP.Na__ImageCarousel__ToolStatePersistence__Forget(model, 'capture:cap_0000beef') == false)
+model.commit_operation
+
+# the highest number deleted is still never given again (the counter, not the highest left)
+top = cs('Capture', model, view)
+cs('Delete', model, top['key'])
+after = cs('Capture', model, view)
+check('delete: the newest capture deleted, its number is not reused', after['number'] == top['number'] + 1, [top['number'], after['number']])
+
+# ----------------------------------------------------------------------------- 7. rename and duplicate (contract 4.8)
+CAP_DIMS = 'Na__Noble3dModellingTools__ImageCarousel__Dimensions'
+ops = model.operations.length
+def safely(label)                                       # <-- A step that raises is a failure, not a stopped suite
+  yield
+rescue StandardError => e
+  check("#{label}: runs without raising", false, "#{e.class}: #{e.message}")
+  model.abort_operation if model.open?
+  {}
+end
+rn = safely('rename') { cs('Rename', model, e2['key'], "  Front \t elevation  ") }
+check('rename: spaces tidied, one undo step, named', rn['ok'] && rn['caption'] == 'Front elevation' && rn['changed'] &&
+      model.operations.length == ops + 1 && model.operations.last == 'Image Viewer: Rename Viewport Capture', [rn, model.operations.last])
+check('rename: the list shows the new name', cs('Manifest', model).find { |x| x['id'] == e2['id'] }['caption'] == 'Front elevation')
+check('rename: the same name again writes nothing', safely('rename again') { cs('Rename', model, e2['path'], 'Front elevation') }['changed'] == false && model.operations.length == ops + 1)
+check('rename: no name, or one too long, is refused', raises(ArgumentError) { cs('Rename', model, e2['key'], " \t ") } &&
+      raises(ArgumentError) { cs('Rename', model, e2['key'], 'x' * 81) } && model.operations.length == ops + 1)
+check('rename: a capture the model lacks, or a photo, is refused', raises(ArgumentError) { cs('Rename', model, 'capture:cap_0000beef', 'x') } &&
+      raises(ArgumentError) { cs('Rename', model, 'D:/Photos/house.jpg', 'x') })
+
+# real entries for the pen and the polygons (their stores check what they copy)
+REAL_MARKS = '{"schema":1,"name":"x.png","w":640,"h":400,"strokes":[{"k":"pen","c":"#e15c3e","w":4,"p":[0,0,10,10]}]}'
+REAL_POLYS = '{"schema":1,"name":"x.png","w":640,"h":400,"polygons":[{"k":"pg","c":"#2f9e44","a":0.25,"w":1,"p":[10,10,100,10,50,80]}]}'
+model.start_operation('seed real marks')
+model.set_attribute('Na__Noble3dModellingTools__ImageCarousel__Markup', capKey, REAL_MARKS)
+model.set_attribute('Na__Noble3dModellingTools__ImageCarousel__Vector', capKey, REAL_POLYS)
+model.commit_operation
+numbers_before = cs('Manifest', model).map { |x| x['number'] }
+ops = model.operations.length
+dup = safely('duplicate') { cs('Duplicate', model, e2['path']) }
+dkey = dup['key'].to_s
+check('duplicate: one undo step, named', model.operations.length == ops + 1 && model.operations.last == 'Image Viewer: Duplicate Viewport Capture', model.operations.last(2))
+check('duplicate: the counter moves on, so its number is never given again',
+      model.get_attribute(STORE::NA_INDEX_DICT, STORE::NA_NEXT_KEY) == dup['number'].to_i + 1, [model.get_attribute(STORE::NA_INDEX_DICT, STORE::NA_NEXT_KEY), dup['number']])
+check('duplicate: the next number, its own name and id', dup['number'] == numbers_before.max + 1 && dup['caption'] == format('Viewport Capture %02d', dup['number']) &&
+      dup['id'] != e2['id'] && dup['from'] == capKey, dup)
+check('duplicate: the same picture, byte for byte, in the model and the cache', dup['path'] && File.binread(dup['path']) == bytes2 && dup['bytes'] == bytes2.bytesize &&
+      (cs('ReadRecord', model, dup['id'].to_s) || {})[:source_name] == 'Duplicate of Front elevation', dup['id'])
+check('duplicate: dimensions copied', model.get_attribute(CAP_DIMS, dkey) == '{"schema":1}' && (dup['copied'] || {})['Na__ImageCarousel__DimensionPersistence'] == true, dup['copied'])
+check('duplicate: tool state copied in every tool', model.get_attribute('Na__Noble3dModellingTools__ImageCarousel__Counts', dkey) == '{"schema":1}' &&
+      model.get_attribute('Na__Noble3dModellingTools__ImageCarousel__AngleGuides', dkey) == '{"schema":1}' && (dup['copied'] || {})['Na__ImageCarousel__ToolStatePersistence'] == true)
+check('duplicate: the pen and highlighter marks copied (B\'s Copy)', MP.respond_to?(:Na__ImageCarousel__MarkupPersistence__Copy) &&
+      model.get_attribute('Na__Noble3dModellingTools__ImageCarousel__Markup', dkey) == REAL_MARKS && (dup['copied'] || {})['Na__ImageCarousel__MarkupPersistence'] == true, dup['copied'])
+check('duplicate: the polygons copied (C\'s Copy)', defined?(VP) && VP.respond_to?(:Na__ImageCarousel__VectorPersistence__Copy) &&
+      model.get_attribute('Na__Noble3dModellingTools__ImageCarousel__Vector', dkey) == REAL_POLYS && (dup['copied'] || {})['Na__ImageCarousel__VectorPersistence'] == true, dup['copied'])
+check('duplicate: the original and the photo untouched', model.get_attribute(CAP_DIMS, capKey) == '{"schema":1}' &&
+      model.get_attribute('Na__Noble3dModellingTools__ImageCarousel__AngleGuides', 'a/house.jpg') == '{"schema":1}' && cs('IdsInModel', model).include?(e2['id']))
+check('duplicate: a capture the model lacks, or a photo, is refused', raises(ArgumentError) { cs('Duplicate', model, 'capture:cap_0000beef') } &&
+      raises(ArgumentError) { cs('Duplicate', model, 'D:/Photos/house.jpg') } && model.operations.length == ops + 1)
+check('copy: nothing to copy is false', DP.Na__ImageCarousel__DimensionPersistence__Copy(model, 'capture:cap_0000beef', 'x') == false &&
+      TP.Na__ImageCarousel__ToolStatePersistence__Copy(model, 'capture:cap_0000beef', 'x') == false && DP.Na__ImageCarousel__DimensionPersistence__Copy(nil, capKey, 'x') == false)
+
+check('undo: the step undone is the duplicate', model.undo! == 'Image Viewer: Duplicate Viewport Capture')
+check('undo: the copy and its work are gone, the original stays', !cs('IdsInModel', model).include?(dup['id']) && model.get_attribute(CAP_DIMS, dkey).nil? &&
+      model.get_attribute(CAP_DIMS, capKey) == '{"schema":1}')
+check('undo: the seeded marks next', model.undo! == 'seed real marks')
+check('undo: the rename next', model.undo! == 'Image Viewer: Rename Viewport Capture' &&
+      cs('Manifest', model).find { |x| x['id'] == e2['id'] }['caption'] == 'Viewport Capture 02')
+
+# a store whose Copy raises aborts the whole duplicate, and leaves no cache file
+module Na__Noble3dModellingTools
+  module Na__ImageCarousel__DimensionPersistence
+    class << self
+      alias_method :na_test_real_copy, :Na__ImageCarousel__DimensionPersistence__Copy
+      def Na__ImageCarousel__DimensionPersistence__Copy(_model, _from, _to); raise 'dimension store broken'; end
+    end
+  end
+end
+ids_before  = cs('IdsInModel', model)
+files_before = Dir.glob(File.join(CACHE, '*')).sort
+ops = model.operations.length
+check('duplicate: a store that raises aborts it all', raises(StandardError) { cs('Duplicate', model, e2['key']) } && model.operations.length == ops && !model.open? &&
+      cs('IdsInModel', model) == ids_before && Dir.glob(File.join(CACHE, '*')).sort == files_before)
+module Na__Noble3dModellingTools
+  module Na__ImageCarousel__DimensionPersistence
+    class << self
+      alias_method :Na__ImageCarousel__DimensionPersistence__Copy, :na_test_real_copy
+    end
+  end
+end
+
+# a store that raises aborts the whole delete
+module Na__Noble3dModellingTools
+  module Na__ImageCarousel__VectorPersistence
+    class << self
+      alias_method :na_test_real_forget, :Na__ImageCarousel__VectorPersistence__Forget if method_defined?(:Na__ImageCarousel__VectorPersistence__Forget)
+      def Na__ImageCarousel__VectorPersistence__Forget(_model, _key); raise 'vector store broken'; end
+    end
+  end
+end
+ops = model.operations.length
+check('delete: a store that raises aborts it all', raises(StandardError) { cs('Delete', model, e2['key']) } && model.operations.length == ops && !model.open? &&
+      cs('IdsInModel', model).include?(e2['id']) && File.file?(back['path']))
+
+# ----------------------------------------------------------------------------- 8. clip: a photo's view kept as a capture (contract 4.10)
+# A real JPEG header is all the store reads (its frame size); the pixels are never decoded.
+def make_jpeg(w, h)
+  "\xFF\xD8".b + "\xFF\xE0".b + [16].pack('n') + "JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00".b +
+    "\xFF\xC0".b + [17, 8, h, w, 3].pack('nCnnC') + "\x01\x11\x00\x02\x11\x01\x03\x11\x01".b + "\xFF\xD9".b
+end
+check('clip caption: "Clip NN: <photo name>", the name without its folder or extension',
+      cs('ClipCaption', 3, 'D:\\Photos\\Front Elevation.JPG') == 'Clip 03: Front Elevation' && cs('ClipCaption', 12, 'C:/x/house.png') == 'Clip 12: house',
+      [cs('ClipCaption', 3, 'D:\\Photos\\Front Elevation.JPG'), cs('ClipCaption', 12, 'C:/x/house.png')])
+long = cs('ClipCaption', 4, 'a' * 200)
+check('clip caption: a long name cut so it fits a card', long.length == STORE::NA_CAPTION_MAX && long.start_with?('Clip 04: aaa') && long.end_with?('...'), long)
+check('clip caption: no name at all reads "Photo"', cs('ClipCaption', 5, '  ') == 'Clip 05: Photo' && cs('ClipCaption', 5, "a\tb\n c.png") == 'Clip 05: a b c')
+
+numbers_before = cs('Manifest', model).map { |x| x['number'] }
+ops   = model.operations.length
+cbytes = make_png(300, 200, [10, 200, 90])
+clip  = safely('clip') { cs('Clip', model, cbytes, 'D:/Photos/Front Elevation.jpg') }
+check('clip: one undo step, named', model.operations.length == ops + 1 && model.operations.last == 'Image Viewer: Clip View to Captures', model.operations.last(2))
+check('clip: the next number, counted with the captures, and captioned for its photo',
+      clip['number'] == numbers_before.max + 1 && clip['caption'] == format('Clip %02d: Front Elevation', clip['number'].to_i), [clip['number'], clip['caption'], numbers_before])
+check('clip: the counter moves on', model.get_attribute(STORE::NA_INDEX_DICT, STORE::NA_NEXT_KEY) == clip['number'].to_i + 1)
+check('clip: the picture byte for byte, in the model and the cache', clip['path'] && File.binread(clip['path']) == cbytes && clip['width'] == 300 && clip['height'] == 200 &&
+      (cs('ReadRecord', model, clip['id'].to_s) || {})[:source_name] == 'Clip of Front Elevation', clip['id'])
+check('clip: a capture like any other (its key, its file name, in the list)', clip['key'] == "capture:cap_#{clip['id'].to_s[4..]}" &&
+      File.basename(clip['path'].to_s) == "#{clip['id']}__ViewportCapture__.png" && cs('Manifest', model).any? { |x| x['id'] == clip['id'] && x['caption'] == clip['caption'] }, clip)
+check('clip: an undo takes it away', model.undo! == 'Image Viewer: Clip View to Captures' && !cs('IdsInModel', model).include?(clip['id']))
+jclip = safely('clip as JPEG') { cs('Clip', model, make_jpeg(640, 480), 'house.jpeg') }
+check('clip: a JPEG is kept as .jpg', jclip['format'] == 'jpg' && File.extname(jclip['path'].to_s) == '.jpg' && jclip['width'] == 640 && jclip['height'] == 480, jclip)
+
+ids_before   = cs('IdsInModel', model)
+files_before = Dir.glob(File.join(CACHE, '*')).sort
+ops = model.operations.length
+check('clip: not a picture, refused plainly', (e = raises(ArgumentError) { cs('Clip', model, 'GIF89a....'.b, 'x.png') }) && e.message.include?('PNG and JPEG'))
+check('clip: nothing at all, refused', raises(ArgumentError) { cs('Clip', model, '', 'x.png') } && raises(ArgumentError) { cs('Clip', model, nil, 'x.png') })
+check('clip: past the longest side captures keep, refused', (e = raises(ArgumentError) { cs('Clip', model, make_png(4097, 10, [1, 2, 3]), 'x.png') }) &&
+      e.message.include?('4096'), e && e.message)
+check('clip: no model, refused', raises(ArgumentError) { cs('Clip', nil, cbytes, 'x.png') })
+model.fail_on_write_number = 2
+check('clip: the model write fails, raised', raises(StandardError) { cs('Clip', model, cbytes, 'x.png') })
+model.fail_on_write_number = nil
+check('clip: refused ones keep nothing, leave no file and no operation open', model.operations.length == ops && !model.open? &&
+      cs('IdsInModel', model) == ids_before && Dir.glob(File.join(CACHE, '*')).sort == files_before,
+      [model.operations.length - ops, Dir.glob(File.join(CACHE, '*')).sort - files_before])
+
+# ----------------------------------------------------------------------------- 9. the viewport's own pixels (0.9.57, board post 20; the MANAGER, 12:47)
+# The screen grabber and SketchUp's ImageRep, as doubles: the grabber answers what
+# the test sets; ImageRep records its calls and saves a real PNG.
+module Na__Noble3dModellingTools
+  module Na__ImageCarousel__CaptureFlightNative
+    class << self; attr_accessor :grabs, :answer; end
+    self.grabs = []
+    def self.Na__ImageCarousel__CaptureFlightNative__GrabView(w, h)
+      grabs << [w, h]
+      answer.respond_to?(:call) ? answer.call(w, h) : answer
+    end
+  end
+end
+module Sketchup
+  class ImageRep
+    class << self; attr_accessor :log, :fail_on; end
+    self.log = []
+    def set_data(w, h, bpp, pad, data)
+      self.class.log << [:set_data, w, h, bpp, pad, data.bytesize]
+      raise ArgumentError, 'set_data refused' if self.class.fail_on == :set_data
+      @w = w; @h = h
+      self
+    end
+    def save_file(path)
+      self.class.log << [:save_file, path]
+      raise IOError, 'save_file refused' if self.class.fail_on == :save_file
+      File.binwrite(path, make_png(@w, @h, [9, 99, 199])) unless self.class.fail_on == :save_nothing
+      true
+    end
+  end
+end
+GRAB = NS::Na__ImageCarousel__CaptureFlightNative
+REP  = Sketchup::ImageRep
+def pixels_of(w, h, bpp = 32); { width: w, height: h, bits_per_pixel: bpp, row_padding: 0, data: ("\x00".b * (w * bpp / 8 * h)) }; end
+def reset_doubles(answer = nil); GRAB.grabs = []; GRAB.answer = answer; REP.log = []; REP.fail_on = nil; end
+def use_config(cfg); STORE.instance_variable_set(:@na_config, cfg.freeze); end
+def capture_px(model, view, px); STORE.Na__ImageCarousel__CaptureStore__Capture(model, view, pixels: px); end   # <-- cs() passes no keywords
+
+base_cfg = cs('Config', true)
+check('screen: the sidecar asks for the screen', base_cfg[:source] == 'screen', base_cfg[:source])
+sview = FakeView.new(64, 48)
+fit   = pixels_of(64, 48)
+
+# 9.1 when ScreenPixels gives nothing (the capture then renders)
+reset_doubles(fit)
+use_config(base_cfg.merge(source: 'render'))
+check('screen: nil when the source is render, and the screen never read', cs('ScreenPixels', sview).nil? && GRAB.grabs.empty?, GRAB.grabs)
+use_config(base_cfg.to_h)
+check('screen: nil with no view', cs('ScreenPixels', nil).nil? && GRAB.grabs.empty?)
+reset_doubles(pixels_of(74, 48))
+check('screen: nil when the pixels are not the capture\'s size', cs('ScreenPixels', sview).nil? && GRAB.grabs == [[64, 48]], GRAB.grabs)
+reset_doubles(pixels_of(64, 48, 8))
+check('screen: nil when the pixels are not 24 or 32 bit', cs('ScreenPixels', sview).nil?)
+reset_doubles(fit.merge(data: "\x00".b * 100))
+check('screen: nil when the pixels are short of a whole picture', cs('ScreenPixels', sview).nil?)
+reset_doubles(->(_w, _h) { raise 'the window has gone' })
+check('screen: nil when the grabber raises', cs('ScreenPixels', sview).nil?)
+reset_doubles(fit)
+check('screen: the pixels when the source is screen', cs('ScreenPixels', sview).equal?(fit) && GRAB.grabs == [[64, 48]], GRAB.grabs)
+
+# 9.5 a settings cache from before a reload, with no source: the screen
+use_config(base_cfg.reject { |key, _v| key == :source })
+reset_doubles(fit)
+check('screen: a config cache with no source takes the screen', cs('ScreenPixels', sview).equal?(fit), cs('Config'))
+use_config(base_cfg.to_h)
+
+# 9.1 (cont.) the grabber absent
+NS.send(:remove_const, :Na__ImageCarousel__CaptureFlightNative)
+check('screen: nil when the grabber is absent', cs('ScreenPixels', sview).nil?)
+NS.const_set(:Na__ImageCarousel__CaptureFlightNative, GRAB)
+
+# 9.2 a capture from the pixels: ImageRep saves them; no render at all
+reset_doubles
+ops = model.operations.length
+e9 = capture_px(model, sview, fit)
+rep_set  = REP.log.find { |c| c[0] == :set_data }
+rep_save = REP.log.find { |c| c[0] == :save_file }
+check('screen: the capture answers source screen', e9['source'] == 'screen', e9['source'])
+check('screen: no write_image call', sview.calls.empty?, sview.calls)
+check('screen: ImageRep#set_data(width, height, bits, padding, data)', rep_set == [:set_data, 64, 48, 32, 0, 64 * 48 * 4], REP.log)
+check('screen: ImageRep#save_file to the capture\'s temp file', rep_save && rep_save[1].end_with?('.capturing.png') && !File.exist?(rep_save[1]), REP.log)
+check('screen: kept in one undo step, numbered as ever', model.operations.length == ops + 1 && model.operations.last == 'Image Viewer: Capture Viewport' &&
+      e9['caption'] =~ /\AViewport Capture \d{2}\z/, [model.operations.last, e9['caption']])
+check('screen: the cache holds the picture ImageRep saved', File.binread(e9['path']) == make_png(64, 48, [9, 99, 199]))
+
+# 9.3 ImageRep refuses: the render takes over, and says so
+[:set_data, :save_file, :save_nothing].each do |how|
+  reset_doubles
+  REP.fail_on = how
+  rv = FakeView.new(64, 48)
+  e = begin                                                           # <-- A refusal that escapes is a FAIL here, never a stopped suite
+        capture_px(model, rv, fit)
+      rescue StandardError => err
+        { 'source' => "raised #{err.class}: #{err.message}" }
+      end
+  check("screen: #{how} failing falls back to write_image, answered render", e['source'] == 'render' && rv.calls.length == 1 &&
+        rv.calls[0][:width] == 64 && rv.calls[0][:height] == 48 && File.size(e['path']) > 0, [e['source'], rv.calls.length])
+end
+leftovers = Dir.glob(File.join(CACHE, '*.capturing.png'))
+check('screen: no temp file left behind', leftovers.empty?, leftovers)
+
+# 9.4 pixels: nil, exactly as before
+reset_doubles
+nv = FakeView.new(1920, 1080)
+e = capture_px(model, nv, nil)
+check('screen: pixels nil renders as before (write_image at the device pixels, antialiased)', e['source'] == 'render' && REP.log.empty? &&
+      nv.calls.length == 1 && nv.calls[0][:width] == 1920 && nv.calls[0][:height] == 1080 && nv.calls[0][:antialias] == true && nv.calls[0][:transparent] == false, nv.calls)
+check('screen: pixels of another size are not used', capture_px(model, FakeView.new(64, 48), pixels_of(80, 48))['source'] == 'render' && REP.log.empty?)
+
+cs('Config', true)
+NS.send(:remove_const, :Na__ImageCarousel__CaptureFlightNative)
+
+FileUtils.rm_rf(TMP)
+puts "#{$passes} passed, #{$fails} failed"
+raise "#{$fails} capture store checks failed" if $fails > 0

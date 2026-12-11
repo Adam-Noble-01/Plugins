@@ -132,6 +132,9 @@ module Na__Noble3dModellingTools
             when 'image_carousel'
                 proc { Na__ImageCarousel.Na__ImageCarousel__Run }
 
+            when 'image_viewer_capture_new_markup'                                          # <-- The key Adam binds: a new viewport capture to mark up (0.9.57)
+                proc { Na__ImageCarousel.Na__ImageCarousel__CaptureNewMarkup }
+
             when 'flatten_3d_to_group'
                 proc { Na__Flatten3dTo2d.Na__Flatten3dTo2d__RunToGroup }
 

@@ -4,20 +4,34 @@
 #
 # FILE       : Na__Noble3dModellingTools__ImageCarousel__MarkupPersistence__.rb
 # NAMESPACE  : Na__Noble3dModellingTools::Na__ImageCarousel__MarkupPersistence
-# PURPOSE    : Keep the Image Viewer's markup (pen and highlighter strokes) in
-#              the model, so the marks come back with it
+# PURPOSE    : Keep the Image Viewer's markup (pen and highlighter strokes,
+#              and annotations) in the model, so the marks come back with it
 # CREATED    : 29-Oct-2026
 #
 # DESIGN NOTES:
 # - Same approach as ModelPersistence: a custom model attribute dictionary,
 #   so the marks travel inside the .skp. One key per photo, each holding that
 #   photo's marks as one versioned JSON string:
-#     { "schema":1, "name":"IMG_0001.jpg", "w":4032, "h":3024,
-#       "strokes":[ { "k":"hl", "c":"#ffe600", "w":22.4, "p":[x, y, x, y, ...] } ] }
+#     { "schema":2, "name":"IMG_0001.jpg", "w":4032, "h":3024,
+#       "strokes":[ { "k":"hl", "c":"#ffee00", "w":22.4, "m":6, "p":[x, y, x, y, ...] } ] }
 #   k is the tool (pen | hl), c the colour, w the width in photo pixels and p
-#   the points in photo pixels, origin at the photo's top-left. w and h are the
+#   the points in photo pixels, origin at the photo's top-left. m (optional,
+#   11-Dec-2026) is the weight in mm the stroke's look is drawn at, and t
+#   (optional, a pen only) its type: technical or sketchy, none is Digital
+#   (IdeaSpace's looks); an entry without them reads as before. w and h are the
 #   photo's own size, so a stroke is placed on the same detail whatever the
 #   viewer is doing, and a copy of the photo at another size can take it scaled.
+# - Schema 2 (11-Dec-2026) adds the annotation, IdeaSpace's leader:
+#     { "k":"an", "c":"#e15c3e", "w":6.6, "m":0.5, "p":[tipX, tipY, atX, atY],
+#       "tx":"Two lines\nof text", "fs":4, "e":"circle", "es":2.5, "ls":"dashed",
+#       "t":"technical", "bx":"#f2f4f5", "bo":0.75, "be":1.6 }
+#   p is the point it marks and where its line lands on the note (photo
+#   pixels); w the line's width in photo pixels and m its weight in mm, so a
+#   mm is w / m photo pixels; fs the text size, es the end's size and be the
+#   box's extend are mm. e is the end (circle, dot, open-arrow, closed-arrow,
+#   none), ls the line (solid, dashed, dotted), t technical for a straight
+#   leader (none is the curve), and bx, bo, be the text box when it is on.
+#   Schema 1 is read as ever; this file writes 2.
 # - A photo is named by its path under the model's image folder (lower case,
 #   forward slashes), so moving or renaming the folder, or opening the model on
 #   another machine, still finds the marks once the folder is chosen again.
@@ -42,10 +56,10 @@ module Na__Noble3dModellingTools
 # -----------------------------------------------------------------------------
 
         NA_DICTIONARY_NAME = 'Na__Noble3dModellingTools__ImageCarousel__Markup'.freeze
-        NA_STATE_SCHEMA    = 1
+        NA_STATE_SCHEMA    = 2           # 2 (11-Dec-2026): annotations; schema 1 is read as ever
         NA_OPERATION_NAME  = 'Image Viewer: Markup'.freeze
 
-        NA_STROKE_KINDS    = %w[pen hl].freeze
+        NA_STROKE_KINDS    = %w[pen hl an].freeze
         NA_DEFAULT_COLOUR  = '#e23b2e'.freeze
         NA_COLOUR_PATTERN  = /\A#[0-9a-f]{6}\z/i
         NA_DECIMALS        = 2
@@ -57,6 +71,13 @@ module Na__Noble3dModellingTools
         NA_MAX_COORDINATE  = 1_000_000.0
         NA_MIN_WIDTH       = 0.01
         NA_MAX_WIDTH       = 5_000.0
+        NA_MAX_WEIGHT_MM   = 100.0       # a look's weight, mm (IdeaSpace's heaviest highlighter is 12)
+        NA_PEN_TYPES       = %w[technical sketchy].freeze   # none is Digital
+        NA_NOTE_ENDS       = %w[circle dot open-arrow closed-arrow none].freeze
+        NA_NOTE_LINES      = %w[solid dashed dotted].freeze
+        NA_NOTE_DEFAULTS   = { 'e' => 'circle', 'es' => 2.5, 'ls' => 'dashed' }.freeze   # as the dialog's own
+        NA_MAX_NOTE_CHARS  = 2000        # characters in one annotation
+        NA_MAX_EXTEND_MM   = 20.0        # a text box's extend, either way
 
 # endregion -------------------------------------------------------------------
 
@@ -68,6 +89,9 @@ module Na__Noble3dModellingTools
         # folder, lower case. A path outside the folder (or no folder) is kept
         # under its file name.
         def self.Na__ImageCarousel__MarkupPersistence__KeyForPath(path, root)
+            capture_key = Na__ImageCarousel__CaptureStore.Na__ImageCarousel__CaptureStore__KeyForPath(path) if defined?(Na__ImageCarousel__CaptureStore)
+            return capture_key if capture_key
+
             normal = na_normalise_path(path)
             return nil if normal.empty?
 
@@ -164,6 +188,48 @@ module Na__Noble3dModellingTools
             {}
         end
 
+        # An image is gone for good (a deleted capture, contract 4.5): its marks
+        # go from the model and from anything held. No operation is opened here
+        # and nothing is rescued (board Post 7): the caller's one delete step
+        # aborts whole on a failure. The model is written first and the held
+        # entry dropped after, so a failed delete loses no unsaved marks.
+        # Returns true when anything went, false for nothing to remove.
+        def self.Na__ImageCarousel__MarkupPersistence__Forget(model, key)
+            key = na_normalise_path(key).downcase
+            return false if key.empty?
+
+            dict    = model.nil? ? nil : model.attribute_dictionary(NA_DICTIONARY_NAME)
+            written = !dict.nil? && !dict[key].nil?
+            na_write(model, key, nil) if written
+            held = !na_pending.delete(key).nil?
+            written || held
+        end
+
+        # A capture is duplicated (contract 4.8, board Post 12): its marks are
+        # copied to the new capture's key. The twin of Forget: no operation
+        # opened here and nothing rescued, so the caller's one Duplicate step
+        # aborts whole on a failure. Marks still held for the source are copied
+        # in preference to the model's older entry (the caller flushes first).
+        # The source is left as it is. True when anything was copied, false when
+        # there was nothing to copy or the entry is not one this store can read.
+        def self.Na__ImageCarousel__MarkupPersistence__Copy(model, from_key, to_key)
+            from_key = na_normalise_path(from_key).downcase
+            to_key   = na_normalise_path(to_key).downcase
+            return false if model.nil? || from_key.empty? || to_key.empty? || from_key == to_key
+
+            held = na_pending[from_key]
+            text = if held
+                       held['text']
+                   else
+                       dict = model.attribute_dictionary(NA_DICTIONARY_NAME)
+                       dict.nil? ? nil : dict[from_key]
+                   end
+            return false if na_read_entry(text).nil?
+
+            na_write(model, to_key, text)
+            true
+        end
+
         # Forget anything held (the tests start from nothing).
         def self.Na__ImageCarousel__MarkupPersistence__DiscardPending
             na_pending.clear
@@ -235,6 +301,7 @@ module Na__Noble3dModellingTools
             points = raw['p']
             return nil unless NA_STROKE_KINDS.include?(kind)
             return nil unless points.is_a?(Array) && points.length >= 2 && points.length.even?
+            return nil if kind == 'an' && points.length != 4                 # <-- The point and the landing
             raise ArgumentError, 'a mark has too many points' if points.length > NA_MAX_POINTS * 2
 
             flat = points.map { |value| na_number(value, NA_MAX_COORDINATE) }
@@ -245,7 +312,44 @@ module Na__Noble3dModellingTools
             width  = na_number(raw['w'], NA_MAX_WIDTH) || NA_MIN_WIDTH
             width  = NA_MIN_WIDTH if width < NA_MIN_WIDTH
 
-            { 'k' => kind, 'c' => colour.downcase, 'w' => width, 'p' => flat }
+            return na_clean_note(raw, colour.downcase, width, flat) if kind == 'an'
+
+            stroke = { 'k' => kind, 'c' => colour.downcase, 'w' => width, 'p' => flat }
+            weight = na_number(raw['m'], NA_MAX_WEIGHT_MM)
+            stroke['m'] = weight if weight && weight > 0
+            stroke['t'] = raw['t'] if kind == 'pen' && NA_PEN_TYPES.include?(raw['t'])
+            stroke
+        end
+
+        # An annotation: nil without its words, its weight or its text size (its
+        # mm are w / m photo pixels, so it cannot be drawn without them). An end,
+        # a line or a box value that is not one takes the dialog's default.
+        def self.na_clean_note(raw, colour, width, flat)
+            text = raw['tx']
+            return nil unless text.is_a?(String)
+
+            text = text.gsub(/\r\n?/, "\n").gsub(/[[:cntrl:]&&[^\n\t]]/, '')[0, NA_MAX_NOTE_CHARS].rstrip
+            return nil if text.strip.empty?
+
+            weight = na_number(raw['m'], NA_MAX_WEIGHT_MM)
+            size   = na_number(raw['fs'], NA_MAX_WEIGHT_MM)
+            return nil unless weight && weight > 0 && size && size > 0
+
+            note = { 'k' => 'an', 'c' => colour, 'w' => width, 'm' => weight, 'p' => flat, 'tx' => text, 'fs' => size }
+            note['e']  = NA_NOTE_ENDS.include?(raw['e']) ? raw['e'] : NA_NOTE_DEFAULTS['e']
+            end_size   = na_number(raw['es'], NA_MAX_WEIGHT_MM)
+            note['es'] = end_size && end_size > 0 ? end_size : NA_NOTE_DEFAULTS['es']
+            note['ls'] = NA_NOTE_LINES.include?(raw['ls']) ? raw['ls'] : NA_NOTE_DEFAULTS['ls']
+            note['t']  = 'technical' if raw['t'] == 'technical'
+            box = raw['bx'].to_s
+            if box.match?(NA_COLOUR_PATTERN)
+                note['bx'] = box.downcase
+                opacity    = na_number(raw['bo'], 1.0)
+                note['bo'] = opacity && opacity > 0 ? opacity : 1
+                stretch    = na_number(raw['be'], NA_MAX_EXTEND_MM)
+                note['be'] = stretch if stretch && stretch != 0
+            end
+            note
         end
 
         # A finite number within a limit, rounded; a whole one comes back as an

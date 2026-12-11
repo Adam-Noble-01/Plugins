@@ -16,13 +16,21 @@
 # - Self-contained: it writes its two PowerShell helpers and its pictures
 #   into a fresh temp folder, and deletes it at the end.
 # - The .rb.test ending keeps Reload Plugin Data from loading it.
+# - GUARD (11-Dec-2026): it runs only with NA_REAL_CLIPBOARD=1 set, so a sweep
+#   over every *__Suite__.rb.test can never touch the clipboard by accident
+#   (one did, 11-Dec-2026). Without it, it prints SKIPPED and stops.
 #
-# RUN (from the sketchup-ruby-plugin-development-expert skill folder):
-#   python scripts/su_ruby.py run "<Modules>/96__DevTests/Na__SketchUpNotepad__DevTests__Clipboard__Suite__.rb.test"
+# RUN (from the sketchup-ruby-plugin-development-expert skill folder), only on Adam's word:
+#   NA_REAL_CLIPBOARD=1 python scripts/su_ruby.py run "<Modules>/96__DevTests/Na__SketchUpNotepad__DevTests__Clipboard__Suite__.rb.test"
 #          --modules-root "<Modules>"
 #   10-Dec-2026: 31 passed, 0 failed (Ruby 3.2.2, PowerShell 5.1).
 #
 # =============================================================================
+
+unless ENV['NA_REAL_CLIPBOARD'] == '1'
+  puts 'SKIPPED: this suite uses the real Windows clipboard. Set NA_REAL_CLIPBOARD=1 to run it, only on Adam\'s word.'
+  return
+end
 
 $NA_PASS = 0
 $NA_FAIL = 0

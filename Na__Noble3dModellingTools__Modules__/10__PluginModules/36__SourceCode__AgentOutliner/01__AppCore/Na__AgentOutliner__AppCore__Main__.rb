@@ -84,7 +84,7 @@ module Na__AgentOutliner
     # FUNCTION | The Version (a method, not a constant, so a reload updates it)
     # ------------------------------------------------------------
     def self.Na__AgentOutliner__Version
-        '0.1.19'
+        '0.1.20'
     end
     # ---------------------------------------------------------------
 

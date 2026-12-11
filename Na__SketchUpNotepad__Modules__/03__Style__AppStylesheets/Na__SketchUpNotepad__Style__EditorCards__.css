@@ -117,6 +117,14 @@
     color : var(--na-error-color);
 }
 
+.na-notepad__card--markedup {
+    box-shadow : inset 3px 0 0 #b5651d;                    /* 1.0.5: a Marked Up Image (the Image Viewer's Snapshot with marks): a slim amber edge */
+}
+
+.na-notepad__card--markedup .na-notepad__card-kind {
+    color : #8a4a12;
+}
+
 .na-notepad__card-fill {
     flex : 1 1 auto;
 }

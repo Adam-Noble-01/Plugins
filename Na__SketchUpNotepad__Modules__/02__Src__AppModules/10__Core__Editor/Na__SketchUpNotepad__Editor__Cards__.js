@@ -75,6 +75,8 @@
     const Na__Cards__LABELS       = { image : 'Image', camera : 'Camera', objects : 'Objects', asset : 'Asset' };
     const Na__Cards__NO_SCENE     = 'Live view';                                    // <-- Contract 2.4.2: a capture with no scene
     const Na__Cards__MISSING      = 'missing';                                      // <-- Contract 2.4.1: a picture not in the store
+    const Na__Cards__MARKED       = /^\s*Marked Up\b/i;                              // <-- 1.0.5: the Image Viewer's Snapshot with marks (Adam, 11-Dec-2026)
+    const Na__Cards__MARKED_LABEL = 'Marked Up Image';
 
 // endregion -------------------------------------------------------------------
 
@@ -555,17 +557,21 @@
             counts[card.kind] = (counts[card.kind] || 0) + 1;
             let number   = counts[card.kind];
             let missing  = false;
+            let marked   = false;
             if (card.kind === 'image') {
                 number  = numbers[words.imageId] || 0;
                 missing = !!(images && images.received && typeof images.has === 'function' && !images.has(words.imageId));
+                const kept = images && typeof images.get === 'function' ? images.get(words.imageId) : null;
+                marked  = Na__Cards__MARKED.test(words.caption) || !!(kept && Na__Cards__MARKED.test(String(kept.caption || '')));
             }
             return {
                 id      : Na__Cards__IdOf(card.character),
                 kind    : card.kind,
                 number  : number,
-                label   : Na__Cards__LABELS[card.kind] + (number ? ' ' + Na__Fold__Pad(number) : ''),
+                label   : (marked ? Na__Cards__MARKED_LABEL : Na__Cards__LABELS[card.kind]) + (number ? ' ' + Na__Fold__Pad(number) : ''),
+                marked  : marked,
                 ref     : words.ref,
-                detail  : missing ? Na__Cards__MISSING : words.detail,
+                detail  : missing ? Na__Cards__MISSING : (marked ? words.detail.replace(/^\s*Marked Up\s*:?\s*/i, '') : words.detail),   // <-- The label says Marked Up: not twice
                 source  : source,
                 imageId : words.imageId,
                 caption : words.caption,
@@ -607,7 +613,7 @@
             });
             Na__Cards__State.Elements.set(card.id, el);
         }
-        el.className = 'na-notepad__card na-notepad__card--' + card.kind + (card.missing ? ' na-notepad__card--missing' : '');
+        el.className = 'na-notepad__card na-notepad__card--' + card.kind + (card.missing ? ' na-notepad__card--missing' : '') + (card.marked ? ' na-notepad__card--markedup' : '');
         el.dataset.cardKind = card.kind;
         el.title     = Na__Cards__ActionTitle(action, card) || ('Open ' + card.label);
         el.textContent = '';

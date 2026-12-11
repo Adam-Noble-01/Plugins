@@ -99,13 +99,21 @@
     // REGION | Setting Up
     // -------------------------------------------------------------------------
 
-    // The folder button leads until there are photos to look at.
+    // The folder button leads until there are photos to look at. The Photos
+    // gallery decides (0.9.56): an empty Captures gallery is not a missing folder.
     function Na__ImageViewerToolbar__WatchPhotos() {
         var thumbs = document.getElementById('naImageViewer_thumbs');
         var choose = document.getElementById('naImageViewer_btnChoose');
+        var count  = document.getElementById('naImageViewer_countPhotos');
+        var core   = window.Na__ImageViewer__Core;
         if (!thumbs || !choose) return;
-        function refresh() { Na__ImageViewerToolbar__SetClass(choose, 'naImageViewer__Btn--primary', !thumbs.children.length); }
+        function refresh() {
+            var photos = core && typeof core.getGalleryImages === 'function' ? core.getGalleryImages('photos').length : thumbs.children.length;
+            Na__ImageViewerToolbar__SetClass(choose, 'naImageViewer__Btn--primary', !photos);
+        }
         new MutationObserver(refresh).observe(thumbs, { childList: true });
+        if (count) new MutationObserver(refresh).observe(count, { childList: true, characterData: true, subtree: true });
+        if (core && typeof core.onGalleryChanged === 'function') core.onGalleryChanged(refresh);
         refresh();
     }
 

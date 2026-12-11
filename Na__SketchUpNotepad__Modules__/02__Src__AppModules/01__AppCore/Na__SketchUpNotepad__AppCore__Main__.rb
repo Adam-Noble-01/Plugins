@@ -44,7 +44,8 @@ module Na__SketchUpNotepad
         '30__System__ImageStore/Na__SketchUpNotepad__ImageStore__Main__.rb',
         '50__System__ViewAndShare/Na__SketchUpNotepad__ViewAndShare__Main__.rb',
         '60__System__AgentCapture/Na__SketchUpNotepad__AgentCapture__Main__.rb',
-        '80__System__LibraryAsset/Na__SketchUpNotepad__LibraryAsset__Main__.rb'          # <-- 1.0.3: Component Editor assets in the note
+        '80__System__LibraryAsset/Na__SketchUpNotepad__LibraryAsset__Main__.rb',         # <-- 1.0.3: Component Editor assets in the note
+        '90__System__ImageLink/Na__SketchUpNotepad__ImageLink__Main__.rb'                # <-- 1.0.5: Image Viewer pictures in the note
     ].freeze unless defined?(NA_LOAD_MANIFEST)
 
     NA_SRC_ROOT = File.expand_path(File.join(__dir__, '..')) unless defined?(NA_SRC_ROOT)

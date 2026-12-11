@@ -28,17 +28,10 @@
 
 
 /* ========================== BAR ========================== */
+/* 1.0.8: under the view, like a footer; CORE's na-notepad__toolbar gives the strip
+   and na-notepad__button--tile the buttons (Adam, 11-Dec-2026). */
 .Na__Notepad__Share__Bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
     flex: 0 0 auto;
-    padding-bottom: 10px;
-}
-
-.Na__Notepad__Share__Button {
-    margin-top: 0;                                                               /* CORE's .na-notepad__button gives the look */
 }
 
 .Na__Notepad__Share__Button:disabled {
@@ -47,22 +40,9 @@
     box-shadow: none;
 }
 
-.Na__Notepad__Share__Status {
-    flex: 1 1 160px;
-    min-width: 0;
-    font-size: 9.5pt;
-    font-style: italic;
-    color: var(--na-text-muted, #666666);
-    text-align: right;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;                                                         /* Full message in the hover title */
-}
-
-.Na__Notepad__Share__Status--Error {
-    color: #a33a2c;
-    font-style: normal;
-}
+/* The bar's status line went in 1.0.8: answers show as a toast in the middle
+   of the window (Na__SketchUpNotepad__Style__Toast__.css), the full words in
+   the footer. */
 
 
 /* ========================== RENDERED VIEW ========================== */

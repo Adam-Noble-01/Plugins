@@ -18,6 +18,12 @@
 //   image ids to Ruby, which puts each image on the clipboard in turn and the
 //   text last (Windows clipboard history then holds them all, in order).
 // - Bake to PDF sends the rendered body to Ruby, which prints it with Edge.
+// - Every answer shows as a TOAST in the middle of the window (1.0.8; Adam:
+//   "The confirmation sucks ... create a new toast that pops up reporing the
+//   success or failure in the middle of the notepad"): working while Ruby
+//   works, then success or failure, one card per action that changes in
+//   place. Ruby's { title, detail } words go on the card; the full message
+//   still goes to the footer. The bar's own status line is gone.
 // - Every collaborator is looked up when it is used, never at load, so the
 //   script order in the page does not matter.
 //
@@ -38,13 +44,17 @@
         Bar        : 'Na__Notepad__Share__Bar',
         CopyAll    : 'Na__Notepad__Share__CopyAll',
         BakePdf    : 'Na__Notepad__Share__BakePdf',
-        Status     : 'Na__Notepad__Share__Status',
         View       : 'Na__Notepad__Share__View'
     });
 
     const Na__Share__CALLBACKS = Object.freeze({
         CopyAll    : 'Na__Notepad__Share__CopyAll',                                 // <-- Ruby: images one by one, text last
         BakePdf    : 'Na__Notepad__Share__BakePdf'                                  // <-- Ruby: Edge prints the PDF
+    });
+
+    const Na__Share__TOAST = Object.freeze({                                        // <-- A card's title when Ruby gives none
+        copyAll : Object.freeze({ working: 'Copying to the clipboard', success: 'Copied',    failure: 'Copy All failed' }),
+        pdf     : Object.freeze({ working: 'Baking the PDF',           success: 'PDF baked', failure: 'Bake to PDF failed' })
     });
 
     const Na__Share__IMAGE_SENTINEL     = 'file:///Na__NotepadImage/';            // <-- Ruby rewrites these for the PDF
@@ -144,19 +154,37 @@
     }
     // ---------------------------------------------------------------
 
-    // FUNCTION | Show a Status, in the Tab and Through CORE
+    // FUNCTION | Show a Status: the Toast for an Action, the Footer for the Full Words
     // ------------------------------------------------------------
-    function Na__ShowStatus(message, kind) {
-        const el = document.getElementById(Na__Share__IDS.Status);
-        if (el) {
-            el.textContent = message || '';
-            el.title       = message || '';
-            el.className   = 'Na__Notepad__Share__Status' + (kind === 'error' ? ' Na__Notepad__Share__Status--Error' : '');
-        }
+    // @param card {Object|null} { action: 'copyAll'|'pdf', busy, title, detail, path }
+    // ------------------------------------------------------------
+    function Na__ShowStatus(message, kind, card) {
         const status = Na__NS.Status;
         if (status && typeof status.show === 'function' && message) {
-            try { status.show(message, { kind: kind === 'error' ? 'error' : 'info' }); } catch (e) { /* status line only */ }
+            try { status.show(message, { kind: kind === 'error' ? 'error' : 'info' }); } catch (e) { /* the toast still shows */ }
         }
+        if (card && card.action) Na__ShowToast(message, kind, card);
+    }
+    // ---------------------------------------------------------------
+
+    // FUNCTION | The Toast for One Action: Working, Then Its Result
+    // ------------------------------------------------------------
+    function Na__ShowToast(message, kind, card) {
+        const toast = Na__NS.Toast;
+        if (!toast || typeof toast.show !== 'function') return false;
+        const state = card.busy ? 'working' : (kind === 'error' ? 'failure' : 'success');
+        const names = Na__Share__TOAST[card.action] || {};
+        const path  = String(card.path || '');
+        try {
+            toast.show({
+                key    : 'share-' + card.action,
+                kind   : state,
+                title  : card.title  || names[state] || '',
+                detail : card.detail || (card.title ? '' : (message || '')),
+                file   : path ? path.split(/[\\/]/).pop() : ''
+            });
+        } catch (e) { return false; }
+        return true;
     }
     // ---------------------------------------------------------------
 
@@ -189,7 +217,8 @@
                 Na__State.BusyTimers[action] = null;
                 if (Na__State.Busy[action]) {
                     Na__SetBusy(action, false);
-                    Na__ShowStatus('No answer from SketchUp. Try again, or reload the plugin.', 'error');
+                    Na__ShowStatus('No answer from SketchUp. Try again, or reload the plugin.', 'error',
+                                   { action: action, title: 'No answer from SketchUp', detail: 'Try again, or reload the plugin.' });
                 }
             }, Na__Share__BUSY_TIMEOUT_MS);
         }
@@ -203,8 +232,21 @@
     // REGION | Building the Tab
     // -------------------------------------------------------------------------
 
-    // FUNCTION | Build the Bar and the Rendered View Inside CORE's Panel
+    // HELPER FUNCTION | One Bar Tile: Picture Over Its Word (1.0.8)
     // ------------------------------------------------------------
+    function Na__Tile(id, icon, label, name, tip) {
+        return '<button type="button" class="na-notepad__button na-notepad__button--tile Na__Notepad__Share__Button" id="' + id + '"' +
+                   ' title="' + tip + '" aria-label="' + name + '">' +
+                   '<img class="na-notepad__button-icon" src="01__AppAssets__SketchUpNotepad/Na__SketchUpNotepad__Icon__' + icon + '__.svg" alt="">' +
+                   '<span class="na-notepad__button-label">' + label + '</span>' +
+               '</button>';
+    }
+    // ---------------------------------------------------------------
+
+    // FUNCTION | Build the Rendered View and Its Bar Inside CORE's Panel
+    // ------------------------------------------------------------
+    // 1.0.8: the bar sits under the view, like a footer (Adam, 11-Dec-2026: "move this
+    // section to the bottom so its like a footer"), its buttons tiles like the Image Viewer's.
     function Na__BuildPanel() {
         if (Na__State.Built) return true;
         const panel = document.getElementById(Na__Share__IDS.Panel);
@@ -212,14 +254,13 @@
 
         panel.classList.add('Na__Notepad__Share__Panel');
         panel.innerHTML =
-            '<div class="Na__Notepad__Share__Bar" id="' + Na__Share__IDS.Bar + '">' +
-                '<button type="button" class="na-notepad__button Na__Notepad__Share__Button" id="' + Na__Share__IDS.CopyAll + '"' +
-                    ' title="Copies each image to the clipboard in order, then the text with {{Image-01}} markers (paste them from Win+V)">Copy All</button>' +
-                '<button type="button" class="na-notepad__button Na__Notepad__Share__Button" id="' + Na__Share__IDS.BakePdf + '"' +
-                    ' title="Bakes the note and its images into one PDF and copies its path">Bake to PDF</button>' +
-                '<div class="Na__Notepad__Share__Status" id="' + Na__Share__IDS.Status + '"></div>' +
-            '</div>' +
-            '<div class="Na__Notepad__Share__View Na__Notepad__Rendered" id="' + Na__Share__IDS.View + '"></div>';
+            '<div class="Na__Notepad__Share__View Na__Notepad__Rendered" id="' + Na__Share__IDS.View + '"></div>' +
+            '<div class="Na__Notepad__Share__Bar na-notepad__toolbar" id="' + Na__Share__IDS.Bar + '">' +
+                Na__Tile(Na__Share__IDS.CopyAll, 'ButtonCopyAll', 'Copy All', 'Copy All',
+                         'Copy All: each image to the clipboard in order, then the text with {{Image-01}} markers (paste them from Win+V)') +
+                Na__Tile(Na__Share__IDS.BakePdf, 'ButtonBakePdf', 'Bake PDF', 'Bake to PDF',
+                         'Bake to PDF: the note and its images in one PDF, its path copied') +
+            '</div>';
 
         document.getElementById(Na__Share__IDS.CopyAll).addEventListener('click', Na__Share.copyAll);
         document.getElementById(Na__Share__IDS.BakePdf).addEventListener('click', Na__Share.bakePdf);
@@ -298,7 +339,10 @@
     Na__Share.copyAll = function () {
         if (Na__State.Busy.copyAll) return;
         const text = Na__GetNoteText();
-        if (!text.trim()) { Na__ShowStatus('Nothing to copy: the note is empty.', 'error'); return; }
+        if (!text.trim()) {
+            Na__ShowStatus('Nothing to copy: the note is empty.', 'error', { action: 'copyAll', title: 'Nothing to copy', detail: 'The note is empty.' });
+            return;
+        }
 
         const extracted = Na__ExtractImages(text);
         const payload   = {
@@ -308,10 +352,12 @@
             })
         };
         Na__SetBusy('copyAll', true);
-        Na__ShowStatus('Copying ' + payload.images.length + ' image(s) then the text...', 'info');
+        Na__ShowStatus('Copying ' + payload.images.length + ' image(s) then the text...', 'info',
+                       { action: 'copyAll', busy: true, detail: payload.images.length + ' image(s), then the text.' });
         if (!Na__SendToRuby(Na__Share__CALLBACKS.CopyAll, payload)) {
             Na__SetBusy('copyAll', false);
-            Na__ShowStatus('Copy All needs the new plugin code: reload the plugin or restart SketchUp.', 'error');
+            Na__ShowStatus('Copy All needs the new plugin code: reload the plugin or restart SketchUp.', 'error',
+                           { action: 'copyAll', detail: 'It needs the new plugin code: reload the plugin or restart SketchUp.' });
         }
     };
     // ---------------------------------------------------------------
@@ -321,7 +367,10 @@
     Na__Share.bakePdf = function () {
         if (Na__State.Busy.pdf) return;
         const text = Na__GetNoteText();
-        if (!text.trim()) { Na__ShowStatus('Nothing to bake: the note is empty.', 'error'); return; }
+        if (!text.trim()) {
+            Na__ShowStatus('Nothing to bake: the note is empty.', 'error', { action: 'pdf', title: 'Nothing to bake', detail: 'The note is empty.' });
+            return;
+        }
 
         const extracted = Na__ExtractImages(text);
         const payload   = {
@@ -329,10 +378,11 @@
             imageIds : extracted.images.map(function (img) { return img.id; })
         };
         Na__SetBusy('pdf', true);
-        Na__ShowStatus('Baking the PDF...', 'info');
+        Na__ShowStatus('Baking the PDF...', 'info', { action: 'pdf', busy: true, detail: 'Microsoft Edge is printing the note.' });
         if (!Na__SendToRuby(Na__Share__CALLBACKS.BakePdf, payload)) {
             Na__SetBusy('pdf', false);
-            Na__ShowStatus('Bake to PDF needs the new plugin code: reload the plugin or restart SketchUp.', 'error');
+            Na__ShowStatus('Bake to PDF needs the new plugin code: reload the plugin or restart SketchUp.', 'error',
+                           { action: 'pdf', detail: 'It needs the new plugin code: reload the plugin or restart SketchUp.' });
         }
     };
     // ---------------------------------------------------------------
@@ -344,14 +394,14 @@
     // REGION | Ruby to JS
     // -------------------------------------------------------------------------
 
-    // FUNCTION | A Status From Ruby: { action, message, kind, busy, path }
+    // FUNCTION | A Status From Ruby: { action, message, kind, busy, path, title, detail }
     // ------------------------------------------------------------
     Na__Share.onStatus = function (data) {
-        const info = (typeof data === 'string') ? JSON.parse(data) : (data || {});
-        if (info.action === 'copyAll' || info.action === 'pdf') {
-            Na__SetBusy(info.action, !!info.busy);
-        }
-        Na__ShowStatus(info.message || '', info.kind === 'error' ? 'error' : 'info');
+        const info   = (typeof data === 'string') ? JSON.parse(data) : (data || {});
+        const action = (info.action === 'copyAll' || info.action === 'pdf') ? info.action : '';
+        if (action) Na__SetBusy(action, !!info.busy);
+        Na__ShowStatus(info.message || '', info.kind === 'error' ? 'error' : 'info',
+                       action ? { action: action, busy: !!info.busy, title: info.title, detail: info.detail, path: info.path } : null);
     };
     // ---------------------------------------------------------------
 

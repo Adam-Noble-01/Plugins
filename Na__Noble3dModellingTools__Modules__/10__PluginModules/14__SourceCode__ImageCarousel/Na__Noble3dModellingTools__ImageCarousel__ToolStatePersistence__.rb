@@ -102,7 +102,7 @@ module Na__Noble3dModellingTools
         # Write everything held, one undo step per tool. Returns
         # { 'ok', 'saved' => [ { 'tool', 'key', 'name', 'written' } ], 'errors' => [...] }.
         def self.Na__ImageCarousel__ToolStatePersistence__Flush(model)
-            return { 'ok' => false, 'error' => 'no model is open', 'saved' => [] } if model.nil? && Na__ImageCarousel__ToolStatePersistence__HasPending
+            return { 'ok' => false, 'error' => 'no model is open', 'saved' => [] } if model.nil? && self.Na__ImageCarousel__ToolStatePersistence__HasPending   # <-- self.: bare, Ruby looks for a constant (NameError)
 
             saved  = []
             errors = []
@@ -138,6 +138,48 @@ module Na__Noble3dModellingTools
 
         def self.Na__ImageCarousel__ToolStatePersistence__DiscardPending
             @na_pending = {}
+        end
+
+        # A deleted capture's counts, angle guides and protractors go: each
+        # tool's model entry and anything held for the next Flush. The caller
+        # (CaptureStore's delete) holds the one undo operation; this opens
+        # none. True if anything went. Every model write comes first and every
+        # held entry is dropped after, and nothing is rescued: a failed write
+        # raises, the delete aborts whole, and nothing unsaved is lost
+        # (contract 4.5, board post 7).
+        def self.Na__ImageCarousel__ToolStatePersistence__Forget(model, key)
+            key  = key.to_s
+            gone = false
+            unless model.nil?
+                NA_TOOLS.each_value do |info|
+                    next unless na_differs?(model, info['dict'], key, nil)
+                    na_write(model, info['dict'], key, nil)
+                    gone = true
+                end
+            end
+            NA_TOOLS.each_key do |tool|
+                gone = true unless na_pending(tool).delete(key).nil?
+            end
+            gone
+        end
+
+        # A duplicated capture's counts, angle guides and protractors: each
+        # tool's model entry under from_key written again under to_key, the
+        # twin of Forget. The caller (CaptureStore's duplicate) holds the one
+        # undo operation and has flushed every store first; this opens none
+        # and rescues nothing. True if anything was copied (contract 4.8).
+        def self.Na__ImageCarousel__ToolStatePersistence__Copy(model, from_key, to_key)
+            return false if model.nil?
+
+            copied = false
+            NA_TOOLS.each_value do |info|
+                text = model.get_attribute(info['dict'], from_key.to_s)
+                next if text.nil?
+
+                na_write(model, info['dict'], to_key.to_s, text)
+                copied = true
+            end
+            copied
         end
 
 # endregion -------------------------------------------------------------------

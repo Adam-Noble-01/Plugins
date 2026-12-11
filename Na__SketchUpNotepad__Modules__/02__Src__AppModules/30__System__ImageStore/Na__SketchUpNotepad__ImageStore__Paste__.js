@@ -552,7 +552,7 @@
     // ------------------------------------------------------------
     // @return {Promise<{ok, id, image, message}>}
     // ------------------------------------------------------------
-    async function Na__Images__Send(prepared, name, modelToken) {
+    async function Na__Images__Send(prepared, name, modelToken, caption) {
         const base64    = await Na__Images__Base64(prepared.blob);
         const requestId = Na__Images__NewRequestId('P');
         const parts     = Math.max(1, Math.ceil(base64.length / Na__Images__PIECE_CHARS));
@@ -565,7 +565,7 @@
                 parts      : parts,
                 base64     : base64.slice(part * Na__Images__PIECE_CHARS, (part + 1) * Na__Images__PIECE_CHARS),
                 name       : String(name || ''),
-                caption    : '',
+                caption    : String(caption || ''),
                 modelToken : modelToken
             });
             if (!reached) {
@@ -594,7 +594,7 @@
     // otherwise at Adam's caret now.
     // @return {boolean}
     // ------------------------------------------------------------
-    function Na__Images__InsertTokens(ids, at) {
+    function Na__Images__InsertTokens(ids, at, caption) {
         const editor = Na__NS.Editor;
         if (!ids.length) return false;
         const now = editor.getText();
@@ -613,10 +613,31 @@
         }
         const before = now.slice(0, start);
         const after  = now.slice(end);
-        let insert   = ids.map(function (id) { return '![](nbimg:' + id + ')'; }).join('\n');
+        const words  = Na__Images__TokenCaption(caption);
+        let insert   = ids.map(function (id) { return '![' + words + '](nbimg:' + id + ')'; }).join('\n');
         if (before.length && !before.endsWith('\n')) insert = '\n' + insert;
         if (!after.startsWith('\n')) insert += '\n';
         return editor.replaceRange(start, end, insert);
+    }
+    // ------------------------------------------------------------
+
+
+    // HELPER FUNCTION | A Caption Safe Inside the Token's Square Brackets
+    // ------------------------------------------------------------
+    // The Block Viewer's rule (Na__BlockViewer__SafeCaption, 1.0.2): line
+    // breaks and tabs become a space, [ ] become ( ), a backslash becomes /,
+    // spaces close up, at most 200 characters. Keep the two the same.
+    // ------------------------------------------------------------
+    function Na__Images__TokenCaption(caption) {
+        return String(caption == null ? '' : caption)
+            .replace(/[\r\n\t]+/g, ' ')
+            .replace(/\[/g, '(')
+            .replace(/\]/g, ')')
+            .replace(/\\/g, '/')
+            .replace(/ {2,}/g, ' ')
+            .trim()
+            .slice(0, 200)
+            .trim();
     }
     // ------------------------------------------------------------
 
@@ -625,9 +646,12 @@
     // ------------------------------------------------------------
     // @param {Array<File|Blob>} files
     // @param {{start, end}} range  where the tokens go (the last caret when omitted)
+    // @param {{caption}} options  1.0.5: a caption for each token and stored
+    //                             picture (IMAGE LINK's Snapshot: "Marked Up: ...")
     // @return {Promise<{ok, ids, message}>}
     // ------------------------------------------------------------
-    async function Na__Images__AddFiles(files, range) {
+    async function Na__Images__AddFiles(files, range, options) {
+        const caption = Na__Images__TokenCaption(options && options.caption);
         const editor = Na__NS.Editor;
         const list   = Array.from(files || []).filter(Na__Images__IsPicture);
         if (!editor || !list.length) return { ok : false, ids : [], message : 'No picture to add.' };
@@ -644,7 +668,7 @@
                 Na__Images__Say('Keeping the picture' + label + ' in the model...', 'info', true);
                 try {
                     const prepared = await Na__Images__Prepare(file, Na__Images__State.Config);
-                    const result   = await Na__Images__Send(prepared, file.name || ('Pasted.' + prepared.format), at.token);
+                    const result   = await Na__Images__Send(prepared, file.name || ('Pasted.' + prepared.format), at.token, caption);
                     if (result && result.ok && result.id) {
                         ids.push(result.id);
                         notes.push(result.id + ' (' + prepared.width + ' x ' + prepared.height + ', ' + Na__Images__Size(prepared.blob.size) + ', ' + prepared.note + ')');
@@ -660,7 +684,7 @@
             if (Na__Images__State.Busy <= 0) document.documentElement.removeAttribute('data-na-images-busy');
         }
         const sameModel = !at.token || !editor.getModelToken || editor.getModelToken() === at.token;
-        if (ids.length && sameModel) Na__Images__InsertTokens(ids, at);
+        if (ids.length && sameModel) Na__Images__InsertTokens(ids, at, caption);
         let message;
         if (ids.length && !sameModel) {
             message = 'The model changed while the picture was being kept: it is in the first model, but no token was added here.';

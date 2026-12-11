@@ -10,7 +10,7 @@
 # DESIGN NOTES:
 # - A new dialog is created fresh on each invocation; @na_dialog is nilled on
 #   close so callbacks are always registered on the live instance.
-# - No @callbacks_set guard is used — callbacks are registered unconditionally
+# - No @callbacks_set guard is used: callbacks are registered unconditionally
 #   on every new dialog creation to avoid the stale-guard bug where a re-opened
 #   dialog would have no attached callbacks.
 # - The last chosen folder is remembered per model (ModelPersistence). When
@@ -40,6 +40,28 @@
 # - The top bar's nesting (ToolbarMenu.js) is inlined before the tools, so its
 #   Esc listener runs first. Toolbar icons are inlined from
 #   UiIcons__MenuIcons__ImageViewer through {{ICON:name}} placeholders.
+# - Viewport captures (0.9.56): the Capture tile calls capture_viewport and
+#   the Delete button capture_delete; CaptureDialog.rb takes, lists, deletes
+#   and watches (undo, redo, another model) while the dialog is open, and
+#   CaptureGallery.js is the page's side, inlined after the Notepad link. A
+#   capture's Send to Notepad goes through notepad_snapshot_part with
+#   which 'capture'. Marks sent for a capture the model no longer holds are
+#   dropped, and Save Image is refused for a capture (its folder is the cache).
+# - The card menu (contract 4.8, Adam 11:38): CardMenu.js replaces the
+#   browser's own menu outside text fields; capture_duplicate, capture_rename
+#   and image_baked_part (Copy Image, Save As) answer it through CaptureDialog.
+# - Clip (contract 4.10): capture_clip_part brings the page's clip of a photo
+#   in pieces; CaptureDialog keeps it as the next capture.
+# - Capture New Markup (0.9.57, Adam 11-Dec-2026: "This hotkey handing will
+#   need to be added"): the command Image Viewer: Capture New Markup calls
+#   Na__ImageCarousel__DialogManager__CaptureNewMarkup. Viewer open and its
+#   page ready: capture at once and bring the viewer forward (bring_to_front
+#   restores a minimised window). Viewer hidden: shown, then the same. Viewer
+#   closed, or its page still loading: ONE capture is held and taken when the
+#   page reports ready (dialog_ready), never two. Every route ends in
+#   CaptureDialog__Capture, the one funnel, which drives the capture
+#   animation (CaptureFlight); its page script is inlined after the capture
+#   gallery's, and capture_flight_stage passes the page's report to it.
 #
 # =============================================================================
 
@@ -63,6 +85,15 @@ module Na__Noble3dModellingTools
 # endregion -------------------------------------------------------------------
 
 # -----------------------------------------------------------------------------
+# REGION | Module State (Survives Reload Plugin Data)
+# -----------------------------------------------------------------------------
+
+        @na_page_ready      = false unless defined?(@na_page_ready)         # <-- The open dialog's page has said dialog_ready
+        @na_capture_pending = false unless defined?(@na_capture_pending)    # <-- One Capture New Markup waits for that page
+
+# endregion -------------------------------------------------------------------
+
+# -----------------------------------------------------------------------------
 # REGION | Dialog Lifecycle
 # -----------------------------------------------------------------------------
 
@@ -72,19 +103,132 @@ module Na__Noble3dModellingTools
                 @na_dialog = nil
             end
 
+            @na_page_ready = false                                          # <-- A new page: not ready until it says so
             @na_dialog = na_create_dialog
             @na_dialog.set_html(na_render_html)
             na_register_callbacks(@na_dialog)
             @na_dialog.set_on_closed do
                 na_flush_markup(nil)
-                @na_dialog = nil
+                na_captures_detach
+                na_flight_reset
+                @na_dialog          = nil
+                @na_current_path    = nil
+                @na_page_ready      = false
+                @na_capture_pending = false
             end
             @na_dialog.show
             @na_dialog.bring_to_front
             @na_dialog
         end
 
+        # FUNCTION | Capture New Markup: the Command Adam Binds a Shortcut To
+        # ------------------------------------------------------------
+        # Open and ready: capture now. Hidden: shown, then capture. Closed: open
+        # it and hold ONE capture for its page's ready. Still loading: the
+        # capture already held stands (a second press adds none).
+        # @param model [Sketchup::Model] the model to capture (the one in front)
+        # @return [Symbol] :captured, :failed, :held or :already_held (for the tests and the status line)
+        def self.Na__ImageCarousel__DialogManager__CaptureNewMarkup(model = Sketchup.active_model)
+            dialog = @na_dialog
+            if dialog.nil?
+                @na_capture_pending = true
+                self.Na__ImageCarousel__DialogManager__ShowDialog
+                @na_capture_pending = true                                  # <-- ShowDialog's new page starts not ready; the capture still waits
+                na_status_text('Image Viewer opening: the capture is taken when it is ready.')
+                return :held
+            end
+
+            dialog.show unless dialog.visible?                              # <-- Hidden (HtmlDialog#hide, 2026.1): shown again, page kept
+            dialog.bring_to_front                                           # <-- Also restores a minimised viewer
+            unless @na_page_ready
+                held = @na_capture_pending
+                @na_capture_pending = true
+                return held ? :already_held : :held
+            end
+
+            taken = Na__ImageCarousel__CaptureDialog.Na__ImageCarousel__CaptureDialog__Capture(dialog, model)
+            taken.is_a?(Hash) && taken['ok'] ? :captured : :failed
+        end
+        # ---------------------------------------------------------------
+
+        # HELPER FUNCTION | The Page Is Ready: Take the Capture Held for It, Once
+        # ------------------------------------------------------------
+        def self.na_take_pending_capture(dialog)
+            return false unless @na_capture_pending
+            @na_capture_pending = false                                     # <-- Cleared first: a second ready takes nothing
+            Na__ImageCarousel__CaptureDialog.Na__ImageCarousel__CaptureDialog__Capture(dialog, Sketchup.active_model)
+            true
+        rescue => error
+            puts "[Na__ImageCarousel] held capture error: #{error.class}: #{error.message}"
+            false
+        end
+        # ---------------------------------------------------------------
+
+        # HELPER FUNCTION | The Capture Animation Let Go (Dialog Closed, Reload Plugin Data)
+        # ------------------------------------------------------------
+        def self.na_flight_reset
+            return unless defined?(Na__ImageCarousel__CaptureDialog)
+            Na__ImageCarousel__CaptureDialog.na_flight(:Reset)
+        rescue => error
+            puts "[Na__ImageCarousel] capture animation reset skipped: #{error.class}: #{error.message}"
+        end
+        # ---------------------------------------------------------------
+
+        # HELPER FUNCTION | SketchUp's Status Bar
+        # ------------------------------------------------------------
+        def self.na_status_text(text)
+            Sketchup.status_text = text.to_s if Sketchup.respond_to?(:status_text=)
+        rescue => error
+            puts "[Na__ImageCarousel] status text skipped: #{error.class}: #{error.message}"
+        end
+        # ---------------------------------------------------------------
+
+        # FUNCTION | The Picture the Viewer Shows (the SketchUp Notepad's Fetch Image)
+        # ------------------------------------------------------------
+        # @return [String, nil] its native path, or nil when the viewer is closed,
+        #   empty, or the file has gone
+        def self.Na__ImageViewer__CurrentImage
+            return nil unless @na_dialog && @na_dialog.visible?
+            return nil if @na_current_path.to_s.empty?
+
+            path = na_native_path(@na_current_path)
+            File.file?(path) ? path : nil
+        end
+        # ---------------------------------------------------------------
+
+        # FUNCTION | Bake the View and Send It to the Notepad (for the Notepad's Fetch Snapshot)
+        # ------------------------------------------------------------
+        # The page bakes what is on screen and sends it through
+        # notepad_snapshot_part, as its own Snapshot to Notepad button does.
+        # @return [Hash] { ok:, message: } for the Notepad's status line
+        def self.Na__ImageViewer__RequestSnapshot
+            return { ok: false, message: 'Open the Image Viewer on a picture first, then Fetch Snapshot.' } unless self.Na__ImageViewer__CurrentImage
+
+            na_execute_safely(@na_dialog, 'Na__ImageViewer__SnapshotToNotepad', nil)
+            { ok: true, message: 'Asked the Image Viewer for a snapshot of what it shows.' }
+        end
+        # ---------------------------------------------------------------
+
+        # FUNCTION | The Picture on Show, With Its Marks, Into the Notepad (for the Notepad's Fetch Image)
+        # ------------------------------------------------------------
+        # Contract 4.9, Adam: "Fetch in notpad should always fetch with markups
+        # if any". Answers at once; the page bakes and sends: with marks, the
+        # whole picture baked (InsertBytes, "Marked Up: <name>"); without, a
+        # photo's file (InsertFile). A capture always goes baked.
+        # @return [Hash] { ok:, message: } for the Notepad's status line
+        def self.Na__ImageViewer__RequestFetch
+            return { ok: false, message: 'Open the Image Viewer on a picture first, then Fetch Image.' } unless self.Na__ImageViewer__CurrentImage
+
+            na_execute_safely(@na_dialog, 'Na__ImageViewer__FetchToNotepad', nil)
+            { ok: true, message: 'Asked the Image Viewer for its picture, with any marks.' }
+        end
+        # ---------------------------------------------------------------
+
         def self.Na__ImageCarousel__DialogManager__ResetDialog
+            na_captures_detach                                              # <-- Reload Plugin Data: no observer left behind
+            na_flight_reset                                                 # <-- No animation timer or overlay left behind
+            @na_page_ready      = false
+            @na_capture_pending = false
             return unless @na_dialog
 
             na_flush_markup(nil)
@@ -128,6 +272,10 @@ module Na__Noble3dModellingTools
             count_path       = File.join(__dir__, 'Na__Noble3dModellingTools__ImageCarousel__CountTool__.js')
             protractor_path  = File.join(__dir__, 'Na__Noble3dModellingTools__ImageCarousel__ProtractorTool__.js')
             toolbar_path     = File.join(__dir__, 'Na__Noble3dModellingTools__ImageCarousel__ToolbarMenu__.js')
+            notepad_path     = File.join(__dir__, 'Na__Noble3dModellingTools__ImageCarousel__NotepadLink__.js')
+            captures_path    = File.join(__dir__, 'Na__Noble3dModellingTools__ImageCarousel__CaptureGallery__.js')
+            card_menu_path   = File.join(__dir__, 'Na__Noble3dModellingTools__ImageCarousel__CardMenu__.js')
+            flight_path      = File.join(__dir__, 'Na__Noble3dModellingTools__ImageCarousel__CaptureFlightArrival__.js')
 
             template = na_inline_icons(File.read(layout_path))
             template
@@ -140,6 +288,19 @@ module Na__Noble3dModellingTools
                 .gsub('{{PERSPECTIVE_SOLVER_SCRIPT}}') { File.read(solver_path) }
                 .gsub('{{PERSPECTIVE_ANGLE_SCRIPT}}')  { File.read(perspective_path) }
                 .gsub('{{COUNT_TOOL_SCRIPT}}')         { File.read(count_path) }
+                .gsub('{{NOTEPAD_LINK_SCRIPT}}')       { File.read(notepad_path) }
+                .gsub('{{CAPTURE_GALLERY_SCRIPT}}')    { File.read(captures_path) }
+                .gsub('{{CAPTURE_FLIGHT_SCRIPT}}')     { na_read_if_present(flight_path) }
+                .gsub('{{CARD_MENU_SCRIPT}}')          { File.read(card_menu_path) }
+                # NA-JOB 11-Dec-2026 | WORKER__VectorPolygons | start
+                .gsub('{{VECTOR_TOOL_SCRIPT}}')        { File.read(File.join(__dir__, 'Na__Noble3dModellingTools__ImageCarousel__VectorTool__.js')) }
+                # NA-JOB 11-Dec-2026 | WORKER__VectorPolygons | end
+        end
+
+        # A script the page can do without (the capture animation's): missing,
+        # its holder is emptied and the viewer still opens.
+        def self.na_read_if_present(path)
+            File.file?(path) ? File.read(path) : ''
         end
 
         # {{ICON:name}} becomes that icon's SVG, inline so CSS can colour it. A
@@ -164,6 +325,75 @@ module Na__Noble3dModellingTools
                 rescue => error
                     puts "[Na__ImageCarousel] restore folder error: #{error.class}: #{error.message}"
                 end
+                na_captures_ready(dialog)
+                @na_page_ready = true if dialog.equal?(@na_dialog)
+                na_take_pending_capture(dialog) if dialog.equal?(@na_dialog)   # <-- Capture New Markup pressed while the viewer was closed
+            end
+
+            # The capture animation: the page reports where its canvas is (a JSON string).
+            dialog.add_action_callback('capture_flight_stage') do |_ctx, payload|
+                begin
+                    Na__ImageCarousel__CaptureDialog.na_flight(:StageReport, payload.to_s) if defined?(Na__ImageCarousel__CaptureDialog)
+                rescue => error
+                    puts "[Na__ImageCarousel] capture_flight_stage error: #{error.class}: #{error.message}"
+                end
+            end
+
+            # Viewport captures (0.9.56): take one, delete one. CaptureDialog.rb answers the page.
+            dialog.add_action_callback('capture_viewport') do |_ctx, _param|
+                begin
+                    Na__ImageCarousel__CaptureDialog.Na__ImageCarousel__CaptureDialog__Capture(dialog)
+                rescue => error
+                    puts "[Na__ImageCarousel] capture_viewport error: #{error.class}: #{error.message}"
+                end
+            end
+
+            dialog.add_action_callback('capture_delete') do |_ctx, path|
+                begin
+                    Na__ImageCarousel__CaptureDialog.Na__ImageCarousel__CaptureDialog__Delete(dialog, path.to_s, flush: -> { na_flush_markup(dialog) })
+                rescue => error
+                    puts "[Na__ImageCarousel] capture_delete error: #{error.class}: #{error.message}"
+                end
+            end
+
+            # The card menu (contract 4.8): Duplicate writes what is held first;
+            # Rename and Save As open a native box, so they run from a one-shot
+            # timer, never inside this callback (plugin skill note 15).
+            dialog.add_action_callback('capture_duplicate') do |_ctx, path|
+                begin
+                    Na__ImageCarousel__CaptureDialog.Na__ImageCarousel__CaptureDialog__Duplicate(dialog, path.to_s, flush: -> { na_flush_markup(dialog) })
+                rescue => error
+                    puts "[Na__ImageCarousel] capture_duplicate error: #{error.class}: #{error.message}"
+                end
+            end
+
+            dialog.add_action_callback('capture_rename') do |_ctx, path|
+                begin
+                    Na__ImageCarousel__CaptureDialog.Na__ImageCarousel__CaptureDialog__Defer do
+                        Na__ImageCarousel__CaptureDialog.Na__ImageCarousel__CaptureDialog__Rename(dialog, path.to_s)
+                    end
+                rescue => error
+                    puts "[Na__ImageCarousel] capture_rename error: #{error.class}: #{error.message}"
+                end
+            end
+
+            dialog.add_action_callback('image_baked_part') do |_ctx, json|
+                begin
+                    na_baked_part(dialog, json)
+                rescue => error
+                    na_execute_safely(dialog, 'Na__ImageViewer__OnImageBaked',
+                                      { 'ok' => false, 'action' => '', 'message' => "The picture did not arrive: #{error.class}: #{error.message}" })
+                end
+            end
+
+            # Clip (contract 4.10): the page's clip of a photo, in pieces; when
+            # whole it becomes the next capture and opens with the pen.
+            dialog.add_action_callback('capture_clip_part') do |_ctx, json|
+                begin
+                    na_clip_part(dialog, json)
+                rescue => error
+                    Na__ImageCarousel__CaptureDialog.Na__ImageCarousel__CaptureDialog__ClipFailed(dialog, "The clip did not arrive: #{error.class}: #{error.message}")
+                end
             end
 
             dialog.add_action_callback('choose_folder') do |_ctx, _param|
@@ -181,6 +411,33 @@ module Na__Noble3dModellingTools
                     na_open_in_os(path)
                 rescue => error
                     puts "[Na__ImageCarousel] open_in_os error: #{error.class}: #{error.message}"
+                end
+            end
+
+            dialog.add_action_callback('current_image') do |_ctx, path|
+                @na_current_path = path.to_s
+            end
+
+            dialog.add_action_callback('send_to_notepad') do |_ctx, path|
+                begin
+                    result = na_send_to_notepad(path)
+                rescue => error
+                    result = { ok: false, message: "Send to Notepad failed: #{error.class}: #{error.message}" }
+                end
+                Sketchup.status_text = result[:message].to_s
+                na_execute_safely(dialog, 'Na__ImageViewer__OnSentToNotepad', result.merge(which: 'send'))
+            end
+
+            dialog.add_action_callback('notepad_snapshot_part') do |_ctx, json|
+                begin
+                    result = na_snapshot_part(json)
+                rescue => error
+                    result = { ok: false, message: "Snapshot to Notepad failed: #{error.class}: #{error.message}" }
+                end
+                if result
+                    which = result.delete(:which) || 'snapshot'                # <-- 'capture' for a capture's Send to Notepad
+                    Sketchup.status_text = result[:message].to_s
+                    na_execute_safely(dialog, 'Na__ImageViewer__OnSentToNotepad', result.merge(which: which))
                 end
             end
 
@@ -242,6 +499,28 @@ module Na__Noble3dModellingTools
                     puts "[Na__ImageCarousel] markup_save error: #{error.class}: #{error.message}"
                 end
             end
+
+            # NA-JOB 11-Dec-2026 | WORKER__VectorPolygons | start
+            # Polygons: checked and held at once, written on the markup's flush timer.
+            dialog.add_action_callback('vector_save') do |_ctx, payload|
+                next if na_capture_gone?(payload)                           # <-- A's dead-key guard: no polygons for a deleted capture
+                begin
+                    vector = Na__ImageCarousel__VectorPersistence
+                    root   = na_markup_root(Sketchup.active_model)
+                    na_schedule_markup_flush(dialog) if vector.Na__ImageCarousel__VectorPersistence__DialogSave(dialog, payload, root)
+                rescue => error
+                    puts "[Na__ImageCarousel] vector_save error: #{error.class}: #{error.message}"
+                end
+            end
+            dialog.add_action_callback('vector_load') do |_ctx, payload|
+                begin
+                    model = Sketchup.active_model
+                    Na__ImageCarousel__VectorPersistence.Na__ImageCarousel__VectorPersistence__DialogLoad(dialog, payload, model, na_markup_root(model))
+                rescue => error
+                    puts "[Na__ImageCarousel] vector_load error: #{error.class}: #{error.message}"
+                end
+            end
+            # NA-JOB 11-Dec-2026 | WORKER__VectorPolygons | end
         end
 
 # endregion -------------------------------------------------------------------
@@ -363,8 +642,41 @@ module Na__Noble3dModellingTools
             {}
         end
 
+        # ---- Viewport captures (0.9.56) ---------------------------------------
+        # Guarded: a suite that loads this file without the capture files still runs.
+
+        # The page is ready: watch the model, send its captures (and their marks).
+        def self.na_captures_ready(dialog)
+            return unless defined?(Na__ImageCarousel__CaptureDialog)
+
+            Na__ImageCarousel__CaptureDialog.Na__ImageCarousel__CaptureDialog__Attach(dialog)
+            Na__ImageCarousel__CaptureDialog.Na__ImageCarousel__CaptureDialog__Refresh(dialog, Sketchup.active_model, force: true)
+        rescue => error
+            puts "[Na__ImageCarousel] captures list error: #{error.class}: #{error.message}"
+        end
+
+        # The dialog closed, or Reload Plugin Data: no observer left behind.
+        def self.na_captures_detach
+            return unless defined?(Na__ImageCarousel__CaptureDialog)
+
+            Na__ImageCarousel__CaptureDialog.Na__ImageCarousel__CaptureDialog__Detach
+        rescue => error
+            puts "[Na__ImageCarousel] captures detach error: #{error.class}: #{error.message}"
+        end
+
+        # Marks sent for a capture the model no longer holds (sent while its
+        # delete was being asked about) are dropped, never written.
+        def self.na_capture_gone?(payload)
+            return false unless defined?(Na__ImageCarousel__CaptureDialog)
+
+            gone = Na__ImageCarousel__CaptureDialog.Na__ImageCarousel__CaptureDialog__ForGoneCapture?(Sketchup.active_model, payload)
+            puts '[Na__ImageCarousel] marks for a deleted capture dropped' if gone
+            gone
+        end
+
         # A photo's state for one tool: checked and held now, written with the marks.
         def self.na_queue_tool_state(dialog, payload)
+            return if na_capture_gone?(payload)
             root   = na_markup_root(Sketchup.active_model)
             result = Na__ImageCarousel__ToolStatePersistence.Na__ImageCarousel__ToolStatePersistence__Queue(payload, root)
             if result['ok']
@@ -377,6 +689,7 @@ module Na__Noble3dModellingTools
         # A photo's dimensions from the dialog: checked and held now, written
         # with the marks once the dialog has been quiet for a moment.
         def self.na_queue_dimensions(dialog, payload)
+            return if na_capture_gone?(payload)
             root   = na_markup_root(Sketchup.active_model)
             result = Na__ImageCarousel__DimensionPersistence.Na__ImageCarousel__DimensionPersistence__Queue(payload, root)
             if result['ok']
@@ -395,6 +708,7 @@ module Na__Noble3dModellingTools
         # model once the dialog has been quiet for a moment. A mark that cannot
         # be kept is reported to the dialog at once.
         def self.na_queue_markup(dialog, payload)
+            return if na_capture_gone?(payload)
             root   = na_markup_root(Sketchup.active_model)
             result = Na__ImageCarousel__MarkupPersistence.Na__ImageCarousel__MarkupPersistence__Queue(payload, root)
             if result['ok']
@@ -430,6 +744,9 @@ module Na__Noble3dModellingTools
             na_stop_markup_timer
             na_flush_dimensions(dialog)
             na_flush_tool_state(dialog)
+            # NA-JOB 11-Dec-2026 | WORKER__VectorPolygons | start
+            Na__ImageCarousel__VectorPersistence.Na__ImageCarousel__VectorPersistence__FlushToDialog(dialog, Sketchup.active_model) if defined?(Na__ImageCarousel__VectorPersistence)
+            # NA-JOB 11-Dec-2026 | WORKER__VectorPolygons | end
 
             persistence = Na__ImageCarousel__MarkupPersistence
             return unless persistence.Na__ImageCarousel__MarkupPersistence__HasPending
@@ -494,6 +811,9 @@ module Na__Noble3dModellingTools
             return { 'ok' => false, 'error' => 'no photo given' } if source.empty?
             return { 'ok' => false, 'error' => "photo not found: #{na_native_path(source)}" } unless File.file?(source)
             return { 'ok' => false, 'error' => 'not an image file' } unless Na__ImageCarousel__FolderScanner.na_supported_extension?(source)
+            if defined?(Na__ImageCarousel__CaptureStore) && Na__ImageCarousel__CaptureStore.Na__ImageCarousel__CaptureStore__KeyForPath(source)
+                return { 'ok' => false, 'error' => 'a viewport capture lives in the model, not a folder: use Send to put it in the Notepad' }
+            end
 
             # The original's extension (and its case) unless the dialog had to write PNG.
             ext = File.extname(source) if ext.casecmp?(File.extname(source))
@@ -554,6 +874,104 @@ module Na__Noble3dModellingTools
             else
                 UI.messagebox("File not found:\n#{native_path}")
             end
+        end
+
+        # One piece of a Snapshot; nil until the last piece is in, then the
+        # Notepad's answer. The page sends { id, index, count, data, name, caption }.
+        NA_SNAPSHOT_MAX_CHARS = 60 * 1024 * 1024 unless defined?(NA_SNAPSHOT_MAX_CHARS)
+
+        def self.na_snapshot_part(json)
+            part  = JSON.parse(json.to_s)
+            which = %w[capture send fetch].include?(part['which']) ? part['which'] : 'snapshot'   # <-- Who hears the answer (contract 4.9: a photo's Send, the Fetch)
+            result = na_snapshot_part_result(part)
+            result.is_a?(Hash) ? result.merge(which: which) : result
+        end
+
+        def self.na_snapshot_part_result(part)
+            base64 = na_join_pieces(part, 'Snapshot to Notepad')
+            return base64 unless base64.is_a?(String)
+
+            notepad = na_notepad_link(:Na__ImageLink__InsertBytes)
+            return { ok: false, message: 'Snapshot to Notepad needs the SketchUp Notepad (1.0.5 or later), which is not loaded.' } unless notepad
+
+            notepad.Na__ImageLink__InsertBytes(base64.unpack1('m0'), part['name'].to_s, caption: part['caption'].to_s, source: 'Image Viewer')
+        end
+
+        # One piece of a picture the page baked (the pieces of a Snapshot and
+        # of the card menu's Copy Image and Save As join the same way).
+        # @return [nil, Hash, String] nil while pieces are missing; a Hash
+        #   { ok: false, message: } when they cannot join; the base64 when whole
+        def self.na_join_pieces(part, label)
+            id    = part['id'].to_s
+            count = part['count'].to_i
+            index = part['index'].to_i
+            return { ok: false, message: "#{label}: a piece arrived without its picture." } if id.empty? || count < 1 || index.negative? || index >= count
+
+            @na_snapshots ||= {}
+            @na_snapshots.delete_if { |_key, held| Time.now.to_f - held[:at] > 120 }
+            held = (@na_snapshots[id] ||= { pieces: Array.new(count), at: Time.now.to_f })
+            return { ok: false, message: "#{label}: the pieces do not belong together." } if held[:pieces].length != count
+            held[:pieces][index] = part['data'].to_s
+            return nil if held[:pieces].any?(&:nil?)
+
+            @na_snapshots.delete(id)
+            base64 = held[:pieces].join
+            return { ok: false, message: "#{label}: the picture is too big." } if base64.length > NA_SNAPSHOT_MAX_CHARS
+
+            base64
+        end
+
+        # A piece of the card menu's baked picture: { id, index, count, data,
+        # action ('clipboard' | 'saveas'), name }. When whole, Copy Image runs
+        # now; Save As opens its panel from a one-shot timer.
+        # @return [nil, Hash, Integer] nil while waiting; the answer; a timer
+        def self.na_baked_part(dialog, json)
+            part   = JSON.parse(json.to_s)
+            action = part['action'].to_s
+            joined = na_join_pieces(part, action == 'saveas' ? 'Save As' : 'Copy Image')
+            return nil if joined.nil?
+            if joined.is_a?(Hash)
+                answer = { 'ok' => false, 'action' => action, 'message' => joined[:message] }
+                Sketchup.status_text = answer['message']
+                na_execute_safely(dialog, 'Na__ImageViewer__OnImageBaked', answer)
+                return answer
+            end
+
+            bytes = joined.unpack1('m0')
+            name  = part['name'].to_s
+            return Na__ImageCarousel__CaptureDialog.Na__ImageCarousel__CaptureDialog__Baked(dialog, action, bytes, name) unless action == 'saveas'
+
+            Na__ImageCarousel__CaptureDialog.Na__ImageCarousel__CaptureDialog__Defer do
+                Na__ImageCarousel__CaptureDialog.Na__ImageCarousel__CaptureDialog__Baked(dialog, action, bytes, name)
+            end
+        end
+
+        # A piece of a clip: { id, index, count, data, source (the photo's
+        # path) }. When whole it is kept as the next capture (one undo step).
+        # @return [nil, Hash] nil while waiting; the answer
+        def self.na_clip_part(dialog, json)
+            part   = JSON.parse(json.to_s)
+            joined = na_join_pieces(part, 'Clip')
+            return nil if joined.nil?
+            return Na__ImageCarousel__CaptureDialog.Na__ImageCarousel__CaptureDialog__ClipFailed(dialog, joined[:message]) if joined.is_a?(Hash)
+
+            Na__ImageCarousel__CaptureDialog.Na__ImageCarousel__CaptureDialog__Clip(dialog, joined.unpack1('m0'), part['source'].to_s)
+        end
+
+        # The Notepad's ImageLink when it answers to `method`, else nil.
+        def self.na_notepad_link(method)
+            return nil unless defined?(::Na__SketchUpNotepad::Na__ImageLink)
+
+            ::Na__SketchUpNotepad::Na__ImageLink.respond_to?(method) ? ::Na__SketchUpNotepad::Na__ImageLink : nil
+        end
+
+        # The photo into the SketchUp Notepad, through its own picture pipeline.
+        def self.na_send_to_notepad(path)
+            return { ok: false, message: 'Choose a folder and a photo first.' } if path.to_s.empty?
+            notepad = na_notepad_link(:Na__ImageLink__InsertFile)
+            return { ok: false, message: 'Send to Notepad needs the SketchUp Notepad (1.0.5 or later), which is not loaded.' } unless notepad
+
+            notepad.Na__ImageLink__InsertFile(na_native_path(path), source: 'Image Viewer')
         end
 
         def self.na_copy_path_to_clipboard(path)

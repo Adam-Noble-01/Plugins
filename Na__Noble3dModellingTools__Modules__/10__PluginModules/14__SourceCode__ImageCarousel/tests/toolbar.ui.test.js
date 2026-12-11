@@ -194,7 +194,8 @@ var EVERY_TOOL = {
 
     // ------------------------------------------------------------ the folder button
     check('with photos loaded the folder button stands back', !(await page.$eval('#naImageViewer_btnChoose', function(b) { return b.classList.contains('naImageViewer__Btn--primary'); })));
-    await page.evaluate(function() { document.getElementById('naImageViewer_thumbs').innerHTML = ''; });
+    // 0.9.56: the Photos gallery decides, not the thumbnails on show (an empty Captures gallery is not a missing folder)
+    await page.evaluate(function() { window.SKP_onFolderChosen([]); });
     await page.waitForTimeout(30);
     check('with no photos it leads', await page.$eval('#naImageViewer_btnChoose', function(b) { return b.classList.contains('naImageViewer__Btn--primary'); }));
 

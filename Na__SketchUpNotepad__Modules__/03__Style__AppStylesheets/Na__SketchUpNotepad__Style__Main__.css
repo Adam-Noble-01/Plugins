@@ -5,12 +5,13 @@
    FILE       : Na__SketchUpNotepad__Style__Main__.css
    AUTHOR     : Noble Architecture
    PURPOSE    : The page frame, header and tabs, the note editor and its
-                backdrop, the toolbar buttons and the footer status
+                backdrop, the toolbars and their buttons, the footer status
    CREATED    : 10-Dec-2026
 
    DESCRIPTION:
    - Colours are 1.0.0's Noble Architecture palette, kept as variables so every
-     system sheet can use them (--na-primary for buttons, and so on).
+     system sheet can use them. Since 1.0.8 the taupe (--na-primary) marks the
+     open tab only; buttons are navy on white (the --na-tool-* set).
    - THE EDITOR LAYERS must match to the pixel: the textarea and its backdrop
      share one rule for font, padding, wrap and a fixed 10 px scrollbar, so the
      painted text sits exactly under the caret. Decoration classes on the
@@ -41,6 +42,13 @@
     --na-caps-stroke         : 0.045em;                     /* Faux bold: thick enough to read as 650, no width change */
     --na-image-token-tint    : rgba(120, 115, 105, 0.14);
     --na-selection-tint      : rgba(120, 115, 105, 0.28);
+    --na-tool-ink            : #172b3a;                     /* 1.0.8 buttons and tiles: the icons' house navy */
+    --na-tool-muted          : #5b636d;                     /* A tab that is not open */
+    --na-tool-line           : #d6dbe1;                     /* Button borders, the toolbars' top line */
+    --na-tool-hover          : #eef2f6;
+    --na-tool-hover-line     : #c3ccd6;
+    --na-tool-pressed        : #e3e8ee;
+    --na-tool-focus          : rgba(23, 43, 58, 0.35);
 }
 
 /* endregion ------------------------------------------------------------------ */
@@ -77,6 +85,9 @@ body {
 
 /* REGION | Header and Tabs ---------------------------------------------------- */
 
+/* 1.0.8 (Adam, 11-Dec-2026): no title, the first tab is called Notepad, every tab
+   wears an icon, and the taupe is kept for the tab that is open: "remove the brwn
+   colour scehem frome the buttons use it only for active tab". */
 .na-notepad__header {
     display        : flex;
     align-items    : center;
@@ -87,13 +98,6 @@ body {
     flex           : 0 0 auto;
 }
 
-.na-notepad__title {
-    margin      : 0;
-    font-size   : 16pt;
-    font-weight : 600;
-    color       : var(--na-text-color);
-}
-
 .na-notepad__tabs {
     display     : flex;
     gap         : 4px;
@@ -102,20 +106,39 @@ body {
 }
 
 .na-notepad__tab {
+    display       : inline-flex;
+    align-items   : center;
+    gap           : 6px;
     font-family   : var(--na-font-family);
     font-size     : 9.5pt;
     font-weight   : 600;
-    color         : var(--na-text-muted);
+    color         : var(--na-tool-muted);
     background    : transparent;
     border        : 1px solid transparent;
-    border-radius : var(--na-border-radius);
-    padding       : 5px 12px;
+    border-radius : 6px;
+    padding       : 5px 12px 5px 9px;
     cursor        : pointer;
+    transition    : background-color 0.15s ease, color 0.15s ease;
+}
+
+.na-notepad__tab-icon {
+    flex    : 0 0 auto;
+    width   : 18px;
+    height  : 18px;
+    opacity : 0.8;
+}
+
+.na-notepad__tab-label {
+    white-space : nowrap;
 }
 
 .na-notepad__tab:hover {
-    color      : var(--na-text-color);
-    background : #eeeeec;
+    color      : var(--na-tool-ink);
+    background : var(--na-tool-hover);
+}
+
+.na-notepad__tab:hover .na-notepad__tab-icon {
+    opacity : 1;
 }
 
 .na-notepad__tab--active,
@@ -124,10 +147,26 @@ body {
     background : var(--na-primary);
 }
 
+.na-notepad__tab--active .na-notepad__tab-icon {
+    opacity : 1;
+    filter  : brightness(0) invert(1);                      /* Navy file, white on the taupe */
+}
+
+.na-notepad__tab:focus-visible {
+    outline        : 2px solid var(--na-tool-focus);
+    outline-offset : 1px;
+}
+
 .na-notepad__logo {
     height     : 30px;
     width      : auto;
     flex       : 0 0 auto;
+}
+
+@media (max-width: 470px) {                                 /* Narrow: the logo steps aside so the tabs keep one row */
+    .na-notepad__logo {
+        display : none;
+    }
 }
 
 /* endregion ------------------------------------------------------------------ */
@@ -270,43 +309,118 @@ body {
 /* endregion ------------------------------------------------------------------ */
 
 
-/* REGION | Toolbar and Buttons ------------------------------------------------ */
+/* REGION | Toolbars and Buttons ---------------------------------------------- */
 
+/* 1.0.8 (Adam, 11-Dec-2026): "much more modern feeling buttons with SVGs and a breif
+   text like my other tool here" (the Image Viewer). A toolbar is a strip at the
+   foot of its tab; its buttons are tiles: a 24 px navy picture over one or two
+   words, no fill until the pointer is on one. The tooltip and the screen reader
+   keep the full name (aria-label). Every tab's bar takes this look by adding the
+   class na-notepad__toolbar. */
 .na-notepad__toolbar {
     display     : flex;
     align-items : center;
-    gap         : 8px;
+    gap         : 4px;
     flex        : 0 0 auto;
     flex-wrap   : wrap;
-    margin-top  : 8px;
+    margin-top  : 6px;
+    padding-top : 5px;
+    border-top  : 1px solid var(--na-tool-line);
 }
 
+/* Plain buttons (confirm strips, the block viewer): white, a fine border, navy words. */
 .na-notepad__button {
     font-family   : var(--na-font-family);
-    background    : var(--na-primary);
-    color         : #ffffff;
-    border        : none;
-    padding       : 8px 16px;
-    border-radius : var(--na-border-radius);
+    background    : var(--na-surface);
+    color         : var(--na-tool-ink);
+    border        : 1px solid var(--na-tool-line);
+    padding       : 6px 14px;
+    border-radius : 6px;
     font-weight   : 600;
-    font-size     : 10pt;
+    font-size     : 9.5pt;
     cursor        : pointer;
-    transition    : background 0.2s ease, box-shadow 0.2s ease;
+    transition    : background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .na-notepad__button:hover {
-    background : var(--na-primary-hover);
-    box-shadow : 0 2px 4px rgba(0, 0, 0, 0.1);
+    background   : var(--na-tool-hover);
+    border-color : var(--na-tool-hover-line);
+}
+
+.na-notepad__button:active {
+    background : var(--na-tool-pressed);
+}
+
+.na-notepad__button:focus-visible {
+    outline        : 2px solid var(--na-tool-focus);
+    outline-offset : 1px;
 }
 
 .na-notepad__button:disabled {
-    opacity : 0.5;
+    opacity : 0.45;
     cursor  : default;
 }
 
+.na-notepad__button:disabled:hover {
+    background   : var(--na-surface);
+    border-color : var(--na-tool-line);
+}
+
 .na-notepad__button--save {
-    order       : 99;                                       /* Other systems' buttons go first; Save Notes stays at the right */
+    order       : 99;                                       /* Other systems' buttons go first; Save stays at the right */
     margin-left : auto;
+}
+
+/* A tile: the picture over its short name, as the Image Viewer's toolbar. */
+.na-notepad__button--tile {
+    position        : relative;
+    display         : inline-flex;
+    flex-direction  : column;
+    align-items     : center;
+    justify-content : center;
+    gap             : 2px;
+    min-width       : 58px;
+    height          : 46px;
+    padding         : 2px 8px;
+    border-color    : transparent;
+    background      : transparent;
+    font-weight     : 400;
+}
+
+.na-notepad__button--tile:disabled:hover {
+    background   : transparent;
+    border-color : transparent;
+}
+
+.na-notepad__button-icon {
+    display        : block;
+    flex           : 0 0 auto;
+    width          : 24px;
+    height         : 24px;
+    pointer-events : none;
+}
+
+.na-notepad__button-label {
+    font-size   : 11px;
+    line-height : 13px;
+    white-space : nowrap;
+}
+
+/* A number on a tile (Copy 3, Remove Unused 2), as the Image Viewer's tab counts. */
+.na-notepad__button-count {
+    position      : absolute;
+    top           : 1px;
+    right         : 3px;
+    min-width     : 16px;
+    padding       : 0 4px;
+    box-sizing    : border-box;
+    border-radius : 8px;
+    background    : var(--na-tool-pressed);
+    color         : var(--na-tool-ink);
+    font-size     : 10px;
+    font-weight   : 600;
+    line-height   : 15px;
+    text-align    : center;
 }
 
 /* endregion ------------------------------------------------------------------ */

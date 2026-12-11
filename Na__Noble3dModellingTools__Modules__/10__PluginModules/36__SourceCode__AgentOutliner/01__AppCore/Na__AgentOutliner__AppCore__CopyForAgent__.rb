@@ -18,7 +18,9 @@
 #   SketchUp selection, so the menu and the key work whether or not the dialog
 #   is open. The layout follows the page's text line for line: header, model,
 #   then per object its id, type, path, tag and size, what its standard name
-#   means, flag, thread and last change, then the footer from the standards.
+#   means, flag and last change, then the footer from the standards. No thread
+#   and no reply instructions (Adam, 11-Dec-2026: agents never talk in the
+#   Outliner, just SketchUp data).
 # - Ids are persistent ids, the ones every Na SketchUp MCP tool takes.
 # - SELECTION: the objects the Outliner lists (groups, components, images and
 #   section planes) in the SketchUp selection. Nothing of those selected: the
@@ -43,7 +45,6 @@ module Na__AgentOutliner
 
         NA_MENU_LABEL  = 'Copy for Agent'.freeze  unless defined?(NA_MENU_LABEL)
         NA_MAX_OBJECTS = 200                      unless defined?(NA_MAX_OBJECTS)   # <-- The page's limit too
-        NA_THREAD_TAIL = 6                        unless defined?(NA_THREAD_TAIL)   # <-- Latest entries of a thread, as the page
 
 # endregion -------------------------------------------------------------------
 
@@ -159,17 +160,8 @@ module Na__AgentOutliner
                 flag = item['flag']
                 lines << "   Flag: #{flag['label']}#{flag['by'] == 'agent' ? ' (set by an agent)' : ''}: #{flag['meaning']}"
             end
-            self.na_thread_lines(item['thread'], lines) if item['thread']
             lines << "   #{self.na_change_line(item['change'])}" if item['change']
             lines << ''
-        end
-
-        def self.na_thread_lines(thread, lines)
-            lines << "   Thread (#{thread['status'] || 'open'}):"
-            thread['entries'].last(NA_THREAD_TAIL).each do |entry|
-                by = entry['author'] || entry['by']
-                lines << "     #{by}, #{self.na_when(entry['at'])}: #{entry['text'].to_s.gsub(/\n+/, ' / ')}"
-            end
         end
 
         def self.na_change_line(change)

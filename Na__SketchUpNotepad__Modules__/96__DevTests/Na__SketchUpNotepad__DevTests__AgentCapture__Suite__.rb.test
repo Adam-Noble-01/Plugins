@@ -1,4 +1,4 @@
-# NA SKETCHUP NOTEPAD - DEV TESTS - AGENT CAPTURE (offline Ruby suite, 55 checks)
+# NA SKETCHUP NOTEPAD - DEV TESTS - AGENT CAPTURE (offline Ruby suite, 62 checks)
 # Run from the plugin skill folder (never named .rb: Reload Plugin Data would load it):
 #   python scripts/su_ruby.py run "<this file>" --harness assets/offline-ruby-harness --modules-root "<Plugins>/Na__SketchUpNotepad__Modules__"
 load File.join($NA_HARNESS_DIR, 'doubles.rb')
@@ -143,23 +143,60 @@ check('blank line between roots',   json.include?("},\n\n    \"SketchUp__CameraC
 check('agent note names view_set',  parsed && parsed['SketchUp__CameraCapture__AgentNote'].include?('view_set'))
 
 # ---- 7. objects for agents -------------------------------------------------------
-o = AC.Na__AgentCapture__ObjectResult(model)
-check('no outliner: clear message', o['ok'] == false && o['message'].include?('not loaded'))
-module Na__AgentOutliner
-    module Na__CopyForAgent
-        def self.Na__CopyForAgent__Targets(model); model.selection.to_a; end
-        def self.Na__CopyForAgent__Text(model, targets); "SketchUp Agent Outliner: #{targets.length} objects\n1. Wall - Front   [Group, id 4211]\nUse the ids with the SketchUp MCP."; end
-    end
+class TBox
+    def initialize(w, h, d); @w, @h, @d = w, h, d; end
+    def width; @w; end
+    def height; @h; end
+    def depth; @d; end
+    def empty?; false; end
 end
+class TDefn
+    attr_reader :name
+    def initialize(n, c); @name, @c = n, c; end
+    def count_used_instances; @c; end
+end
+class TTr
+    def initialize(o); @o = o; end
+    def origin; @o; end
+end
+class TObj
+    attr_reader :typename, :name, :definition, :layer, :bounds, :transformation, :persistent_id
+    def initialize(typename, name, pid, defn: nil, tag: 'Untagged', size_mm: [10, 20, 30], origin_mm: [0, 0, 0], hidden: false, locked: false)
+        @typename, @name, @persistent_id, @definition = typename, name, pid, defn
+        @layer = Sketchup::Layer.new(tag)
+        @bounds = TBox.new(*size_mm.map { |v| v / 25.4 })
+        @transformation = TTr.new(Geom::Point3d.new(*origin_mm.map { |v| v / 25.4 }))
+        @hidden, @locked = hidden, locked
+    end
+    def hidden?; @hidden; end
+    def locked?; @locked; end
+    def valid?; true; end
+end
+class TModel; attr_accessor :active_path; end
+
 o = AC.Na__AgentCapture__ObjectResult(model)
 check('nothing selected: message',  o['ok'] == false && o['message'].include?('select a group'))
-model.selection = TSel.new([:a, :b])
+model.selection = TSel.new([TObj.new('Edge', '', 1), TObj.new('Face', '', 2)])
+check('edges and faces ignored',    AC.Na__AgentCapture__ObjectResult(model)['ok'] == false)
+plane = TObj.new('Group', 'REF__DrawingPlane__FrontElevation__Existing', 28871841, tag: '06__Drawings', size_mm: [20350.3, 0, 12893], origin_mm: [-1500, 250.26, 0])
+door  = TObj.new('ComponentInstance', '', 4211, defn: TDefn.new('Door - Front', 3), hidden: true, locked: true)
+cut   = TObj.new('SectionPlane', 'Section A', 77)
+model.selection = TSel.new([plane, TObj.new('Edge', '', 3), door, cut])
 o = AC.Na__AgentCapture__ObjectResult(model)
-check('objects: ok',                o['ok'] == true && o['text'].start_with?('#### Objects for Agents: 2 objects'))
-check('objects: outliner text used', o['text'].include?("```text\nSketchUp Agent Outliner: 2 objects") && o['text'].end_with?("MCP.\n```"))
-module Na__AgentOutliner::Na__CopyForAgent
-    def self.Na__CopyForAgent__Text(_m, _t); "has ``` a fence\nand ```` four"; end
-end
+txt = o['text'].to_s
+check('objects: ok and counted',    o['ok'] == true && txt.start_with?('#### Objects for Agents: 3 objects'))
+check('model line',                 txt.include?("```text\nModel: Abbasi 64589   D:\\Jobs\\Abbasi.skp\n\n1. "))
+check('group head line',            txt.include?("1. REF__DrawingPlane__FrontElevation__Existing   [Group, id 28871841]\n"))
+check('group facts line',           txt.include?("   Tag: 06__Drawings   Size: 20350.3 x 0 x 12893 mm   Origin: -1500, 250.3, 0 mm\n"))
+check('component: definition name', txt.include?("2. Door - Front   [Component, id 4211]   definition Door - Front (3 copies)"))
+check('hidden and locked',          txt.include?("Origin: 0, 0, 0 mm   hidden   locked"))
+check('section plane: no origin',   txt.include?("3. Section A   [Section plane, id 77]\n   Tag: Untagged   Size: 10 x 20 x 30 mm\n```"))
+banned = ['Outliner', 'agent_outliner', 'Thread', 'Flag', 'Last change', 'inbox', 'reply', 'For the agent']
+check('no outliner or messaging',   banned.none? { |w| txt.include?(w) })
+model.active_path = [TObj.new('Group', 'HOUSE__Main', 9), TObj.new('Group', 'SUB__Walls__Front', 10)]
+check('open context line',          AC.Na__AgentCapture__ObjectResult(model)['text'].include?("Open context: HOUSE__Main > SUB__Walls__Front (positions are world)\n"))
+model.active_path = nil
+model.selection = TSel.new([TObj.new('Group', 'has ``` a fence and ```` four', 5)])
 check('longer fence when needed',   AC.Na__AgentCapture__ObjectResult(model)['text'].include?("`````text\n"))
 
 # ---- 7b. JSON writer options ---------------------------------------------------

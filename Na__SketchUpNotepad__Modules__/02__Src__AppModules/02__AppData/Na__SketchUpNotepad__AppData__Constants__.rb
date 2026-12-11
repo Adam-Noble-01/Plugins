@@ -28,7 +28,7 @@ module Na__SketchUpNotepad
 # REGION | Identity
 # -----------------------------------------------------------------------------
 
-        NA_VERSION             = '1.0.3'                                             unless defined?(NA_VERSION)
+        NA_VERSION             = '1.0.8'                                             unless defined?(NA_VERSION)
         VERSION                = NA_VERSION                                          unless defined?(VERSION)
         NA_PLUGIN_NAME         = 'Na SketchUp Notepad'                               unless defined?(NA_PLUGIN_NAME)
         NA_DIALOG_TITLE        = 'Noble Architecture | Notepad'                      unless defined?(NA_DIALOG_TITLE)        # <-- 1.0.0's, kept

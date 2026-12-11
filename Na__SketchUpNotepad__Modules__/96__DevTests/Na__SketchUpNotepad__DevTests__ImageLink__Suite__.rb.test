@@ -1,0 +1,285 @@
+# NA SKETCHUP NOTEPAD - DEV TESTS - IMAGE LINK (offline Ruby suite, 1.0.5; Fetch with its marks 1.0.7)
+# Run from the plugin skill folder (never named .rb: Reload Plugin Data would load it):
+#   python scripts/su_ruby.py run "<this file>" --harness assets/offline-ruby-harness --modules-root "<Plugins>/Na__SketchUpNotepad__Modules__"
+# Covers the Notepad's ImageLink (push and fetch, files and snapshot bytes
+# with a caption, Fetch Snapshot) and, loaded from its own folder, the Image
+# Viewer's half: Send to Notepad, Snapshot to Notepad's pieces, the current
+# picture and the request for a snapshot.
+load File.join($NA_HARNESS_DIR, 'doubles.rb')
+require 'json'
+require 'tmpdir'
+
+class TDialog
+    attr_reader :callbacks, :scripts
+    attr_accessor :shown
+    def initialize; @callbacks = {}; @scripts = []; @shown = true; end
+    def add_action_callback(name, &b); @callbacks[name] = b; end
+    def execute_script(s); @scripts << s; end
+    def visible?; @shown; end
+end
+
+module Na__SketchUpNotepad
+    module Na__DialogManager
+        class << self
+            attr_accessor :ready, :js, :statuses, :show_fails
+            def Na__Dialog__AddCallback(dialog, name, &block)
+                dialog.add_action_callback(name) { |_ctx, raw = nil| block.call(raw ? JSON.parse(raw) : {}) }
+            end
+            def Na__Dialog__Show; @show_fails ? nil : true; end
+            def Na__Dialog__CallJs(target, payload = {})
+                return false unless @ready
+                (@js ||= []) << [target, JSON.parse(JSON.generate(payload))]
+                true
+            end
+            def Na__Dialog__Status(message, kind = 'info'); (@statuses ||= []) << [message.to_s, kind.to_s]; true; end
+        end
+    end
+end
+DM = Na__SketchUpNotepad::Na__DialogManager
+
+load File.join($NA_MODULES_ROOT, '02__Src__AppModules', '90__System__ImageLink', 'Na__SketchUpNotepad__ImageLink__Main__.rb')
+IL = Na__SketchUpNotepad::Na__ImageLink
+
+DIR  = Dir.mktmpdir('na_imagelink_')
+PNG  = File.join(DIR, 'Property image 1 - Rightmove.png')
+JPG  = File.join(DIR, 'Photo.JPEG')
+TXT  = File.join(DIR, 'notes.txt')
+NONE = File.join(DIR, 'empty.png')
+BYTES = ("\x89PNG\r\n\x1A\n".b + (0..255).map(&:chr).join.b * 20)
+File.binwrite(PNG, BYTES)
+File.binwrite(JPG, "\xFF\xD8\xFF".b + 'jpeg'.b)
+File.write(TXT, 'text')
+File.binwrite(NONE, '')
+
+# ---- 1. Which files ----------------------------------------------------------------------
+check('1 a PNG passes',                    IL.Na__ImageLink__CheckFile(PNG)[:ok] == true && IL.Na__ImageLink__CheckFile(PNG)[:path] == PNG)
+check('1 an upper-case .JPEG passes',      IL.Na__ImageLink__CheckFile(JPG)[:ok] == true)
+check('1 a text file is refused',          IL.Na__ImageLink__CheckFile(TXT)[:ok] == false && IL.Na__ImageLink__CheckFile(TXT)[:message].include?('not a PNG'))
+check('1 an empty file is refused',        IL.Na__ImageLink__CheckFile(NONE)[:message].to_s.include?('empty'))
+check('1 a missing file is refused',       IL.Na__ImageLink__CheckFile(File.join(DIR, 'gone.png'))[:message].to_s.include?('not there'))
+check('1 nothing given is refused',        IL.Na__ImageLink__CheckFile(nil)[:ok] == false && IL.Na__ImageLink__CheckFile('  ')[:ok] == false)
+
+# ---- 2. Pieces ---------------------------------------------------------------------------
+old_part = IL::NA_PART_CHARS
+IL.send(:remove_const, :NA_PART_CHARS); IL.const_set(:NA_PART_CHARS, 1000)
+parts = IL.Na__ImageLink__Parts(BYTES, 'a.png', 'Image Viewer')
+check('2 split into pieces of the part size', parts.length == ([BYTES].pack('m0').length / 1000.0).ceil && parts[0][:data].length == 1000)
+check('2 one request, numbered, counted',  parts.map { |p| p[:requestId] }.uniq.length == 1 && parts.map { |p| p[:index] } == (0...parts.length).to_a && parts.all? { |p| p[:count] == parts.length })
+check('2 the pieces join back to the bytes', parts.map { |p| p[:data] }.join.unpack1('m0') == BYTES)
+check('2 base64 with no line breaks',      parts.none? { |p| p[:data].include?("\n") })
+check('2 every request id is new',         IL.Na__ImageLink__Parts('x', 'a.png', '')[0][:requestId] != IL.Na__ImageLink__Parts('x', 'a.png', '')[0][:requestId])
+IL.send(:remove_const, :NA_PART_CHARS); IL.const_set(:NA_PART_CHARS, old_part)
+
+# ---- 3. Insert ---------------------------------------------------------------------------
+$NA_MODEL = Object.new
+DM.ready = true; DM.js = []
+r = IL.Na__ImageLink__InsertFile(PNG)
+target, payload = DM.js.last
+check('3 open and ready: sent',            r[:ok] == true && r[:message] == 'Property image 1 - Rightmove.png: sent to the Notepad.')
+check('3 a file has no caption',           DM.js.all? { |_t, p| p['caption'] == '' })
+check('3 to receivePart, at the caret',    target == 'Na__Notepad.ImageLink.receivePart' && payload['place'] == 'caret' && payload['source'] == 'Image Viewer')
+check('3 the page gets the file name',     payload['name'] == 'Property image 1 - Rightmove.png')
+check('3 the page gets the exact bytes',   DM.js.map { |_t, p| p['data'] }.join.unpack1('m0') == BYTES)
+check('3 a bad file: refused, nothing sent', (n = DM.js.length; IL.Na__ImageLink__InsertFile(TXT)[:ok] == false && DM.js.length == n))
+$NA_MODEL = nil
+check('3 no model: refused',               IL.Na__ImageLink__InsertFile(PNG)[:message].include?('No model'))
+$NA_MODEL = Object.new
+DM.show_fails = true
+check('3 the window will not open: said',  IL.Na__ImageLink__InsertFile(PNG)[:message].include?('could not open'))
+DM.show_fails = false
+
+# ---- 4. While the page loads ---------------------------------------------------------------
+DM.ready = false; DM.js = []
+r = IL.Na__ImageLink__InsertFile(JPG)
+check('4 loading: still ok, nothing sent yet', r[:ok] == true && DM.js.empty?)
+DM.ready = true
+IL.on_dialog_ready(nil)
+check('4 ready: sent, at the end',         DM.js.length == 1 && DM.js[0][1]['place'] == 'end' && DM.js[0][1]['name'] == 'Photo.JPEG')
+DM.js = []
+IL.on_dialog_ready(nil)
+check('4 sent once only',                  DM.js.empty?)
+DM.ready = false
+IL.Na__ImageLink__InsertFile(JPG)
+IL.instance_variable_get(:@na_waiting).each { |item| item[:at] -= IL::NA_WAIT_S + 1 }
+DM.ready = true
+IL.on_dialog_ready(nil)
+check('4 waited over a minute: dropped',   DM.js.empty?)
+
+# ---- 5. Fetch Image, with and without the viewer ----------------------------------------------
+check('5 no viewer loaded: said',          IL.Na__ImageLink__FetchFromViewer[:message].include?('not loaded'))
+check('5 no viewer: Fetch Snapshot said',  IL.Na__ImageLink__FetchSnapshot[:message] == "Fetch Snapshot needs Noble 3D Tools' Image Viewer, which is not loaded.")
+dialog = TDialog.new
+DM.js = []; DM.statuses = []
+IL.register_callbacks(dialog)
+check('5 the Fetch callbacks are registered', dialog.callbacks.key?('Na__Notepad__ImageLink__Fetch') && dialog.callbacks.key?('Na__Notepad__ImageLink__FetchSnapshot'))
+
+load File.join($NA_MODULES_ROOT, '..', 'Na__Noble3dModellingTools__Modules__', '10__PluginModules', '14__SourceCode__ImageCarousel', 'Na__Noble3dModellingTools__ImageCarousel__DialogManager__.rb')
+IV = Na__Noble3dModellingTools::Na__ImageCarousel__DialogManager
+# Sections 5 to 9 are the older viewer's route (CurrentImage): a real
+# RequestFetch (Noble 3D Tools 0.9.56 on) is set aside here and put back in 10.
+REAL_FETCH = IV.singleton_class.instance_methods(false).include?(:Na__ImageViewer__RequestFetch) ? IV.method(:Na__ImageViewer__RequestFetch).unbind : nil
+IV.singleton_class.send(:remove_method, :Na__ImageViewer__RequestFetch) if REAL_FETCH
+module Sketchup; def self.platform; :platform_win; end; def self.status_text=(t); $NA_STATUS = t; end; end unless Sketchup.respond_to?(:status_text=)
+
+check('5 viewer closed: no current picture', IV.Na__ImageViewer__CurrentImage.nil?)
+viewer = TDialog.new
+IV.instance_variable_set(:@na_dialog, viewer)
+IV.send(:na_register_callbacks, viewer)
+check('5 viewer open, nothing shown: nil', IV.Na__ImageViewer__CurrentImage.nil?)
+viewer.callbacks['current_image'].call(nil, PNG.tr('\\', '/'))
+check('5 the page reports the picture: its native path', IV.Na__ImageViewer__CurrentImage == PNG.tr('/', '\\'))
+dialog.callbacks['Na__Notepad__ImageLink__Fetch'].call(nil, '{}')
+check('5 Fetch Image sends the shown picture', DM.js.any? { |_t, p| p['name'] == 'Property image 1 - Rightmove.png' && p['place'] == 'caret' })
+check('5 Fetch Image says so',             DM.statuses.last == ['Property image 1 - Rightmove.png: sent to the Notepad.', 'info'])
+viewer.callbacks['current_image'].call(nil, '')
+check('5 folder emptied: no current picture', IV.Na__ImageViewer__CurrentImage.nil?)
+dialog.callbacks['Na__Notepad__ImageLink__Fetch'].call(nil, '{}')
+check('5 Fetch with nothing shown: asks for a picture', DM.statuses.last[0].include?('Open the Image Viewer on a picture first') && DM.statuses.last[1] == 'error')
+viewer.callbacks['current_image'].call(nil, File.join(DIR, 'deleted.png'))
+check('5 the shown file has gone: nil',    IV.Na__ImageViewer__CurrentImage.nil?)
+viewer.callbacks['current_image'].call(nil, PNG)
+viewer.shown = false
+check('5 viewer hidden: nil',              IV.Na__ImageViewer__CurrentImage.nil?)
+viewer.shown = true
+
+# ---- 6. Send to Notepad, from the viewer ---------------------------------------------------
+DM.js = []
+viewer.callbacks['send_to_notepad'].call(nil, JPG)
+check('6 Send to Notepad goes through ImageLink', DM.js.any? { |_t, p| p['name'] == 'Photo.JPEG' })
+check('6 the viewer is told it was sent',  viewer.scripts.last.include?('Na__ImageViewer__OnSentToNotepad') && viewer.scripts.last.include?('"ok":true') && viewer.scripts.last.include?('"which":"send"'))
+viewer.callbacks['send_to_notepad'].call(nil, TXT)
+check('6 a refusal reaches the viewer',    viewer.scripts.last.include?('"ok":false') && viewer.scripts.last.include?('not a PNG'))
+viewer.callbacks['send_to_notepad'].call(nil, '')
+check('6 nothing shown: asks for a photo', viewer.scripts.last.include?('Choose a folder and a photo first'))
+saved = Na__SketchUpNotepad.send(:remove_const, :Na__ImageLink)
+viewer.callbacks['send_to_notepad'].call(nil, PNG)
+check('6 no Notepad loaded: said',         viewer.scripts.last.include?('SketchUp Notepad (1.0.5 or later)'))
+Na__SketchUpNotepad.const_set(:Na__ImageLink, saved)
+
+# ---- 7. The page sides read the same names ----------------------------------------------------
+vdir = File.join($NA_MODULES_ROOT, '..', 'Na__Noble3dModellingTools__Modules__', '10__PluginModules', '14__SourceCode__ImageCarousel')
+js   = File.read(File.join($NA_MODULES_ROOT, '02__Src__AppModules', '90__System__ImageLink', 'Na__SketchUpNotepad__ImageLink__Main__.js'))
+vjs  = File.read(File.join(vdir, 'Na__Noble3dModellingTools__ImageCarousel__UiBridge__.js'))
+njs  = File.read(File.join(vdir, 'Na__Noble3dModellingTools__ImageCarousel__NotepadLink__.js'))
+html = File.read(File.join(vdir, 'Na__Noble3dModellingTools__ImageCarousel__UiLayout__.html'))
+check('7 the page answers to receivePart', js.include?('Link.receivePart   = Na__Link__ReceivePart') || js.include?('Link.receivePart = Na__Link__ReceivePart'))
+check('7 the page asks Ruby by both names', js.include?("'Na__Notepad__ImageLink__Fetch'") && js.include?("'Na__Notepad__ImageLink__FetchSnapshot'"))
+check('7 the page hands the file and its caption to addFiles', js.include?("images.addFiles([file], range, { caption : caption || '' })"))
+check('7 the viewer reports its picture',  vjs.include?('window.sketchup.current_image(') && vjs.include?('renderView       : Na__ImageViewer__RenderView'))
+check('7 the viewer sends, bakes and answers', njs.include?('window.sketchup.send_to_notepad(path)') && njs.include?('window.sketchup.notepad_snapshot_part(') &&
+                                           njs.include?('window.Na__ImageViewer__OnSentToNotepad') && njs.include?('window.Na__ImageViewer__SnapshotToNotepad'))
+check('7 the viewer has both buttons',     html.include?('id="naImageViewer_btnSendNotepad"') && html.include?('id="naImageViewer_btnSnapshotNotepad"') && html.include?('{{NOTEPAD_LINK_SCRIPT}}'))
+
+# ---- 8. Snapshots in the Notepad: bytes and a caption ----------------------------------------------
+DM.ready = true; DM.js = []
+r = IL.Na__ImageLink__InsertBytes(BYTES, 'Front__MarkedUp__.png', caption: 'Marked Up: Front at 150%')
+check('8 bytes: sent',                     r[:ok] == true && r[:message] == 'Front__MarkedUp__.png: sent to the Notepad.')
+check('8 the caption goes with every piece', !DM.js.empty? && DM.js.all? { |_t, p| p['caption'] == 'Marked Up: Front at 150%' && p['place'] == 'caret' })
+check('8 the exact bytes',                 DM.js.map { |_t, p| p['data'] }.join.unpack1('m0') == BYTES)
+check('8 no bytes: refused',               IL.Na__ImageLink__InsertBytes('', 'a.png')[:message] == 'The picture was empty.')
+check('8 not a picture name: refused',     IL.Na__ImageLink__InsertBytes(BYTES, 'a.txt')[:message].include?('not a PNG'))
+old_max = IL::NA_MAX_FILE_BYTES
+IL.send(:remove_const, :NA_MAX_FILE_BYTES); IL.const_set(:NA_MAX_FILE_BYTES, 10)
+check('8 too big: refused',                IL.Na__ImageLink__InsertBytes(BYTES, 'a.png')[:message].include?('is over'))
+IL.send(:remove_const, :NA_MAX_FILE_BYTES); IL.const_set(:NA_MAX_FILE_BYTES, old_max)
+DM.ready = false; DM.js = []
+IL.Na__ImageLink__InsertBytes(BYTES, 'Late.png', caption: 'Marked Up: Late at 50%')
+DM.ready = true
+IL.on_dialog_ready(nil)
+check('8 loading: at the end, caption kept', !DM.js.empty? && DM.js.all? { |_t, p| p['place'] == 'end' && p['caption'] == 'Marked Up: Late at 50%' })
+
+# ---- 9. Snapshot to Notepad, from the viewer ------------------------------------------------------
+viewer.shown = true
+viewer.callbacks['current_image'].call(nil, PNG)
+b64  = [BYTES].pack('m0')
+half = b64.length / 2
+cb   = viewer.callbacks['notepad_snapshot_part']
+piece = lambda { |id, index, count, data| JSON.generate(id: id, index: index, count: count, data: data, name: 'Front__MarkedUp__.png', caption: 'Marked Up: Front at 150%', marked: true) }
+check('9 the callback is registered',      !cb.nil?)
+DM.js = []; viewer.scripts.clear
+cb.call(nil, piece.call('SNP_1', 1, 2, b64[half..]))
+check('9 one piece of two: nothing yet',   DM.js.empty? && viewer.scripts.empty?)
+cb.call(nil, piece.call('SNP_1', 0, 2, b64[0...half]))
+check('9 both pieces, any order: the Notepad gets the picture', DM.js.map { |_t, p| p['data'] }.join.unpack1('m0') == BYTES && DM.js[0][1]['name'] == 'Front__MarkedUp__.png')
+check('9 with its caption',                DM.js.all? { |_t, p| p['caption'] == 'Marked Up: Front at 150%' })
+check('9 the viewer is told, on the Snapshot button', viewer.scripts.last.to_s.include?('Na__ImageViewer__OnSentToNotepad') && viewer.scripts.last.include?('"which":"snapshot"') && viewer.scripts.last.include?('"ok":true'))
+cb.call(nil, JSON.generate(id: '', index: 0, count: 1, data: 'x'))
+check('9 a stray piece: said',             viewer.scripts.last.include?('arrived without its picture'))
+DM.js = []; viewer.scripts.clear
+cb.call(nil, piece.call('SNP_2', 0, 2, b64[0...half]))
+IV.instance_variable_get(:@na_snapshots)['SNP_2'][:at] -= 121
+cb.call(nil, piece.call('SNP_2', 1, 2, b64[half..]))
+check('9 a piece left over two minutes: dropped, nothing sent', DM.js.empty? && viewer.scripts.empty?)
+IV.send(:remove_const, :NA_SNAPSHOT_MAX_CHARS); IV.const_set(:NA_SNAPSHOT_MAX_CHARS, 10)
+cb.call(nil, piece.call('SNP_3', 0, 1, b64))
+check('9 too big: said',                   viewer.scripts.last.include?('too big') && DM.js.empty?)
+IV.send(:remove_const, :NA_SNAPSHOT_MAX_CHARS); IV.const_set(:NA_SNAPSHOT_MAX_CHARS, 60 * 1024 * 1024)
+saved = Na__SketchUpNotepad.send(:remove_const, :Na__ImageLink)
+cb.call(nil, piece.call('SNP_4', 0, 1, b64))
+check('9 no Notepad loaded: said',         viewer.scripts.last.include?('Snapshot to Notepad needs the SketchUp Notepad (1.0.5 or later)'))
+Na__SketchUpNotepad.const_set(:Na__ImageLink, saved)
+
+r = IV.Na__ImageViewer__RequestSnapshot
+check("9 Ruby's request: the page is asked to bake", r[:ok] == true && viewer.scripts.last.include?('Na__ImageViewer__SnapshotToNotepad'))
+DM.statuses = []
+dialog.callbacks['Na__Notepad__ImageLink__FetchSnapshot'].call(nil, '{}')
+check("9 the Notepad's Fetch Snapshot asks the viewer and says so", DM.statuses.last == ['Asked the Image Viewer for a snapshot of what it shows.', 'info'] && viewer.scripts.last.include?('Na__ImageViewer__SnapshotToNotepad'))
+viewer.shown = false
+n = viewer.scripts.length
+dialog.callbacks['Na__Notepad__ImageLink__FetchSnapshot'].call(nil, '{}')
+check('9 viewer hidden: Fetch Snapshot asks for a picture', DM.statuses.last == ['Open the Image Viewer on a picture first, then Fetch Snapshot.', 'error'] && viewer.scripts.length == n)
+viewer.shown = true
+rendered = IV.send(:na_render_html)
+check('9 the dialog page has the Notepad link script, no placeholder left', rendered !~ /\{\{[A-Z_:]+/ && rendered.include?('window.Na__ImageViewer__SnapshotToNotepad'))
+
+# ---- 10. Fetch Image brings the marks: the viewer's RequestFetch first (1.0.7) ----------------------
+# Adam, 11-Dec-2026: "Fetch in notpad should always fetch with markups if any".
+viewer.shown = true
+viewer.callbacks['current_image'].call(nil, PNG)
+asked  = []
+answer = { ok: true, message: 'Asked the Image Viewer for the picture with its marks.' }
+IV.define_singleton_method(:Na__ImageViewer__RequestFetch) { asked << :fetch; answer }
+DM.js = []; DM.statuses = []
+dialog.callbacks['Na__Notepad__ImageLink__Fetch'].call(nil, '{}')
+check('10 the viewer has RequestFetch: Fetch asks it',    asked == [:fetch])
+check('10 and sends no file of its own (no marks lost)',  DM.js.empty?)
+check('10 the viewer\'s answer is the status',             DM.statuses.last == [answer[:message], 'info'])
+answer = { ok: false, message: 'Open the Image Viewer on a picture first, then Fetch Image.' }
+dialog.callbacks['Na__Notepad__ImageLink__Fetch'].call(nil, '{}')
+check('10 a no: said as an error, the file never sent instead', DM.statuses.last == [answer[:message], 'error'] && DM.js.empty?)
+answer = { 'ok' => true, 'message' => 'Baking.' }
+check('10 string keys read too',                           IL.Na__ImageLink__FetchFromViewer == { ok: true, message: 'Baking.' })
+answer = nil
+check('10 no answer: said',                                IL.Na__ImageLink__FetchFromViewer == { ok: false, message: 'The Image Viewer gave no answer to Fetch Image.' })
+answer = { ok: false }
+check('10 a bare no: said',                                IL.Na__ImageLink__FetchFromViewer == { ok: false, message: 'Fetch Image: the Image Viewer could not do it.' })
+IV.define_singleton_method(:Na__ImageViewer__RequestFetch) { raise IOError, 'bake failed' }
+r = IL.Na__ImageLink__FetchFromViewer
+check('10 the viewer fails: said, never the file without its marks', r[:ok] == false && r[:message].include?('IOError: bake failed') && DM.js.empty?)
+IV.define_singleton_method(:Na__ImageViewer__RequestFetch) do   # <-- The contract's round trip: the bake comes back through InsertBytes
+    IL.Na__ImageLink__InsertBytes(BYTES, 'Property image 1 - Rightmove__MarkedUp__.png', caption: 'Marked Up: Property image 1 - Rightmove')
+    { ok: true, message: 'Asked.' }
+end
+DM.js = []
+IL.Na__ImageLink__FetchFromViewer
+check('10 the marked bake arrives at the caret with its caption', !DM.js.empty? && DM.js.all? { |_t, p| p['name'] == 'Property image 1 - Rightmove__MarkedUp__.png' && p['caption'] == 'Marked Up: Property image 1 - Rightmove' && p['place'] == 'caret' } &&
+                                                           DM.js.map { |_t, p| p['data'] }.join.unpack1('m0') == BYTES)
+IV.singleton_class.send(:remove_method, :Na__ImageViewer__RequestFetch)
+DM.js = []
+r = IL.Na__ImageLink__FetchFromViewer
+check('10 an older viewer (no RequestFetch): the file, as before', r[:ok] == true && DM.js.any? { |_t, p| p['name'] == 'Property image 1 - Rightmove.png' && p['caption'] == '' })
+if REAL_FETCH
+    IV.singleton_class.send(:define_method, :Na__ImageViewer__RequestFetch, REAL_FETCH)
+    viewer.shown = false
+    check('10 the real viewer, hidden: its own words', IL.Na__ImageLink__FetchFromViewer == { ok: false, message: 'Open the Image Viewer on a picture first, then Fetch Image.' })
+    viewer.shown = true
+    n = viewer.scripts.length
+    r = IL.Na__ImageLink__FetchFromViewer
+    check('10 the real viewer, shown: asked, and its page is told to bake', r[:ok] == true && viewer.scripts.length > n)
+else
+    puts '  (10 the real viewer has no RequestFetch yet: its two live checks wait for Noble 3D Tools 0.9.56)'
+end
+
+FileUtils.rm_rf(DIR) rescue nil
+$NA_MODEL = nil
+puts "#{$NA_PASS} passed, #{$NA_FAIL} failed"

@@ -53,6 +53,7 @@
 // -----------------------------------------------------------------------------
 
     const Na__ImagesTab__PANEL_ID        = 'Na__Notepad__Panel__Images';
+    const Na__ImagesTab__ICON_FOLDER     = '01__AppAssets__SketchUpNotepad/';      // <-- The bar's tile icons (1.0.8), from the page
     const Na__ImagesTab__RENDER_DELAY_MS = 300;
     const Na__ImagesTab__MENU_SECTION    = 'Images';
     const Na__ImagesTab__MENU_ORDER      = 40;                                 // <-- SPELL's order: Spelling 10, Edit 20, CAPTURE 30, IMAGES 40
@@ -76,28 +77,57 @@
 // REGION | Building the Panel
 // -----------------------------------------------------------------------------
 
-    // FUNCTION | Build the Bar, Confirm Strip and Grid Once
+    // HELPER FUNCTION | One Bar Tile: Picture, Word, Count (1.0.8)
     // ------------------------------------------------------------
+    function Na__ImagesTab__Tile(action, icon, label, tip) {
+        return '<button type="button" class="na-notepad__button na-notepad__button--tile Na__Notepad__Images__Button" data-na-images-action="' + action + '"' +
+                   ' title="' + tip + '" aria-label="' + label + '">' +
+                   '<img class="na-notepad__button-icon" src="' + Na__ImagesTab__ICON_FOLDER + 'Na__SketchUpNotepad__Icon__' + icon + '__.svg" alt="">' +
+                   '<span class="na-notepad__button-label">' + label + '</span>' +
+                   '<span class="na-notepad__button-count" hidden></span>' +
+               '</button>';
+    }
+    // ------------------------------------------------------------
+
+
+    // HELPER FUNCTION | A Tile's Word, Count and Full Name
+    // ------------------------------------------------------------
+    function Na__ImagesTab__SetTile(button, label, count, name) {
+        button.querySelector('.na-notepad__button-label').textContent = label;
+        const badge = button.querySelector('.na-notepad__button-count');
+        badge.textContent = count ? String(count) : '';
+        badge.hidden      = !count;
+        button.setAttribute('aria-label', name || label);                          // <-- The screen reader's full name, with the number
+    }
+    // ------------------------------------------------------------
+
+
+    // FUNCTION | Build the Grid, Confirm Strip and Bar Once
+    // ------------------------------------------------------------
+    // 1.0.8: the bar is a strip of tiles at the foot of the tab, as on the Notepad
+    // and View & Share tabs (Adam, 11-Dec-2026); the confirm strip sits just over it.
     function Na__ImagesTab__Build() {
         const panel = document.getElementById(Na__ImagesTab__PANEL_ID);
         if (!panel) return false;
         panel.classList.add('Na__Notepad__Images__Panel');
         panel.innerHTML =
-            '<div class="Na__Notepad__Images__Bar">' +
-                '<button type="button" class="na-notepad__button Na__Notepad__Images__Button" data-na-images-action="select-all">Select All</button>' +
-                '<button type="button" class="na-notepad__button Na__Notepad__Images__Button" data-na-images-action="copy" title="Copy the selected pictures to the clipboard (Ctrl+C)">Copy</button>' +
-                '<button type="button" class="na-notepad__button Na__Notepad__Images__Button Na__Notepad__Images__Button--quiet" data-na-images-action="insert" title="Put the selected pictures in the note at the last caret">Insert in Note</button>' +
-                '<button type="button" class="na-notepad__button Na__Notepad__Images__Button Na__Notepad__Images__Button--quiet" data-na-images-action="remove" title="Take the pictures the note no longer uses out of this model">Remove Unused</button>' +
-                '<span class="Na__Notepad__Images__Summary" aria-live="polite"></span>' +
-            '</div>' +
-            '<div class="Na__Notepad__Images__Confirm" hidden>' +
-                '<span class="Na__Notepad__Images__ConfirmText"></span>' +
-                '<button type="button" class="na-notepad__button Na__Notepad__Images__Button Na__Notepad__Images__Button--danger" data-na-images-action="remove-yes">Remove</button>' +
-                '<button type="button" class="na-notepad__button Na__Notepad__Images__Button Na__Notepad__Images__Button--quiet" data-na-images-action="remove-no">Cancel</button>' +
-            '</div>' +
             '<div class="Na__Notepad__Images__Grid" tabindex="0" role="listbox" aria-multiselectable="true" aria-label="Pictures in this model"></div>' +
             '<div class="Na__Notepad__Images__Empty" hidden>' +
                 'No pictures in this model yet. Paste a screenshot into the note (Ctrl+V), or drop picture files on it.' +
+            '</div>' +
+            '<div class="Na__Notepad__Images__Foot">' +
+                '<div class="Na__Notepad__Images__Confirm" hidden>' +
+                    '<span class="Na__Notepad__Images__ConfirmText"></span>' +
+                    '<button type="button" class="na-notepad__button Na__Notepad__Images__Button Na__Notepad__Images__Button--danger" data-na-images-action="remove-yes">Remove</button>' +
+                    '<button type="button" class="na-notepad__button Na__Notepad__Images__Button" data-na-images-action="remove-no">Cancel</button>' +
+                '</div>' +
+                '<div class="Na__Notepad__Images__Bar na-notepad__toolbar">' +
+                    Na__ImagesTab__Tile('select-all', 'ButtonSelectAll', 'Select All', 'Select every picture (Ctrl+A)') +
+                    Na__ImagesTab__Tile('copy', 'ButtonCopy', 'Copy', 'Copy the selected pictures to the clipboard (Ctrl+C)') +
+                    Na__ImagesTab__Tile('insert', 'ButtonInsert', 'Insert', 'Insert in Note: put the selected pictures in the note at the last caret') +
+                    Na__ImagesTab__Tile('remove', 'ButtonRemoveUnused', 'Remove Unused', 'Take the pictures the note no longer uses out of this model') +
+                    '<span class="Na__Notepad__Images__Summary" aria-live="polite"></span>' +
+                '</div>' +
             '</div>';
         const s = Na__ImagesTab__State;
         s.Els = {
@@ -242,12 +272,13 @@
         const unused   = copyable.filter(function (c) { return !c.used; });
         const count    = s.Selected.size;
         const allOn    = copyable.length > 0 && count === copyable.length;
-        s.Els.SelectAll.textContent = allOn ? 'Select None' : 'Select All';
+        Na__ImagesTab__SetTile(s.Els.SelectAll, allOn ? 'Select None' : 'Select All', 0);
         s.Els.SelectAll.disabled    = s.Busy || copyable.length === 0;
-        s.Els.Copy.textContent      = count > 1 ? 'Copy ' + count : 'Copy';
+        Na__ImagesTab__SetTile(s.Els.Copy, 'Copy', count > 1 ? count : 0, count > 1 ? 'Copy ' + count : 'Copy');
         s.Els.Copy.disabled         = s.Busy || count === 0;
+        Na__ImagesTab__SetTile(s.Els.Insert, 'Insert', 0, 'Insert in Note');
         s.Els.Insert.disabled       = s.Busy || count === 0;
-        s.Els.Remove.textContent    = unused.length ? 'Remove Unused (' + unused.length + ')' : 'Remove Unused';
+        Na__ImagesTab__SetTile(s.Els.Remove, 'Remove Unused', unused.length, unused.length ? 'Remove Unused (' + unused.length + ')' : 'Remove Unused');
         s.Els.Remove.disabled       = s.Busy || unused.length === 0;
         const bytes = copyable.reduce(function (sum, c) { return sum + (c.entry ? c.entry.bytes : 0); }, 0);
         const missing = s.Cards.length - copyable.length;

@@ -21,6 +21,38 @@ var VIEWPORT = { width: 1600, height: 1015 };
 function slash(p) { return p.split(path.sep).join('/'); }
 function part(name) { return fs.readFileSync(path.join(ROOT, PREFIX + name), 'utf8'); }
 
+// THE CLIPBOARD IS ADAM'S (contract 6.4; VALIDATOR V5 and board post 18, 11-Dec-2026). Every page a
+// suite assembles gets this script first in its <head>, before any of the viewer's own scripts, so
+// nothing a test presses can reach the system clipboard: document.execCommand's copy, cut and paste
+// and navigator.clipboard's writeText, write, readText and read are recorded in
+// window.__clipboardCalls instead. open() refuses to go on without it (window.__clipboardStubbed).
+function clipboardStub() {
+    var calls = window.__clipboardCalls = [];
+    var realExec = typeof document.execCommand === 'function' ? document.execCommand.bind(document) : null;
+    function selectedText() {                                           // <-- What a real copy would have taken
+        var fields = [document.activeElement].concat(Array.prototype.slice.call(document.querySelectorAll('textarea, input')).reverse());
+        for (var i = 0; i < fields.length; i++) {
+            var f = fields[i];
+            try { if (f && typeof f.value === 'string' && f.selectionEnd > f.selectionStart) return f.value.substring(f.selectionStart, f.selectionEnd); } catch (_e) { /* not a text field */ }
+        }
+        try { return String(window.getSelection() || ''); } catch (_e) { return ''; }
+    }
+    document.execCommand = function(command) {
+        var c = String(command || '').toLowerCase();
+        if (c === 'copy' || c === 'cut' || c === 'paste') { calls.push({ kind: 'execCommand', command: c, text: selectedText() }); return true; }
+        return realExec ? realExec.apply(document, arguments) : false;
+    };
+    var fake = {
+        writeText: function(t) { calls.push({ kind: 'writeText', text: String(t) }); return Promise.resolve(); },
+        write    : function(items) { calls.push({ kind: 'write', items: items ? items.length : 0 }); return Promise.resolve(); },
+        readText : function() { calls.push({ kind: 'readText' }); return Promise.resolve(''); },
+        read     : function() { calls.push({ kind: 'read' }); return Promise.resolve([]); }
+    };
+    try { Object.defineProperty(navigator, 'clipboard', { value: fake, configurable: true }); } catch (_e) { /* left as it was: the guard still holds */ }
+    window.__clipboardStubbed = navigator.clipboard === fake;
+}
+var CLIPBOARD_STUB = '<script>(' + clipboardStub.toString() + ')();</script>';
+
 // Same placeholders, same order as DialogManager.na_render_html (functions keep $ literal).
 function assemble(file) {
     var html = part('UiLayout__.html')
@@ -33,7 +65,15 @@ function assemble(file) {
         .replace('{{PROTRACTOR_SCRIPT}}',         function() { return part('ProtractorTool__.js'); })
         .replace('{{PERSPECTIVE_SOLVER_SCRIPT}}', function() { return part('PerspectiveSolver__.js'); })
         .replace('{{PERSPECTIVE_ANGLE_SCRIPT}}',  function() { return part('PerspectiveAngle__.js'); })
-        .replace('{{COUNT_TOOL_SCRIPT}}',         function() { return part('CountTool__.js'); });
+        .replace('{{COUNT_TOOL_SCRIPT}}',         function() { return part('CountTool__.js'); })
+        .replace('{{NOTEPAD_LINK_SCRIPT}}',       function() { return part('NotepadLink__.js'); })
+        .replace('{{CAPTURE_GALLERY_SCRIPT}}',    function() { return part('CaptureGallery__.js'); })
+        .replace('{{CAPTURE_FLIGHT_SCRIPT}}',     function() { return part('CaptureFlightArrival__.js'); })
+        .replace('{{CARD_MENU_SCRIPT}}',          function() { return part('CardMenu__.js'); });
+    // NA-JOB 11-Dec-2026 | WORKER__VectorPolygons | start
+    html = html.replace('{{VECTOR_TOOL_SCRIPT}}', function() { return part('VectorTool__.js'); });
+    // NA-JOB 11-Dec-2026 | WORKER__VectorPolygons | end
+    html = html.replace(/<head>/i, function(m) { return m + '\n' + CLIPBOARD_STUB; });   // <-- First, before every page script
     fs.writeFileSync(file, html);
 }
 
@@ -112,6 +152,12 @@ async function open(playwright, chrome, name) {
         });
     });
     await page.goto('file:///' + slash(dialog));
+    if (!(await page.evaluate(function() { return window.__clipboardStubbed === true; }))) {   // <-- Before anything could copy
+        console.log('FAIL the clipboard stub is missing: stopped before anything could reach the real clipboard');
+        console.log('0 passed, 1 failed');
+        await browser.close();
+        process.exit(1);
+    }
     await page.evaluate(function(list) { window.SKP_onFolderChosen(list); }, [img1, img2]);
     await page.waitForFunction(function() { return window.Na__ImageViewer__Core.getImageSize().w === 4032; });
 

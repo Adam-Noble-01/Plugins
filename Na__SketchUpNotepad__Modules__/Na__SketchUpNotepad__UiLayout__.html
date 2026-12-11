@@ -8,6 +8,9 @@
      AUTHOR     : Noble Architecture
      PURPOSE    : The notepad's one page: header with the three tabs, the note
                   editor, the Images and View & Share panels, the footer status
+     1.0.8      : No title: the first tab is called Notepad. Each tab wears an
+                  icon; every toolbar button is an icon tile over a word, like
+                  the Image Viewer's (Adam, 11-Dec-2026)
      CREATED    : 10-Dec-2026
 
      DESCRIPTION:
@@ -32,11 +35,10 @@
     <div class="na-notepad">
 
         <header class="na-notepad__header">
-            <h2 class="na-notepad__title">Notepad</h2>
             <nav class="na-notepad__tabs" role="tablist" aria-label="Notepad views">
-                <button type="button" class="na-notepad__tab" role="tab" data-na-tab="notes">Notes</button>
-                <button type="button" class="na-notepad__tab" role="tab" data-na-tab="images">Images</button>
-                <button type="button" class="na-notepad__tab" role="tab" data-na-tab="share">View &amp; Share</button>
+                <button type="button" class="na-notepad__tab" role="tab" data-na-tab="notes"><img class="na-notepad__tab-icon" src="01__AppAssets__SketchUpNotepad/Na__SketchUpNotepad__Icon__TabNotepad__.svg" alt=""><span class="na-notepad__tab-label">Notepad</span></button>
+                <button type="button" class="na-notepad__tab" role="tab" data-na-tab="images"><img class="na-notepad__tab-icon" src="01__AppAssets__SketchUpNotepad/Na__SketchUpNotepad__Icon__TabImages__.svg" alt=""><span class="na-notepad__tab-label">Images</span></button>
+                <button type="button" class="na-notepad__tab" role="tab" data-na-tab="share"><img class="na-notepad__tab-icon" src="01__AppAssets__SketchUpNotepad/Na__SketchUpNotepad__Icon__TabShare__.svg" alt=""><span class="na-notepad__tab-label">View &amp; Share</span></button>
             </nav>
             <img class="na-notepad__logo" src="../Na__Common__PluginDependencies/IMG01__PNG__NaCompanyLogo.png" alt="Noble Architecture" onerror="this.remove()">
         </header>
@@ -49,7 +51,7 @@
                     <textarea id="Na__Notepad__Editor__Field" class="na-notepad__editor-layer na-notepad__editor-field" placeholder="Enter your notes here..." spellcheck="false" autocomplete="off"></textarea>
                 </div>
                 <div id="Na__Notepad__Toolbar__Notes" class="na-notepad__toolbar">
-                    <button type="button" id="Na__Notepad__Button__SaveNotes" class="na-notepad__button na-notepad__button--save">Save Notes</button>
+                    <button type="button" id="Na__Notepad__Button__SaveNotes" class="na-notepad__button na-notepad__button--tile na-notepad__button--save" title="Save the notes in the model now" aria-label="Save Notes"><img class="na-notepad__button-icon" src="01__AppAssets__SketchUpNotepad/Na__SketchUpNotepad__Icon__ButtonSave__.svg" alt=""><span class="na-notepad__button-label">Save</span></button>
                 </div>
             </section>
 
@@ -71,7 +73,7 @@
     <!-- REGION | System File Manifest (Boot loads these in order) ------------- -->
     <script>
         window.Na__Notepad__Manifest = {
-            Version        : '1.0.3',
+            Version        : '1.0.8',
             DevTestScripts : [
                 '96__DevTests/Na__SketchUpNotepad__DevTests__StubBridge__.js',
                 '96__DevTests/Na__SketchUpNotepad__DevTests__Stubs__SpellCheck__.js',
@@ -79,6 +81,7 @@
                 '96__DevTests/Na__SketchUpNotepad__DevTests__Stubs__ViewAndShare__.js',
                 '96__DevTests/Na__SketchUpNotepad__DevTests__Stubs__AgentCapture__.js',
                 '96__DevTests/Na__SketchUpNotepad__DevTests__Stubs__LibraryAsset__.js',
+                '96__DevTests/Na__SketchUpNotepad__DevTests__Stubs__ImageLink__.js',
                 '96__DevTests/Na__SketchUpNotepad__DevTests__SelfTest__Core__.js'
             ],
             SystemStyles   : [
@@ -87,7 +90,8 @@
                 '03__Style__AppStylesheets/Na__SketchUpNotepad__Style__RenderedDocument__.css',
                 '03__Style__AppStylesheets/Na__SketchUpNotepad__Style__ShareTab__.css',
                 '03__Style__AppStylesheets/Na__SketchUpNotepad__Style__AgentCapture__.css',
-                '03__Style__AppStylesheets/Na__SketchUpNotepad__Style__BlockViewer__.css'
+                '03__Style__AppStylesheets/Na__SketchUpNotepad__Style__BlockViewer__.css',
+                '03__Style__AppStylesheets/Na__SketchUpNotepad__Style__Toast__.css'
             ],
             SystemScripts  : [
                 '04__Lib__ThirdParty__VersionLocked/03__Vendor__Marked__v18.3.0/marked.umd.js',
@@ -99,7 +103,9 @@
                 '02__Src__AppModules/50__System__ViewAndShare/Na__SketchUpNotepad__ViewAndShare__ShareTab__.js',
                 '02__Src__AppModules/60__System__AgentCapture/Na__SketchUpNotepad__AgentCapture__Buttons__.js',
                 '02__Src__AppModules/70__System__BlockViewer/Na__SketchUpNotepad__BlockViewer__Main__.js',
-                '02__Src__AppModules/80__System__LibraryAsset/Na__SketchUpNotepad__LibraryAsset__Main__.js'
+                '02__Src__AppModules/80__System__LibraryAsset/Na__SketchUpNotepad__LibraryAsset__Main__.js',
+                '02__Src__AppModules/90__System__ImageLink/Na__SketchUpNotepad__ImageLink__Main__.js',
+                '02__Src__AppModules/95__System__Toast/Na__SketchUpNotepad__Toast__Main__.js'
             ]
         };
     </script>

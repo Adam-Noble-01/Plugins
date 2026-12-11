@@ -8,7 +8,7 @@
 // AUTHOR     : Noble Architecture
 // PURPOSE    : Build the text Adam pastes into a Claude chat: each object's
 //              persistent id, type, path, tag, size, what its standard name
-//              means, its flag and the latest of its thread, then the footer
+//              means, its flag and last change (no thread), then the footer
 //              from the naming standards telling the agent how to answer
 // CREATED    : 10-Nov-2026
 //
@@ -67,18 +67,6 @@
             if (row.nf) {
                 var flag = Store.na_flag_type(row.nf);
                 lines.push('   Flag: ' + (flag ? flag.label : row.nf) + (row.nfb === 'agent' ? ' (set by an agent)' : '') + (flag ? ': ' + flag.meaning : ''));
-            }
-            if (row.nc || row.nl) {
-                var thread = S.threads[pid];
-                if (thread && thread.entries && thread.entries.length) {
-                    lines.push('   Thread (' + (thread.status || 'open') + '):');
-                    thread.entries.slice(-6).forEach(function (entry) {
-                        lines.push('     ' + (entry.author || entry.by) + ', ' + Shell.na_when(Shell.na_iso_seconds(entry.at)) + ': ' + String(entry.text).replace(/\n+/g, ' / '));
-                    });
-                } else {
-                    lines.push('   Thread (' + (row.ns || 'open') + ', ' + (row.nc || 0) + ' comment' + (row.nc === 1 ? '' : 's') + '), latest ' +
-                        (row.nlb === 'agent' ? 'from an agent' : 'from Adam') + ': ' + String(row.nl || '').replace(/\n+/g, ' / '));
-                }
             }
             var change = Store.na_change(pid);
             if (change && change.ever) {

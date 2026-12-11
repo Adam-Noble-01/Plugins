@@ -6,7 +6,11 @@
  *  - the Markup button opens the floating toolbar on the highlighter
  *  - highlighter and pen strokes: colour, size, width in photo pixels, one
  *    stroke per drag, a click is a dot, a straight drag keeps two points
- *  - colours and sizes from the options, P / H / E, Esc stepping back
+ *  - IdeaSpace's looks (ported 11-Dec-2026): the highlighter multiplies over
+ *    the photo at 0.55 and sits under the ink, its ends frayed; the pen's
+ *    three types; Shift draws the highlighter straight; smoothing
+ *  - IdeaSpace's palette, weights and sizes from the options, P / H / E, Esc
+ *    stepping back
  *  - the eraser: whole marks (and nothing for a drag that touches none) and
  *    part of a mark, undo and redo, Clear all
  *  - marks pan and zoom with the photo; right-drag pans without leaving the tool
@@ -80,6 +84,16 @@ var decodePng = harness.decodePng;
         if (!(await mk()).flyout) await page.click(toolButton);
     }
     function dist(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); }
+    // The darkest pixel within r px of a photo point: a thin line's full-ink
+    // pixel, wherever the screenshot's rounding puts its centre.
+    async function darkest(sh, pt, r) {
+        var c = await h.screenOf(pt), best = null;
+        for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) {
+            var px = sh.atScreen(Math.round(c.x) + dx, Math.round(c.y) + dy);
+            if (!best || px[0] + px[1] + px[2] < best[0] + best[1] + best[2]) best = px;
+        }
+        return best;
+    }
     // The sky above the house is #96bee6: a mark over it can be told by its colour.
     var SKY = [150, 190, 230];
     function isSky(px) { return near(px[0], SKY[0], 3) && near(px[1], SKY[1], 3) && near(px[2], SKY[2], 3); }
@@ -97,55 +111,92 @@ var decodePng = harness.decodePng;
     var pill = await page.$eval('#naImageViewer_markupPill', function(el) { var r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
     var box = await canvasBox();
     check('the toolbar floats at the top centre of the photo area', pill.y >= box.y && pill.y < box.y + 30 && near(pill.x + pill.w / 2, box.x + box.width / 2, 2), [pill, box]);
-    check('it is a compact pill like the picture', pill.w > 150 && pill.w < 260 && pill.h > 36 && pill.h < 60, pill);
+    check('it is a compact pill like the picture', pill.w > 150 && pill.w < 340 && pill.h > 36 && pill.h < 60, pill);   // room for the Polygon and Annotation buttons
     var chosen = await page.$$eval('.naImageViewer__MarkupTool--active', function(els) { return els.map(function(e) { return e.id; }); });
     check('only the highlighter is chosen', chosen.length === 1 && chosen[0] === 'naImageViewer_markupHl', chosen);
     var buttons = await page.$$eval('#naImageViewer_markupPill button', function(els) { return els.map(function(e) { return e.id; }); });
-    check('pen, highlighter, eraser, colours and close', buttons.join() === 'naImageViewer_markupPen,naImageViewer_markupHl,naImageViewer_markupEraser,naImageViewer_markupOptions,naImageViewer_markupDone', buttons);
+    var own = buttons.filter(function(id) { return /markup(Pen|Hl|Annotation|Eraser|Options|Done)$/.test(id); });
+    check('pen, highlighter, annotation, eraser, colours and close', own.join() === 'naImageViewer_markupPen,naImageViewer_markupHl,naImageViewer_markupAnnotation,naImageViewer_markupEraser,naImageViewer_markupOptions,naImageViewer_markupDone', buttons);
+    var inSlot = await page.$$eval('#naImageViewer_markupSlotVector button', function(els) { return els.map(function(e) { return e.id; }); });
+    check('any other tool in the pill sits in its slot', buttons.filter(function(id) { return own.indexOf(id) < 0; }).every(function(id) { return inSlot.indexOf(id) >= 0; }), [buttons, inSlot]);
     await page.mouse.move(5, 5);
     await page.screenshot({ path: path.join(t.out, 'markup_bar.png') });
 
     // ---------------------------------------------------------------- highlighter
     var Z = await zoom();
-    var skyBefore = await (await shot()).at({ x: 400, y: -1400 });
+    var SPOT = { x: 700, y: -1400 };                                                  // on the stroke, clear of the toolbar
+    var spotScreen = await h.screenOf(SPOT);
+    check('the test spot is clear of the toolbar', spotScreen.x > pill.x + pill.w + 10 || spotScreen.y > pill.y + pill.h + 10, [spotScreen, pill]);
+    var skyBefore = await (await shot()).at(SPOT);
     check('the test spot is plain sky', isSky(skyBefore), skyBefore);
     await drag([{ x: -900, y: -1400 }, { x: 0, y: -1400 }, { x: 900, y: -1400 }]);
     info = await mk();
     check('a drag is one highlighter stroke', info.strokes.length === 1 && info.strokes[0].k === 'hl', info.strokes.length);
-    check('in yellow', info.strokes[0].c === '#ffe600', info.strokes[0].c);
-    check('24 px wide on screen', near(info.strokes[0].w * Z, 24, 0.6), info.strokes[0].w * Z);
+    check('in IdeaSpace\'s yellow', info.strokes[0].c === '#ffee00', info.strokes[0].c);
+    check('24 px wide on screen (M, 6 mm)', near(info.strokes[0].w * Z, 24, 0.6) && info.strokes[0].m === 6, [info.strokes[0].w * Z, info.strokes[0].m]);
     check('a straight drag keeps two points', info.strokes[0].n === 2, info.strokes[0].n);
+    var look0 = (await mk()).looks[0];
+    check('drawn as the chisel: a mitred band and two frayed ends', look0.parts.join() === 'stroke:butt,fill:1,fill:1', look0);
     await offCanvas();
     var s = await shot();
-    var over = await s.at({ x: 400, y: -1400 });
+    var over = await s.at(SPOT);
     console.log('  highlighter over sky: ' + JSON.stringify(over) + ' (sky ' + JSON.stringify(SKY) + ')');
-    check('the highlighter tints what is under it', over[2] < skyBefore[2] - 60 && over[0] > skyBefore[0] + 25, over);
-    check('and still shows it through', over[1] > 150, over);
-    check('nothing is marked beside the stroke', isSky(await s.at({ x: 400, y: -1400 + 300 })) && isSky(await s.at({ x: -1500, y: -1400 })));
+    // Yellow multiplied over the sky at 0.55: the blue goes, the red and green stay.
+    check('the highlighter tints what is under it', over[2] < skyBefore[2] - 60, over);
+    check('multiplied: it never lightens the photo', over[0] <= skyBefore[0] + 3 && over[1] <= skyBefore[1] + 3, over);
+    check('and still shows it through', over[1] > 150 && over[0] > 135, over);
+    check('nothing is marked beside the stroke', isSky(await s.at({ x: 700, y: -1400 + 300 })) && isSky(await s.at({ x: -1500, y: -1400 })));
+    // The frayed end: row by row across the band, where the ink stops (to a
+    // fraction of a pixel, from how much of each pixel is inked). A square cut
+    // stops every row on one straight line; the bristles stop raggedly, and
+    // reach to about the stroke's last point.
+    var endS = await h.screenOf({ x: 900, y: -1400 });
+    var ex = Math.round(endS.x), ey = Math.round(endS.y), stops = [];
+    for (var dy = -9; dy <= 9; dy++) {
+        var inked = 0;
+        for (var dx = -14; dx <= 14; dx++) {
+            var b = s.atScreen(ex + dx, ey + dy)[2];
+            inked += Math.max(0, Math.min(1, (SKY[2] - b) / (SKY[2] - over[2])));
+        }
+        stops.push(ex - 14 + inked);
+    }
+    var nRow = stops.length, mx = (nRow - 1) / 2, my = stops.reduce(function(a, v) { return a + v; }, 0) / nRow, sxy = 0, sxx = 0;
+    stops.forEach(function(v, i) { sxy += (i - mx) * (v - my); sxx += (i - mx) * (i - mx); });
+    var slope = sxy / sxx, rms = Math.sqrt(stops.reduce(function(a, v, i) { var r = v - (my + slope * (i - mx)); return a + r * r; }, 0) / nRow);
+    console.log('  highlighter end: the ink stops ' + rms.toFixed(2) + ' px off a straight cut, on average ' + (my - endS.x).toFixed(1) + ' px from the last point');
+    check('its end is frayed, not cut square', rms > 0.2, [rms, stops.map(function(v) { return +(v - endS.x).toFixed(2); })]);
+    check('and the bristles reach to about the last point', Math.abs(my - endS.x) < 5, my - endS.x);
     var save = await lastSave(P1);
     check('the stroke is sent to be saved', !!save && save.strokes.length === 1, save && save.strokes.length);
     check('with the photo path and size', save && save.path === P1 && save.w === W1 && save.h === H1, save && [save.path, save.w, save.h]);
     check('in photo pixels from the top-left', save && near(save.strokes[0].p[0], -900 + W1 / 2, 8) && near(save.strokes[0].p[1], -1400 + H1 / 2, 8) && near(save.strokes[0].p[2], 900 + W1 / 2, 8), save && save.strokes[0].p);
-    check('with kind, colour and width in photo pixels', save && save.strokes[0].k === 'hl' && save.strokes[0].c === '#ffe600' && near(save.strokes[0].w, 24 / Z, 0.02), save && save.strokes[0]);
+    check('with kind, colour, width in photo pixels and weight in mm', save && save.strokes[0].k === 'hl' && save.strokes[0].c === '#ffee00' && near(save.strokes[0].w, 24 / Z, 0.02) && save.strokes[0].m === 6, save && save.strokes[0]);
 
     // ---------------------------------------------------------------- colour and size
     await openFlyout('#naImageViewer_markupHl');
     info = await mk();
     check('pressing the chosen tool again opens its options', info.flyout);
-    var swatches = await page.$$eval('.naImageViewer__MarkupSwatch', function(els) { return els.map(function(e) { return e.getAttribute('data-value'); }); });
-    check('the highlighter offers six colours, yellow first', swatches.length === 6 && swatches[0] === '#ffe600', swatches);
+    var swatches = await page.$$eval('.naImageViewer__MarkupSwatch', function(els) { return els.map(function(e) { return [e.getAttribute('data-value'), e.getAttribute('title')]; }); });
+    check('the highlighter offers IdeaSpace\'s two rows: main, then pastel', swatches.length === 16 && swatches[0][0] === '#86fa16' && swatches[1][0] === '#ffee00' && swatches[8][0] === '#b8ed8c', swatches.map(function(q) { return q[0]; }));
+    check('each named as a highlighter, so no name has two colours', swatches.every(function(q) { return / highlighter$/.test(q[1]); }) && swatches[1][1] === 'Yellow highlighter', swatches.map(function(q) { return q[1]; }));
     var sizes = await page.$$eval('.naImageViewer__MarkupSize', function(els) { return els.map(function(e) { return e.getAttribute('data-value'); }); });
-    check('and three sizes', sizes.join() === '14,24,40', sizes);
+    check('and five sizes, XS to XL', sizes.join() === '3,4.5,6,9,12', sizes);
+    var sample = await page.$eval('#naImageViewer_markupSample', function(c) {
+        var d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, inked = 0;
+        for (var i = 0; i < d.length; i += 4) if (d[i + 3] === 255 && d[i + 2] < 200) inked++;   // <-- Drawn, and not the white ground
+        return inked;
+    });
+    check('a sample of the chosen highlighter is drawn', sample > 200, sample);
     await page.screenshot({ path: path.join(t.out, 'markup_flyout.png') });
-    await page.click('.naImageViewer__MarkupSwatch[data-value="#ff6fb5"]');
-    await page.click('.naImageViewer__MarkupSize[data-value="40"]');
+    await page.click('.naImageViewer__MarkupSwatch[data-value="#ff99f8"]');
+    await page.click('.naImageViewer__MarkupSize[data-value="12"]');
     info = await mk();
-    check('choosing pink changes the highlighter only', info.hl.colour === '#ff6fb5' && info.hl.size === 40 && info.pen.colour === '#1b1f24' && info.pen.size === 4, [info.hl, info.pen]);
+    check('choosing pink at XL changes the highlighter only', info.hl.colour === '#ff99f8' && info.hl.mm === 12 && info.hl.size === 48 && info.pen.colour === '#172b3a' && info.pen.mm === 0.7, [info.hl, info.pen]);
     var iconFill = await page.$eval('.naImageViewer__MarkupHlFill', function(el) { return getComputedStyle(el).fill; });
-    check('the highlighter icon shows its colour', iconFill === 'rgb(255, 111, 181)', iconFill);
+    check('the highlighter icon shows its colour', iconFill === 'rgb(255, 153, 248)', iconFill);
     await drag([{ x: -900, y: -1200 }, { x: 900, y: -1200 }]);
     info = await mk();
-    check('a second stroke in pink, wide', info.strokes.length === 2 && info.strokes[1].c === '#ff6fb5' && near(info.strokes[1].w * Z, 40, 1), info.strokes.map(function(q) { return [q.c, q.w * Z]; }));
+    check('a second stroke in pink, 48 px wide', info.strokes.length === 2 && info.strokes[1].c === '#ff99f8' && near(info.strokes[1].w * Z, 48, 1) && info.strokes[1].m === 12, info.strokes.map(function(q) { return [q.c, q.w * Z, q.m]; }));
     check('drawing closes the options', !info.flyout);
 
     // ---------------------------------------------------------------- pen, dot
@@ -157,18 +208,23 @@ var decodePng = harness.decodePng;
     await drag([{ x: -800, y: -800 }, { x: -400, y: -900 }, { x: 0, y: -750 }, { x: 400, y: -900 }, { x: 800, y: -800 }]);
     info = await mk();
     var pen = info.strokes[2];
-    check('a pen stroke, black, 4 px wide', info.strokes.length === 3 && pen.k === 'pen' && pen.c === '#1b1f24' && near(pen.w * Z, 4, 0.2), pen && [pen.k, pen.c, pen.w * Z]);
+    check('a pen stroke, IdeaSpace\'s navy, Medium (0.7 mm, 2.8 px)', info.strokes.length === 3 && pen.k === 'pen' && pen.c === '#172b3a' && near(pen.w * Z, 2.8, 0.2) && pen.m === 0.7 && pen.t === null, pen && [pen.k, pen.c, pen.w * Z, pen.m, pen.t]);
     check('a wiggly drag keeps the points that carry its shape', pen.n >= 5 && pen.n <= 60, pen.n);
+    // Smoothed as IdeaSpace does: the corner the pointer turned at is eased, so
+    // the line passes a little inside it.
+    var corner = { x: -400, y: -900 }, nearest = null, nd = Infinity;
+    for (var q = 0; q < pen.p.length; q += 2) { var dd = Math.hypot(pen.p[q] - corner.x, pen.p[q + 1] - corner.y); if (dd < nd) { nd = dd; nearest = { x: pen.p[q], y: pen.p[q + 1] }; } }
+    check('the smoothing eases the corner, a few px at most', nd > 0.5 && nd < 40, nd);
     await offCanvas();
     s = await shot();
-    var inkAt = await s.at({ x: -400, y: -900 });
+    var inkAt = await darkest(s, { x: -600, y: -850 }, 2);                             // on the straight run, where the line runs exactly
     check('the pen is solid', inkAt[0] < 70 && inkAt[1] < 70 && inkAt[2] < 80, inkAt);
     await h.clickImg({ x: -1500, y: -1000 });
     info = await mk();
     check('a click is a dot', info.strokes.length === 4 && info.strokes[3].n === 1 && info.strokes[3].k === 'pen', info.strokes.length && info.strokes[3] && info.strokes[3].n);
     await offCanvas();
     s = await shot();
-    var dotAt = await s.at({ x: -1500, y: -1000 });
+    var dotAt = await darkest(s, { x: -1500, y: -1000 }, 2);
     check('and it is drawn', dotAt[0] < 90 && dotAt[2] < 100, dotAt);
     save = await lastSave(P1);
     check('the dot is saved as one point', save.strokes.length === 4 && save.strokes[3].p.length === 2, save.strokes[3]);
@@ -283,7 +339,7 @@ var decodePng = harness.decodePng;
     await page.keyboard.press('h');
     await drag([{ x: -300, y: -1100 }, { x: 300, y: -1100 }]);
     info = await mk();
-    var halfPx = info.strokes[info.strokes.length - 1].w * Z / 2;
+    var halfPx = info.strokes[info.strokes.length - 1].w * Z / 2 + 1;                    // the band's straight edge, plus antialiasing
     await offCanvas();
     var strokeMid = { x: 0, y: -1100 };
     s = await shot();
@@ -300,7 +356,7 @@ var decodePng = harness.decodePng;
     await offCanvas();
     s = await shot();
     var above1 = s.atScreen(m1.x, m1.y - (halfPx + 4));
-    check('the stroke has grown with the photo', !isSky(above1) && above1[0] > 175, above1);
+    check('the stroke has grown with the photo', !isSky(above1) && (SKY[0] - above1[0]) + (SKY[1] - above1[1]) + (SKY[2] - above1[2]) > 30, above1);
     info = await mk();
     var strokes0 = info.strokes.length;
     var c0 = await page.evaluate(function() { var s = window.Na__ImageViewer__Core.imgToScreen({ x: 0, y: 0 }); return { x: s.x, y: s.y }; });
@@ -497,6 +553,86 @@ var decodePng = harness.decodePng;
     await page.keyboard.press('Control+z');
     await page.keyboard.press('Control+y');
     check('a refused photo is sent again after the next change', (await saves()).length === sent + 2, [sent, (await saves()).length]);
+
+    // ---------------------------------------------------------------- M opens the markup on the pen
+    // Adam, 11-Dec-2026: "m should open markup mode and the pen". From anywhere
+    // in the viewer, never in a text field, never with Ctrl, Alt or Meta.
+    function owner() { return page.evaluate(function() { return window.Na__ImageViewer__Core.getToolOwner(); }); }
+    function shut() { return page.evaluate(function() { window.Na__ImageViewer__Markup.close(); }); }
+    await shut();
+    await offCanvas();
+    await page.keyboard.press('m');
+    info = await mk();
+    check('M opens the markup from shut, on the pen', info.active && info.tool === 'pen' && info.bar.open && (await owner()) === 'markup', [info.active, info.tool, await owner()]);
+    await page.keyboard.press('h');
+    await page.keyboard.press('m');
+    info = await mk();
+    check('open on the highlighter, M chooses the pen', info.active && info.tool === 'pen', info.tool);
+    await page.keyboard.press('m');
+    check('and M again keeps it open on the pen', (await mk()).active && (await mk()).tool === 'pen');
+    await shut();
+    await page.keyboard.press('Control+m');
+    await page.keyboard.press('Alt+m');
+    await page.keyboard.press('Meta+m');
+    check('Ctrl, Alt or Meta with M leave it shut', !(await mk()).active);
+
+    await page.evaluate(function() {
+        var i = document.createElement('input'); i.id = 'testField'; document.body.appendChild(i);
+        var d = document.createElement('div'); d.id = 'testEditable'; d.contentEditable = 'true'; document.body.appendChild(d);
+    });
+    await page.focus('#testField');
+    await page.keyboard.type('mm');
+    var typedIn = await page.$eval('#testField', function(e) { return e.value; });
+    check('M typed in a text field is a letter: the markup stays shut', !(await mk()).active && typedIn === 'mm', typedIn);
+    await page.focus('#testEditable');
+    await page.keyboard.type('m');
+    var typedEd = await page.$eval('#testEditable', function(e) { return e.textContent; });
+    check('and in editable text', !(await mk()).active && typedEd === 'm', typedEd);
+    await page.evaluate(function() {
+        ['testField', 'testEditable'].forEach(function(id) { var el = document.getElementById(id); el.blur(); el.remove(); });
+    });
+
+    await page.keyboard.press('c');
+    var countOn = await page.evaluate(function() { return window.Na__ImageViewer__Count.inspect().active; });
+    await page.keyboard.press('m');
+    var countOff = await page.evaluate(function() { return window.Na__ImageViewer__Count.inspect().active; });
+    info = await mk();
+    check('M from the Count tool: Count lets go, the markup opens on the pen', countOn && !countOff && info.active && info.tool === 'pen' && (await owner()) === 'markup', [countOn, countOff, info.active, await owner()]);
+    await shut();
+    await page.keyboard.press('d');
+    var dimOwner = await owner();
+    await page.keyboard.press('m');
+    info = await mk();
+    check('M from the Dimension tool: the markup takes over on the pen', dimOwner === 'measure' && info.active && info.tool === 'pen' && (await owner()) === 'markup', [dimOwner, await owner()]);
+    await shut();
+
+    // A length typed for a selected dimension ends in m for metres: that M is the Measure tool's.
+    var size = await page.evaluate(function() { return window.Na__ImageViewer__Core.getImageSize(); });
+    function at(fx, fy) { return { x: fx * size.w, y: fy * size.h }; }
+    await page.click('#naImageViewer_btnSetRef');
+    await h.clickImg(at(-0.3, 0.3));
+    await h.clickImg(at(0.2, 0.3));
+    await page.fill('#naImageViewer_refInput', '2000');
+    await page.click('#naImageViewer_refOk');
+    await page.keyboard.press('d');
+    await h.clickImg(at(-0.25, 0.1));
+    await h.clickImg(at(0.1, 0.1));
+    await h.clickImg(at(-0.25, 0.2));
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.click('#naImageViewer_btnSelect');
+    var dms = await page.evaluate(function() { return window.Na__ImageViewer__Measure.getDims(); });
+    var dEnd = dms[dms.length - 1].b;
+    await h.clickImg(dEnd);
+    var picked = await page.evaluate(function() { return !!window.Na__ImageViewer__Measure.getSelected(); });
+    await page.keyboard.type('1.2m');
+    var typedLen = await page.evaluate(function() { return window.Na__ImageViewer__Measure.getTyped(); });
+    check('M typed as metres in a dimension\'s length stays the Measure tool\'s', picked && typedLen === '1.2m' && !(await mk()).active, [picked, typedLen, (await mk()).active]);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('m');
+    info = await mk();
+    check('with nothing typed, M opens the markup from there too', info.active && info.tool === 'pen' && (await owner()) === 'markup', [info.active, await owner()]);
+    await shut();
 
     check('no page errors', t.errors.length === 0, t.errors);
     await t.browser.close();

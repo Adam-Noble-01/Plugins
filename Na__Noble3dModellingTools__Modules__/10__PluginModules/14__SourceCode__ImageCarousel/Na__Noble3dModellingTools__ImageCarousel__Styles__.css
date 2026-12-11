@@ -299,25 +299,135 @@ body {
     min-height                          : 0;
 }
 
-.naImageViewer__Thumbs {
+/* The left bar: the gallery tabs over the thumbnail strip. The bar takes the
+   strip's old width, so the photo keeps its place and size. */
+.naImageViewer__SideBar {
+    display                             : flex;
+    flex-direction                      : column;
     width                               : 210px;
     max-width                           : 38%;
+    min-height                          : 0;
+    flex-shrink                         : 0;
+}
+
+.naImageViewer__Thumbs {
+    flex                                : 1;
+    min-height                          : 0;
     overflow                            : auto;
     border-right                        : 1px solid var(--naImageViewer__Border);
     background                          : var(--naImageViewer__PanelBg);
     padding                             : 8px;
-    flex-shrink                         : 0;
 }
 
 @media (max-width: 860px) {
-    .naImageViewer__Thumbs {
+    .naImageViewer__SideBar {
         width                           : 130px;
     }
 }
 
-/* Folded away: the strip goes, the fold tab stays */
-.naImageViewer__Main--thumbsFolded .naImageViewer__Thumbs {
+/* Folded away: the bar goes, the fold tab stays */
+.naImageViewer__Main--thumbsFolded .naImageViewer__SideBar {
     display                             : none;
+}
+
+/* The two gallery tabs: Photos and Captures, each with its count */
+.naImageViewer__GalleryTabs {
+    display                             : flex;
+    gap                                 : 4px;
+    padding                             : 6px 8px 0 8px;
+    border-right                        : 1px solid var(--naImageViewer__Border);
+    border-bottom                       : 1px solid var(--naImageViewer__Border);
+    background                          : var(--naImageViewer__PanelBg);
+    flex-shrink                         : 0;
+}
+
+.naImageViewer__GalleryTab {
+    appearance                          : none;
+    flex                                : 1;
+    min-width                           : 0;
+    display                             : flex;
+    align-items                         : center;
+    justify-content                     : center;
+    gap                                 : 4px;
+    margin-bottom                       : -1px;
+    padding                             : 5px 4px;
+    border                              : 1px solid transparent;
+    border-bottom                       : 0;
+    border-radius                       : 5px 5px 0 0;
+    background                          : transparent;
+    color                               : var(--naImageViewer__MutedText);
+    font                                : inherit;
+    font-size                           : 11px;
+    cursor                              : pointer;
+}
+
+.naImageViewer__GalleryTab:hover {
+    color                               : var(--naImageViewer__Accent);
+}
+
+.naImageViewer__GalleryTab--active {
+    border-color                        : var(--naImageViewer__Border);
+    background                          : var(--naImageViewer__PanelBg);
+    color                               : var(--naImageViewer__Text);
+    box-shadow                          : inset 0 2px 0 var(--naImageViewer__Accent);
+}
+
+.naImageViewer__GalleryTabIcon {
+    flex-shrink                         : 0;
+    width                               : 14px;
+    height                              : 14px;
+    pointer-events                      : none;
+}
+
+.naImageViewer__GalleryTabIcon svg {
+    display                             : block;
+    width                               : 100%;
+    height                              : 100%;
+    stroke                              : currentColor;
+}
+
+.naImageViewer__GalleryTabIcon svg [fill="#172b3a"] {
+    fill                                : currentColor;
+}
+
+.naImageViewer__GalleryTabLabel {
+    white-space                         : nowrap;
+    overflow                            : hidden;
+    text-overflow                       : ellipsis;
+}
+
+.naImageViewer__GalleryTabCount {
+    flex-shrink                         : 0;
+    min-width                           : 16px;
+    padding                             : 0 4px;
+    border-radius                       : 8px;
+    background                          : var(--naImageViewer__Bg);
+    color                               : var(--naImageViewer__MutedText);
+    font-size                           : 10px;
+    line-height                         : 15px;
+    text-align                          : center;
+}
+
+.naImageViewer__GalleryTab--active .naImageViewer__GalleryTabCount {
+    background                          : #e6effb;
+    color                               : var(--naImageViewer__Accent);
+}
+
+/* Narrow: the icon and the count say enough */
+@media (max-width: 860px) {
+    .naImageViewer__GalleryTabLabel {
+        display                         : none;
+    }
+}
+
+/* An empty gallery says what fills it */
+.naImageViewer__ThumbsEmpty {
+    padding                             : 10px 12px;
+    border-right                        : 1px solid var(--naImageViewer__Border);
+    background                          : var(--naImageViewer__PanelBg);
+    font-size                           : 11px;
+    line-height                         : 15px;
+    color                               : var(--naImageViewer__MutedText);
 }
 
 /* The fold tab: a slim strip between the thumbnails and the photo */
@@ -472,6 +582,95 @@ body {
     overflow                            : hidden;
     white-space                         : nowrap;
     text-overflow                       : ellipsis;
+}
+
+/* Send to Notepad, Snapshot to Notepad and Capture New: short words in a narrow
+   window, so the bar never scrolls sideways. With Capture New and its dividers
+   (0.9.57) the long words need the bar about 661 px wide: up to 820 px (thumbnails
+   144 px) and from 861 to 900 px (thumbnails 224 px) they go short, and below
+   680 px the bar's spacing tightens as well (tests/capture_new.ui.test.js) */
+.naImageViewer__BtnShort {
+    display                             : none;
+}
+
+@media (max-width: 820px), (min-width: 861px) and (max-width: 900px) {
+    .naImageViewer__StatusBar .naImageViewer__BtnLong  { display : none; }
+    .naImageViewer__StatusBar .naImageViewer__BtnShort { display : inline; }
+}
+
+@media (max-width: 680px) {
+    .naImageViewer__StatusBar                   { gap : 6px; padding : 7px 6px; }
+    .naImageViewer__StatusBar .naImageViewer__Btn { padding : 5px 6px; }
+}
+
+/* With Clip showing (Photos, contract 4.10; its icon from 0.9.56 M7) the bar needs about
+   60 px more: the long words need about 731 px of bar, so they go short up to 960 px; the
+   spacing tightens up to 780 px, and once more up to 680 px; up to 650 px the bar's icons
+   go too, their words kept. Measured at every width from 620 to 1200 px with
+   tests/out/bar_width_probe.js: no overflow, and a few px in hand at each step (the rule
+   above keeps 5); tests/capture_new.ui.test.js */
+@media (max-width: 960px) {
+    .naImageViewer__StatusBar--clip .naImageViewer__BtnLong  { display : none; }
+    .naImageViewer__StatusBar--clip .naImageViewer__BtnShort { display : inline; }
+}
+
+@media (max-width: 780px) {
+    .naImageViewer__StatusBar--clip                      { gap : 6px; padding : 7px 6px; }
+    .naImageViewer__StatusBar--clip .naImageViewer__Btn  { padding : 5px 6px; }
+}
+
+@media (max-width: 680px) {
+    .naImageViewer__StatusBar--clip                      { gap : 4px; padding : 7px 4px; }
+    .naImageViewer__StatusBar--clip .naImageViewer__Btn  { padding : 5px 4px; }
+}
+
+@media (max-width: 650px) {
+    .naImageViewer__StatusBar--clip .naImageViewer__BtnIcon { display : none; }
+}
+
+/* A status bar button with a small icon (the capture's Send and Delete): the
+   icon sits in the text's line, so the bar keeps its height */
+.naImageViewer__Btn[hidden] {
+    display                             : none;
+}
+
+/* Capture New's two dividers (0.9.57): the toolbar's own divider, its side
+   margin dropped because the bar's gap already spaces it; hidden when the
+   group on one side has nothing showing (CaptureGallery.js) */
+.naImageViewer__StatusBar .naImageViewer__StatusDivider {
+    margin                              : 2px 0;
+    flex-shrink                         : 0;
+}
+
+.naImageViewer__StatusDivider[hidden] {
+    display                             : none;
+}
+
+/* The Capture tile while SketchUp writes the view (a first capture can take a while) */
+.naImageViewer__Btn--busy,
+.naImageViewer__Tile--busy {
+    cursor                              : progress;
+    opacity                             : 0.6;
+}
+
+.naImageViewer__BtnIcon {
+    display                             : inline-block;
+    width                               : 13px;
+    height                              : 13px;
+    margin-right                        : 5px;
+    vertical-align                      : -2px;
+    pointer-events                      : none;
+}
+
+.naImageViewer__BtnIcon svg {
+    display                             : block;
+    width                               : 100%;
+    height                              : 100%;
+    stroke                              : currentColor;
+}
+
+.naImageViewer__BtnIcon svg [fill="#172b3a"] {
+    fill                                : currentColor;
 }
 
 /* endregion ------------------------------------------------------------------- */
@@ -1369,6 +1568,11 @@ body {
     color                               : var(--naImageViewer__Text);
 }
 
+/* A tool another file puts in the pill sits in line with the pill's own (contract 4.2) */
+.naImageViewer__MarkupSlot {
+    display                             : contents;
+}
+
 .naImageViewer__MarkupDivider {
     width                               : 1px;
     align-self                          : stretch;
@@ -1376,8 +1580,8 @@ body {
     background                          : var(--naImageViewer__Border);
 }
 
-/* Tool icons. --naMarkup-pen and --naMarkup-hl are set on the bar from the
-   chosen colours, so the pen, the highlighter and the circles show them. */
+/* Tool icons. --naMarkup-pen, --naMarkup-hl and --naMarkup-an are set on the
+   bar from the chosen colours, so the tools and the circles show them. */
 .naImageViewer__MarkupSvg {
     display                             : block;
     width                               : 22px;
@@ -1413,6 +1617,13 @@ body {
 
 .naImageViewer__MarkupRubber {
     fill                                : #f2b2bb;
+}
+
+/* The annotation's ring, in its chosen colour */
+.naImageViewer__MarkupAnEnd {
+    fill                                : none;
+    stroke                              : var(--naMarkup-an, #e15c3e);
+    stroke-width                        : 1.6;
 }
 
 .naImageViewer__MarkupLine {
@@ -1544,6 +1755,32 @@ body {
     background                          : var(--naImageViewer__Text);
 }
 
+/* The highlighter's sizes show a chisel, not a dot */
+.naImageViewer__MarkupDot--chisel {
+    border-radius                       : 2px;
+    transform                           : skewX(-8deg);
+}
+
+/* Two rows of IdeaSpace's palette: smaller swatches, so eight or nine fit */
+.naImageViewer__MarkupRow--swatches {
+    gap                                 : 5px;
+}
+
+.naImageViewer__MarkupRow--swatches .naImageViewer__MarkupSwatch {
+    width                               : 20px;
+    height                              : 20px;
+}
+
+/* The chosen pen or highlighter, drawn with its own look */
+.naImageViewer__MarkupSample {
+    display                             : block;
+    width                               : 200px;
+    height                              : 44px;
+    border                              : 1px solid var(--naImageViewer__Border);
+    border-radius                       : 7px;
+    background                          : #ffffff;
+}
+
 .naImageViewer__MarkupSegmented {
     display                             : flex;
     border                              : 1px solid var(--naImageViewer__Border);
@@ -1567,9 +1804,56 @@ body {
     border-left                         : 1px solid var(--naImageViewer__Border);
 }
 
+/* Five choices in a row: narrower buttons */
+.naImageViewer__MarkupSegmented--tight .naImageViewer__MarkupSeg {
+    padding                             : 5px 4px;
+    font-size                           : 11px;
+}
+
 .naImageViewer__MarkupSeg--on {
     background                          : var(--naImageViewer__Accent);
     color                               : #ffffff;
+}
+
+/* A small heading over a row of the annotation's options */
+.naImageViewer__MarkupRowLabel {
+    margin-bottom                       : -4px;
+    font-size                           : 11px;
+    color                               : var(--naImageViewer__MutedText);
+}
+
+/* The text sizes show Aa at their own size */
+.naImageViewer__MarkupAa {
+    font-family                         : "Open Sans", "Segoe UI", Arial, sans-serif;
+    font-weight                         : 600;
+    line-height                         : 1;
+    color                               : var(--naImageViewer__Text);
+}
+
+/* The box an annotation's words are typed in: over the note, in the photo's
+   own frame (set by the script), its own text clear so the canvas shows the
+   words as they will be, and only the caret seen. */
+.naImageViewer__MarkupNoteEditor {
+    display                             : none;
+    position                            : absolute;
+    left                                : 0;
+    top                                 : 0;
+    z-index                             : 6;
+    margin                              : 0;
+    padding                             : 0;
+    border                              : none;
+    outline                             : 1px dashed rgba(47, 111, 214, 0.55);
+    outline-offset                      : 2px;
+    background                          : transparent;
+    color                               : transparent;
+    resize                              : none;
+    overflow                            : hidden;
+    white-space                         : pre;
+    transform-origin                    : 0 0;
+}
+
+.naImageViewer__MarkupNoteEditor::selection {
+    background                          : rgba(47, 111, 214, 0.25);
 }
 
 .naImageViewer__MarkupLink {
@@ -1619,6 +1903,131 @@ body {
 }
 
 /* endregion ------------------------------------------------------------------- */
+
+/* -----------------------------------------------------------------------------
+   REGION | The Card Menu (Contract 4.8, 0.9.56)
+   The left bar's right-click menu, in the Component Editor gallery's look
+   (naComponentEditor__ContextMenu): a fixed white panel at the pointer.
+   ----------------------------------------------------------------------------- */
+.naImageViewer__CardMenu {
+    display                             : none;
+    position                            : fixed;
+    z-index                             : 9999;
+    min-width                           : 180px;
+    padding                             : 4px 0;
+    background                          : var(--naImageViewer__PanelBg);
+    border                              : 1px solid var(--naImageViewer__Border);
+    border-radius                       : 6px;
+    box-shadow                          : 0 4px 12px rgba(0, 0, 0, 0.12);
+    color                               : var(--naImageViewer__Text);
+}
+
+.naImageViewer__CardMenuItem {
+    display                             : flex;
+    align-items                         : center;
+    gap                                 : 9px;
+    padding                             : 8px 14px;
+    font-size                           : 12px;
+    cursor                              : pointer;
+    user-select                         : none;
+    white-space                         : nowrap;
+}
+
+/* A menu item's icon column (Clip View to Captures, the Clip button's own icon); an
+   empty slot on the other rows keeps their words in line */
+.naImageViewer__CardMenuIcon {
+    display                             : inline-block;
+    flex-shrink                         : 0;
+    width                               : 13px;
+    height                              : 13px;
+    pointer-events                      : none;
+}
+
+.naImageViewer__CardMenuIcon svg {
+    display                             : block;
+    width                               : 100%;
+    height                              : 100%;
+    stroke                              : currentColor;
+}
+
+.naImageViewer__CardMenuItem:hover {
+    background                          : #eef4fc;
+    color                               : var(--naImageViewer__Accent);
+}
+
+.naImageViewer__CardMenuItem--danger:hover {
+    background                          : #fdeceb;
+    color                               : #b3261e;
+}
+
+.naImageViewer__CardMenuItem--disabled,
+.naImageViewer__CardMenuItem--disabled:hover {
+    background                          : transparent;
+    color                               : var(--naImageViewer__MutedText);
+    opacity                             : 0.55;
+    cursor                              : not-allowed;
+}
+
+.naImageViewer__CardMenuSep {
+    height                              : 1px;
+    margin                              : 4px 0;
+    background                          : var(--naImageViewer__Border);
+}
+
+/* The card the menu is for */
+.naImageViewer__Thumb--menu {
+    border-color                        : var(--naImageViewer__Accent);
+    box-shadow                          : 0 0 0 1px var(--naImageViewer__Accent);
+}
+
+/* The menu's answers: a short line at the foot of the window */
+.naImageViewer__CardMenuToast {
+    display                             : none;
+    position                            : fixed;
+    left                                : 50%;
+    bottom                              : 64px;
+    transform                           : translateX(-50%);
+    z-index                             : 9998;
+    max-width                           : 480px;
+    padding                             : 5px 12px;
+    border-radius                       : 6px;
+    background                          : rgba(27, 31, 36, 0.86);
+    color                               : #ffffff;
+    font-size                           : 12px;
+    white-space                         : nowrap;
+    overflow                            : hidden;
+    text-overflow                       : ellipsis;
+    pointer-events                      : none;
+}
+
+.naImageViewer__CardMenuToast--visible {
+    display                             : block;
+}
+
+.naImageViewer__CardMenuToast--error {
+    background                          : rgba(179, 38, 30, 0.94);
+}
+
+/* endregion ------------------------------------------------------------------- */
+
+/* NA-JOB 11-Dec-2026 | WORKER__VectorPolygons | start */
+/* REGION | Vector Tool (Polygons) In The Markup Pill
+   --naVector-colour and --naVector-fill are set on the button from the chosen
+   colour and fill, so its polygon shows them as the polygons will be drawn. */
+.naImageViewer__VectorFill {
+    fill                                : var(--naVector-colour, #e15c3e);
+    fill-opacity                        : var(--naVector-fill, 0.25);
+    stroke                              : none;
+}
+
+.naImageViewer__VectorEdge {
+    fill                                : none;
+    stroke                              : var(--naVector-colour, #e15c3e);
+    stroke-width                        : 1.6;
+    stroke-linejoin                     : round;
+}
+/* endregion ------------------------------------------------------------------- */
+/* NA-JOB 11-Dec-2026 | WORKER__VectorPolygons | end */
 
 /* ============================================================================= */
 /* END OF FILE                                                                   */

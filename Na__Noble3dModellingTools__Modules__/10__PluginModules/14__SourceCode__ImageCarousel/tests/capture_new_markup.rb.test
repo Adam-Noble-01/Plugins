@@ -1,0 +1,303 @@
+# Capture New Markup (0.9.57): the one capture funnel, the capture animation's seams and the
+# command Adam binds a shortcut to, in SketchUp's own bundled Ruby (no SketchUp: doubles for
+# the model, the view, the HtmlDialog, the observers, timers and the animation).
+#
+# Run: python "<plugin skill>/scripts/su_ruby.py" run tests/capture_new_markup.rb.test --log <scratch>/x.log
+#  - the funnel: Arm, then the store, then Launch BEFORE the list reaches the page; Abort on a failure
+#  - an animation that raises, or none at all, never stops a capture
+#  - the command: viewer closed (open it, ONE capture held for its page's ready, never two),
+#    open and ready (capture now), minimised (brought to the front), hidden (shown, then capture)
+#  - closing the viewer and Reload Plugin Data let go of the animation and of a held capture
+#  - capture_flight_stage passes the page's report on; the page carries the animation's script
+#  - the command is in the registry and the router, bindable
+Encoding.const_set(:UTF_8, Encoding.find('UTF-8')) unless Encoding.const_defined?(:UTF_8)
+Encoding.const_set(:BINARY, Encoding.find('ASCII-8BIT')) unless Encoding.const_defined?(:BINARY)
+Encoding.default_external = Encoding.find('UTF-8')
+require 'json'
+require 'zlib'
+require 'tmpdir'
+require 'fileutils'
+
+MODULE_DIR = File.expand_path('..', __dir__)
+PLUGIN_DIR = File.expand_path('../../..', __dir__)
+
+$passes = 0
+$fails = 0
+def check(name, cond, detail = nil)
+  if cond
+    $passes += 1
+  else
+    $fails += 1
+    puts "FAIL  #{name}#{detail.nil? ? '' : '  ' + detail.inspect}"
+  end
+end
+
+# ----------------------------------------------------------------------------- SketchUp doubles
+MB_YESNO = 4 unless defined?(MB_YESNO)
+IDYES    = 6 unless defined?(IDYES)
+
+module UI
+  @timers = {}
+  @next = 0
+  class << self
+    attr_reader :timers
+    def start_timer(_secs, _repeat = false, &block); @next += 1; @timers[@next] = block; @next; end
+    def stop_timer(id); @timers.delete(id); nil; end
+    def messagebox(*_a); IDYES; end
+  end
+
+  # An HtmlDialog that records what is done to it; its callbacks can be fired by name
+  class HtmlDialog
+    STYLE_DIALOG = 0
+    @made = []
+    class << self; attr_reader :made; end
+    attr_reader :scripts, :callbacks, :log, :html
+    attr_accessor :shown
+    def initialize(**_opts); @scripts = []; @callbacks = {}; @log = []; @shown = false; @closed = nil; self.class.made << self; end
+    def set_html(html); @html = html; end
+    def add_action_callback(name, &block); (@callbacks[name] ||= []) << block; end
+    def fire(name, *args); (@callbacks[name] || []).each { |b| b.call(nil, *args) }; end
+    def set_on_closed(&block); @closed = block; end
+    def show; @log << :show; @shown = true; nil; end
+    def hide; @log << :hide; @shown = false; nil; end
+    def bring_to_front; @log << :bring_to_front; nil; end
+    def visible?; @shown; end
+    def close; @log << :close; @shown = false; @closed.call if @closed; nil; end
+    def execute_script(s); @scripts << s; true; end
+    def listed
+      s = @scripts.reverse.find { |x| x.include?('Na__ImageViewer__OnCapturesListed(') }
+      s && JSON.parse(s[/Na__ImageViewer__OnCapturesListed\((.*)\);\n\}\)\(\);\z/m, 1])
+    end
+  end
+end
+
+module Sketchup
+  class ModelObserver; end
+  class AppObserver; end
+  @app_observers = []
+  @status = nil
+  class << self
+    attr_accessor :active_model
+    attr_reader :app_observers, :status
+    def platform; :platform_win; end
+    def add_observer(o); @app_observers << o; true; end
+    def remove_observer(o); @app_observers.delete(o); true; end
+    def status_text=(t); @status = t; end
+    def read_default(_s, _k, d = nil); d; end
+    def write_default(*_a); true; end
+  end
+end
+
+class FakeDictionary
+  attr_reader :h
+  def initialize(model); @model = model; @h = {}; end
+  def [](k); @h[k]; end
+  def []=(k, v); @model.guard!; @h[k] = v; end
+  def delete_key(k); @model.guard!; @h.delete(k); end
+  def key?(k); @h.key?(k); end
+  def length; @h.length; end
+  def keys; @h.keys; end
+  def each_pair(&b); @h.each_pair(&b); end
+end
+
+class FakeModel
+  attr_reader :dicts, :observers, :guid
+  attr_accessor :active_view
+  def initialize(view); @dicts = {}; @open = nil; @observers = []; @active_view = view; @guid = 'guid-1'; end
+  def guard!; raise 'write outside an undo operation' unless @open; end
+  def start_operation(name, *_a); raise 'nested' if @open; @open = name; @before = @dicts.map { |n, d| [n, d.h.dup] }.to_h; true; end
+  def commit_operation; @open = nil; true; end
+  def abort_operation; @dicts = {}; @before.each { |n, h| d = FakeDictionary.new(self); d.h.merge!(h); @dicts[n] = d }; @open = nil; true; end
+  def set_attribute(dict, key, value); guard!; (@dicts[dict] ||= FakeDictionary.new(self))[key] = value; end
+  def get_attribute(dict, key, default = nil); d = @dicts[dict]; d && d.key?(key) ? d[key] : default; end
+  def attribute_dictionary(name, create = false); @dicts[name] = FakeDictionary.new(self) if create && !@dicts[name]; @dicts[name]; end
+  def attribute_dictionaries; nil; end
+  def add_observer(o); @observers << o; true; end
+  def remove_observer(o); @observers.delete(o); true; end
+  def valid?; true; end
+  def title; 'Test Model'; end
+  def path; ''; end
+end
+
+def make_png(w, h)
+  chunk = lambda { |type, data| [data.bytesize].pack('N') + type + data + [Zlib.crc32(type + data)].pack('N') }
+  raw = ("\x00".b + ([40, 90, 160].pack('C3') * w)) * h
+  "\x89PNG\r\n\x1A\n".b + chunk.call('IHDR'.b, [w, h, 8, 2, 0, 0, 0].pack('NNCCCCC')) +
+    chunk.call('IDAT'.b, Zlib::Deflate.deflate(raw)) + chunk.call('IEND'.b, ''.b)
+end
+
+class FakeView
+  attr_accessor :fail_write
+  attr_reader :writes
+  def initialize; @writes = 0; @fail_write = false; end
+  def vpwidth; 320; end
+  def vpheight; 200; end
+  def write_image(opts); return false if @fail_write; @writes += 1; File.binwrite(opts[:filename], make_png(opts[:width], opts[:height])); true; end
+end
+
+# ----------------------------------------------------------------------------- the animation double
+# Records every call with what the page had been sent at that moment; can raise on demand.
+module Na__Noble3dModellingTools
+  module Na__ImageCarousel__CaptureFlight
+    @calls = []
+    @raise = false
+    class << self
+      attr_reader :calls
+      attr_accessor :raise_all
+    end
+    def self.na_record(step, *args)
+      raise 'animation exploded' if @raise_all
+      dialog = args.find { |a| a.is_a?(UI::HtmlDialog) }
+      @calls << { step: step, args: args, scripts_before: dialog ? dialog.scripts.length : nil }
+      true
+    end
+    def self.Na__ImageCarousel__CaptureFlight__Arm(model = nil); na_record(:Arm, model); end
+    def self.Na__ImageCarousel__CaptureFlight__Launch(dialog, model, entry); na_record(:Launch, dialog, model, entry); end
+    def self.Na__ImageCarousel__CaptureFlight__Abort(model = nil); na_record(:Abort, model); end
+    def self.Na__ImageCarousel__CaptureFlight__Reset; na_record(:Reset); end
+    def self.Na__ImageCarousel__CaptureFlight__StageReport(payload); na_record(:StageReport, payload); end
+  end
+end
+FLIGHT = Na__Noble3dModellingTools::Na__ImageCarousel__CaptureFlight
+def steps; FLIGHT.calls.map { |c| c[:step] }; end
+
+# ----------------------------------------------------------------------------- load the modules
+parts = %w[FolderScanner ModelPersistence CaptureEncoder CaptureStore CaptureDialog MarkupPersistence DimensionPersistence ToolStatePersistence VectorPersistence PhotoInfo DialogManager Run]
+parts.each do |part|
+  file = File.join(MODULE_DIR, "Na__Noble3dModellingTools__ImageCarousel__#{part}__.rb")
+  load file if File.file?(file)
+end
+NS    = Na__Noble3dModellingTools
+STORE = NS::Na__ImageCarousel__CaptureStore
+CD    = NS::Na__ImageCarousel__CaptureDialog
+DM    = NS::Na__ImageCarousel__DialogManager
+
+TMP   = Dir.mktmpdir('na_capture_new_')
+CACHE = File.join(TMP, '01__AppCache__ViewportCaptures').tr('\\', '/')
+STORE.Na__ImageCarousel__CaptureStore__SetCacheDir(CACHE)
+
+view  = FakeView.new
+model = FakeModel.new(view)
+Sketchup.active_model = model
+def captured_count(_model); Sketchup.active_model.active_view.writes; end   # <-- Pictures the view wrote: one per capture taken
+
+# ----------------------------------------------------------------------------- 1. the funnel, a success
+page = UI::HtmlDialog.new
+taken = CD.Na__ImageCarousel__CaptureDialog__Capture(page, model)
+check('funnel: the capture is taken', taken['ok'] == true && captured_count(model) == 1, taken)
+check('funnel: Arm, then Launch, nothing else', steps == [:Arm, :Launch], steps)
+launch = FLIGHT.calls.find { |c| c[:step] == :Launch }
+check('funnel: Launch has the dialog, the model and the new capture', launch[:args][0].equal?(page) && launch[:args][1].equal?(model) && launch[:args][2]['path'] == taken['path'], launch && launch[:args][2])
+check('funnel: Launch runs BEFORE the list reaches the page', launch[:scripts_before] == 0 && page.listed && page.listed['select'] == taken['path'], [launch[:scripts_before], page.scripts.length])
+check('funnel: Arm runs before the store writes the picture', FLIGHT.calls.first[:step] == :Arm && view.writes == 1)
+
+# ----------------------------------------------------------------------------- 2. the funnel, a failure
+FLIGHT.calls.clear
+view.fail_write = true
+bad = CD.Na__ImageCarousel__CaptureDialog__Capture(page, model)
+view.fail_write = false
+check('failure: said, nothing new kept', bad['ok'] == false && captured_count(model) == 1, bad)
+check('failure: Arm, then Abort, no Launch', steps == [:Arm, :Abort], steps)
+
+# ----------------------------------------------------------------------------- 3. an animation that raises, then none at all
+FLIGHT.calls.clear
+FLIGHT.raise_all = true
+out = nil
+begin
+  out = CD.Na__ImageCarousel__CaptureDialog__Capture(page, model)
+rescue StandardError => e
+  out = { 'ok' => false, 'raised' => e.message }
+end
+FLIGHT.raise_all = false
+check('a raising animation: the capture still goes through', out['ok'] == true && captured_count(model) == 2 && page.listed['select'] == out['path'], out)
+view.fail_write = true
+out = CD.Na__ImageCarousel__CaptureDialog__Capture(page, model) rescue { 'raised' => true }
+view.fail_write = false
+FLIGHT.raise_all = true
+view.fail_write = true
+out = (CD.Na__ImageCarousel__CaptureDialog__Capture(page, model) rescue { 'raised' => true })
+view.fail_write = false
+FLIGHT.raise_all = false
+check('a raising animation on a failure: the failure is still answered, nothing raised', out['ok'] == false && !out.key?('raised'), out)
+
+NS.send(:remove_const, :Na__ImageCarousel__CaptureFlight)
+out = CD.Na__ImageCarousel__CaptureDialog__Capture(page, model)
+check('no animation at all: the capture still goes through', out['ok'] == true && captured_count(model) == 3, out)
+NS.const_set(:Na__ImageCarousel__CaptureFlight, FLIGHT)
+check('the animation double is back', defined?(NS::Na__ImageCarousel__CaptureFlight) && CD.na_flight(:Reset) == true)
+
+# ----------------------------------------------------------------------------- 4. the command: viewer closed
+FLIGHT.calls.clear
+made_before = UI::HtmlDialog.made.length
+before = captured_count(model)
+r1 = DM.Na__ImageCarousel__DialogManager__CaptureNewMarkup(model)
+viewer = UI::HtmlDialog.made.last
+check('closed: the viewer opens, the capture is held', r1 == :held && UI::HtmlDialog.made.length == made_before + 1 && viewer.visible? && captured_count(model) == before, [r1, captured_count(model)])
+check('closed: the page carries the animation script and no holder is left', viewer.html.include?('Na__ImageViewer__CaptureFlight__Incoming') && viewer.html !~ /\{\{[A-Z_]+(:\w+)?\}\}/, viewer.html.scan(/\{\{[A-Z_:\w]+\}\}/).uniq)
+check('closed: the button is on the page', viewer.html.include?('id="naImageViewer_btnCaptureNew"'))
+r2 = DM.Na__ImageCarousel__DialogManager__CaptureNewMarkup(model)
+check('closed, pressed again while it opens: still one viewer, still one capture held', r2 == :already_held && UI::HtmlDialog.made.length == made_before + 1 && captured_count(model) == before, r2)
+viewer.fire('dialog_ready', nil)
+check('closed: the page ready takes exactly one capture', captured_count(model) == before + 1, captured_count(model))
+check('closed: its Launch has the real dialog', FLIGHT.calls.any? { |c| c[:step] == :Launch && c[:args][0].equal?(viewer) }, steps)
+check('closed: the new capture is shown with the pen', viewer.listed && viewer.listed['open'] == true && viewer.listed['select'] == viewer.listed['taken']['path'], viewer.listed)
+viewer.fire('dialog_ready', nil)
+check('closed: a second ready takes nothing', captured_count(model) == before + 1, captured_count(model))
+
+# ----------------------------------------------------------------------------- 5. the command: open and ready, minimised, hidden
+viewer.log.clear
+r3 = DM.Na__ImageCarousel__DialogManager__CaptureNewMarkup(model)
+check('open: captured at once, no new viewer', r3 == :captured && captured_count(model) == before + 2 && UI::HtmlDialog.made.length == made_before + 1, r3)
+check('open: brought to the front (which also restores a minimised viewer)', viewer.log.include?(:bring_to_front) && !viewer.log.include?(:close), viewer.log)
+viewer.hide
+viewer.log.clear
+r4 = DM.Na__ImageCarousel__DialogManager__CaptureNewMarkup(model)
+check('hidden: shown, then captured, same viewer', r4 == :captured && viewer.visible? && viewer.log.first(2) == [:show, :bring_to_front] && captured_count(model) == before + 3 && UI::HtmlDialog.made.length == made_before + 1, [r4, viewer.log])
+view.fail_write = true
+r5 = DM.Na__ImageCarousel__DialogManager__CaptureNewMarkup(model)
+view.fail_write = false
+check('open: a failed capture answers :failed', r5 == :failed, r5)
+res = NS::Na__ImageCarousel.Na__ImageCarousel__CaptureNewMarkup
+check('Run: the command answers a result hash', res[:success] == true && res[:message].include?('captured'), res)
+
+# ----------------------------------------------------------------------------- 6. the page's stage report
+FLIGHT.calls.clear
+viewer.fire('capture_flight_stage', '{"x":1,"y":2}')
+check('capture_flight_stage: the report goes to the animation as a string', FLIGHT.calls.last && FLIGHT.calls.last[:step] == :StageReport && FLIGHT.calls.last[:args] == ['{"x":1,"y":2}'], FLIGHT.calls.last)
+FLIGHT.raise_all = true
+ok = begin; viewer.fire('capture_flight_stage', '{}'); true; rescue StandardError; false; end
+FLIGHT.raise_all = false
+check('capture_flight_stage: a raising animation does not break the callback', ok)
+
+# ----------------------------------------------------------------------------- 7. closing and Reload Plugin Data let go
+FLIGHT.calls.clear
+viewer.close
+check('closed by Adam: the animation is reset', steps.include?(:Reset), steps)
+r6 = DM.Na__ImageCarousel__DialogManager__CaptureNewMarkup(model)
+second = UI::HtmlDialog.made.last
+check('after a close: a new viewer, the capture held for it', r6 == :held && !second.equal?(viewer), r6)
+FLIGHT.calls.clear
+held_at = captured_count(model)
+DM.Na__ImageCarousel__DialogManager__ResetDialog
+check('Reload Plugin Data: the animation is reset', steps.include?(:Reset), steps)
+second.fire('dialog_ready', nil)
+check('Reload Plugin Data: the held capture is dropped (the old page takes nothing)', captured_count(model) == held_at, captured_count(model))
+r7 = DM.Na__ImageCarousel__DialogManager__CaptureNewMarkup(model)
+third = UI::HtmlDialog.made.last
+third.fire('dialog_ready', nil)
+check('after a reload: the next press opens and captures once', r7 == :held && captured_count(model) == held_at + 1, [r7, captured_count(model)])
+
+# ----------------------------------------------------------------------------- 8. bindable: the registry and the router
+reg  = JSON.parse(File.read(File.join(PLUGIN_DIR, '02__Plugin__CoreAppData', 'Na__Noble3dModellingTools__CoreAppData__UiCommandRegistry__.json'), encoding: 'UTF-8'))
+cmd  = reg['commands'].find { |c| c['command_id'] == 'image_viewer_capture_new_markup' }
+bind = reg['hotkey_bindings'].find { |c| c['command_id'] == 'image_viewer_capture_new_markup' }
+check('registry: the command, shown to the Shortcuts dialog', cmd && cmd['expose_to_hotkeys'] == true && cmd['menu_text'] == 'Image Viewer: Capture New Markup' &&
+      cmd['handler_key'] == 'image_viewer_capture_new_markup' && cmd['short_name'].length <= 12 && !cmd['menu_text'].include?('/'), cmd)
+check('registry: its hotkey binding entry', bind && bind['expose_to_hotkeys'] == true, bind)
+check('registry: one entry each', reg['commands'].count { |c| c['command_id'] == 'image_viewer_capture_new_markup' } == 1 && reg['hotkey_bindings'].count { |c| c['command_id'] == 'image_viewer_capture_new_markup' } == 1)
+router = File.read(File.join(PLUGIN_DIR, '02__Plugin__CoreAppData', '03__PublicAPI', 'Na__Noble3dModellingTools__PublicAPI__CommandRouter__.rb'), encoding: 'UTF-8')
+check('router: the handler key reaches Na__ImageCarousel__CaptureNewMarkup', router =~ /when 'image_viewer_capture_new_markup'.*?\n\s*proc \{ Na__ImageCarousel\.Na__ImageCarousel__CaptureNewMarkup \}/m)
+
+FileUtils.rm_rf(TMP)
+puts "#{$passes} passed, #{$fails} failed"
+raise "#{$fails} capture new markup checks failed" if $fails > 0

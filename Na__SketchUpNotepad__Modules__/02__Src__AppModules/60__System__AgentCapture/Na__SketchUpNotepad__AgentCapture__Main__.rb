@@ -23,10 +23,11 @@
 #   units). Branch on perspective? so no stale fov or height is reported.
 #   The block carries a ViewSet record shaped exactly like the SketchUp MCP's
 #   view_set camera argument, so an agent passes it straight back.
-# - OBJECTS: Adam's one-home rule. The text is the Agent Outliner's own Copy for
-#   Agent text, built by its public Na__CopyForAgent__Targets and
-#   Na__CopyForAgent__Text (they never touch the clipboard). Nothing of its
-#   logic is copied here. Agent Outliner not loaded: a clear message instead.
+# - OBJECTS (1.0.4): plain SketchUp data, built here from the API. Adam,
+#   11-Dec-2026: agents no longer report or talk through the Agent Outliner
+#   ("it wastes time and tool calls"), so the note carries no flags, threads,
+#   change history or reply instructions: name, type, persistent id,
+#   definition and copies, open context, tag, size, origin, hidden, locked.
 # - The page asks through the bridge (CORE's Na__Dialog__AddCallback); the
 #   answer goes back through Na__Dialog__CallJs to
 #   Na__Notepad.Capture.onResult(json) and the page inserts it at the last
@@ -57,6 +58,9 @@ module Na__SketchUpNotepad
 
         NA_CALLBACK__CAMERA  = 'Na__Notepad__Capture__Camera'          unless defined?(NA_CALLBACK__CAMERA)
         NA_CALLBACK__OBJECT  = 'Na__Notepad__Capture__Object'          unless defined?(NA_CALLBACK__OBJECT)
+        NA_MAX_OBJECTS       = 200                                     unless defined?(NA_MAX_OBJECTS)
+        NA_OBJECT_KINDS      = { 'Group' => 'Group', 'ComponentInstance' => 'Component', 'Image' => 'Image',
+                                 'SectionPlane' => 'Section plane' }.freeze unless defined?(NA_OBJECT_KINDS)
 
         NA_AGENT_NOTE__CAMERA = 'To restore this view, call the SketchUp MCP tool view_set with camera set to the SketchUp__CameraCapture__ViewSet object (world coordinates, millimetres, the default units). Fov is SketchUp Camera#fov in degrees; Camera__FovIsHeight says whether it is vertical.'.freeze unless defined?(NA_AGENT_NOTE__CAMERA)
 
@@ -165,23 +169,18 @@ module Na__SketchUpNotepad
         end
         # ---------------------------------------------------------------
 
-        # FUNCTION | Selected Objects as the Agent Outliner's Own Text
+        # FUNCTION | Selected Objects as Plain SketchUp Data
         # ------------------------------------------------------------
         # @return [Hash] { 'ok', 'kind', 'text', 'message' }
         def self.Na__AgentCapture__ObjectResult(model)
             return self.na_result(false, 'object', nil, 'Copy Object for Agents: no model is open.') unless model
 
-            copier = self.na_agent_outliner
-            unless copier
-                return self.na_result(false, 'object', nil, "Copy Object for Agents needs Noble 3D Tools' Agent Outliner, which is not loaded.")
-            end
-
-            targets = copier.Na__CopyForAgent__Targets(model)
+            targets = self.na_object_targets(model)
             if targets.empty?
                 return self.na_result(false, 'object', nil, 'Copy Object for Agents: select a group, component, image or section plane first.')
             end
 
-            body  = copier.Na__CopyForAgent__Text(model, targets).to_s
+            body  = self.na_object_text(model, targets)
             fence = self.na_fence_for(body)
             count = "#{targets.length} object#{targets.length == 1 ? '' : 's'}"
             text  = "#### Objects for Agents: #{count} (#{Time.now.strftime(NA_DATE_FORMAT)})\n\n#{fence}text\n#{body}\n#{fence}"
@@ -207,14 +206,61 @@ module Na__SketchUpNotepad
             Na__SketchUpNotepad::Na__DialogManager.Na__Dialog__CallJs(NA_JS_RESULT, result)
         end
 
-        # The Agent Outliner's Copy for Agent module, or nil when it is not loaded.
-        def self.na_agent_outliner
-            return nil unless defined?(::Na__AgentOutliner::Na__CopyForAgent)
+        # The selected objects worth reporting, in selection order.
+        def self.na_object_targets(model)
+            model.selection.to_a.select do |entity|
+                entity.respond_to?(:typename) && NA_OBJECT_KINDS.key?(entity.typename) &&
+                    (!entity.respond_to?(:valid?) || entity.valid?)
+            end.first(NA_MAX_OBJECTS)
+        end
 
-            copier = ::Na__AgentOutliner::Na__CopyForAgent
-            return nil unless copier.respond_to?(:Na__CopyForAgent__Targets) && copier.respond_to?(:Na__CopyForAgent__Text)
+        # The model line, the open context, then a few lines per object.
+        def self.na_object_text(model, targets)
+            title = model.title.to_s.empty? ? 'Untitled' : model.title.to_s
+            lines = ["Model: #{title}#{model.path.to_s.empty? ? '   (not saved yet)' : "   #{model.path}"}"]
+            open  = model.respond_to?(:active_path) ? Array(model.active_path) : []
+            lines << "Open context: #{open.map { |e| self.na_shown_name(e) }.join(' > ')} (positions are world)" unless open.empty?
+            lines << ''
+            targets.each_with_index { |entity, index| lines.concat(self.na_object_lines(entity, index + 1)) }
+            lines.join("\n").rstrip
+        end
 
-            copier
+        def self.na_object_lines(entity, number)
+            kind = NA_OBJECT_KINDS[entity.typename]
+            id   = entity.respond_to?(:persistent_id) ? entity.persistent_id : entity.entityID
+            head = "#{number}. #{self.na_shown_name(entity)}   [#{kind}, id #{id}]"
+            defn = entity.respond_to?(:definition) ? entity.definition : nil
+            if kind == 'Component' && defn
+                copies = defn.respond_to?(:count_used_instances) ? defn.count_used_instances : defn.instances.length
+                head  += "   definition #{defn.name} (#{copies} cop#{copies == 1 ? 'y' : 'ies'})"
+            end
+            facts = []
+            facts << "Tag: #{entity.layer.name}" if entity.respond_to?(:layer) && entity.layer
+            if entity.respond_to?(:bounds) && !(entity.bounds.respond_to?(:empty?) && entity.bounds.empty?)
+                box = entity.bounds
+                facts << "Size: #{[box.width, box.height, box.depth].map { |v| self.na_mm_text(v) }.join(' x ')} mm"
+            end
+            if kind != 'Section plane' && entity.respond_to?(:transformation)
+                origin = entity.transformation.origin
+                facts << "Origin: #{[origin.x, origin.y, origin.z].map { |v| self.na_mm_text(v) }.join(', ')} mm"
+            end
+            facts << 'hidden' if entity.respond_to?(:hidden?) && entity.hidden?
+            facts << 'locked' if entity.respond_to?(:locked?) && entity.locked?
+            [head, "   #{facts.join('   ')}"]
+        end
+
+        # The name the Outliner shows: the instance name, else the definition name.
+        def self.na_shown_name(entity)
+            name = entity.respond_to?(:name) ? entity.name.to_s : ''
+            return name unless name.empty?
+
+            defn = entity.respond_to?(:definition) ? entity.definition : nil
+            defn ? defn.name.to_s : NA_OBJECT_KINDS.fetch(entity.respond_to?(:typename) ? entity.typename : '', 'Object')
+        end
+
+        # A length in inches as mm to 0.1, with no trailing .0.
+        def self.na_mm_text(inches)
+            self.na_round_mm(inches.to_f * NA_INCH_TO_MM).to_s.sub(/\.0\z/, '')
         end
 
         # A fence longer than any backtick run inside the text, so it never closes early.

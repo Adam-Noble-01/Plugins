@@ -1,0 +1,532 @@
+# Image Viewer Viewport Captures: the dialog's side, in SketchUp's own bundled Ruby (no SketchUp:
+# doubles for the model, the view, the dialog, the observers, timers and message boxes).
+#
+# Run: python "<plugin skill>/scripts/su_ruby.py" run tests/capture_dialog.rb.test
+#  - attach once, detach clean: the model and app observers, the booked timer
+#  - the list for the page: each capture's marks first, a repeat not sent
+#  - capture: the list with the new one selected, Markup to open; a failure said
+#  - an undo or redo only books ONE refresh; it shows what the model now holds
+#  - another model in front: the watch follows it; a closing model is let go
+#  - delete: asked first, what is held written first, one undo step, the page told
+#  - the DialogManager: Send's answer goes to the capture's button, Save Image refused,
+#    marks for a deleted capture dropped
+# Every file goes in a temp folder; the Notepad is a double that records what it is given.
+Encoding.const_set(:UTF_8, Encoding.find('UTF-8')) unless Encoding.const_defined?(:UTF_8)
+Encoding.const_set(:BINARY, Encoding.find('ASCII-8BIT')) unless Encoding.const_defined?(:BINARY)
+Encoding.default_external = Encoding.find('UTF-8')
+require 'json'
+require 'zlib'
+require 'tmpdir'
+require 'fileutils'
+
+MODULE_DIR = File.expand_path('..', __dir__)
+
+$passes = 0
+$fails = 0
+def check(name, cond, detail = nil)
+  if cond
+    $passes += 1
+  else
+    $fails += 1
+    puts "FAIL  #{name}#{detail.nil? ? '' : '  ' + detail.inspect}"
+  end
+end
+
+# ----------------------------------------------------------------------------- SketchUp doubles
+MB_YESNO = 4 unless defined?(MB_YESNO)
+IDYES    = 6 unless defined?(IDYES)
+IDNO     = 7 unless defined?(IDNO)
+
+module UI
+  class HtmlDialog; STYLE_DIALOG = 0; end
+  @timers = {}
+  @next = 0
+  @answer = IDYES
+  @asked = []
+  class << self
+    attr_accessor :answer
+    attr_reader :timers, :asked
+    def start_timer(_secs, _repeat = false, &block); @next += 1; @timers[@next] = block; @next; end
+    def stop_timer(id); @timers.delete(id); nil; end
+    def run_timers!; t = @timers.dup; @timers.clear; t.each_value(&:call); t.length; end
+    def messagebox(text, _type = 0); @asked << text; @answer; end
+  end
+end
+
+module Sketchup
+  class ModelObserver; end
+  class AppObserver; end
+  @app_observers = []
+  @status = nil
+  @active = nil
+  class << self
+    attr_accessor :active_model
+    attr_reader :app_observers, :status
+    def platform; :platform_win; end
+    def add_observer(o); @app_observers << o; true; end
+    def remove_observer(o); @app_observers.delete(o); true; end
+    def status_text=(t); @status = t; end
+  end
+end
+
+class FakeDictionary
+  attr_reader :name, :h
+  def initialize(model, name); @model = model; @name = name; @h = {}; end
+  def [](k); @h[k]; end
+  def []=(k, v); @model.guard!; @h[k] = v; end
+  def delete_key(k); @model.guard!; @h.delete(k); end
+  def key?(k); @h.key?(k); end
+  def length; @h.length; end
+  def keys; @h.keys; end
+  def each_pair(&b); @h.each_pair(&b); end
+end
+
+class FakeDictionaries
+  def initialize(model); @model = model; end
+  def [](name); @model.dicts[name]; end
+  def delete(name); @model.guard!; @model.dicts.delete(name); end
+  def each(&block); @model.dicts.values.each(&block); end
+end
+
+class FakeModel
+  attr_reader :dicts, :operations, :observers, :guid
+  attr_accessor :active_view
+  @@n = 0
+  def initialize(view = nil); @dicts = {}; @operations = []; @open = nil; @undo = []; @observers = []; @active_view = view; @guid = "guid-#{@@n += 1}"; end
+  def guard!; raise 'write outside an undo operation' unless @open; end
+  def snapshot; @dicts.map { |n, d| [n, d.h.dup] }.to_h; end
+  def restore(snap); @dicts = {}; snap.each { |n, h| d = FakeDictionary.new(self, n); h.each { |k, v| d.h[k] = v }; @dicts[n] = d }; end
+  def start_operation(name, *_a); raise 'nested' if @open; @open = name; @before = snapshot; true; end
+  def commit_operation; @operations << @open; @undo << [@open, @before]; @open = nil; true; end
+  def abort_operation; raise 'none open' unless @open; restore(@before); @open = nil; true; end
+  def undo!; name, before = @undo.pop; restore(before); @observers.each { |o| o.onTransactionUndo(self) }; name; end
+  def set_attribute(dict, key, value); guard!; (@dicts[dict] ||= FakeDictionary.new(self, dict))[key] = value; end
+  def get_attribute(dict, key, default = nil); d = @dicts[dict]; d && d.key?(key) ? d[key] : default; end
+  def attribute_dictionary(name, create = false); @dicts[name] = FakeDictionary.new(self, name) if create && !@dicts[name]; @dicts[name]; end
+  def attribute_dictionaries; @dicts.empty? ? nil : FakeDictionaries.new(self); end
+  def add_observer(o); @observers << o; true; end
+  def remove_observer(o); @observers.delete(o); true; end
+  def valid?; true; end
+  def title; 'Test Model'; end
+end
+
+def make_png(w, h, rgb)
+  chunk = lambda { |type, data| [data.bytesize].pack('N') + type + data + [Zlib.crc32(type + data)].pack('N') }
+  raw = ("\x00".b + (rgb.pack('C3') * w)) * h
+  "\x89PNG\r\n\x1A\n".b + chunk.call('IHDR'.b, [w, h, 8, 2, 0, 0, 0].pack('NNCCCCC')) +
+    chunk.call('IDAT'.b, Zlib::Deflate.deflate(raw)) + chunk.call('IEND'.b, ''.b)
+end
+
+class FakeView
+  attr_accessor :fail_write
+  def initialize; @n = 0; @fail_write = false; end
+  def vpwidth; 640; end
+  def vpheight; 400; end
+  def write_image(opts); return false if @fail_write; @n += 1; File.binwrite(opts[:filename], make_png(opts[:width], opts[:height], [@n * 30 % 256, 90, 160])); true; end
+end
+
+class FakeDialog
+  attr_reader :scripts
+  def initialize; @scripts = []; end
+  def execute_script(s); @scripts << s; true; end
+  def last; @scripts.last.to_s; end
+  def calls(fn); @scripts.select { |s| s.include?("window.#{fn}(") }; end
+  def listed
+    s = @scripts.reverse.find { |x| x.include?('Na__ImageViewer__OnCapturesListed(') }
+    s && JSON.parse(s[/Na__ImageViewer__OnCapturesListed\((.*)\);\n\}\)\(\);\z/m, 1])
+  end
+end
+
+# The Notepad's ImageLink, a double that records what it is given (never the real Notepad)
+module Na__SketchUpNotepad
+  module Na__ImageLink
+    @calls = []
+    def self.calls; @calls; end
+    def self.Na__ImageLink__InsertBytes(bytes, name, caption: '', source: '')
+      @calls << { 'bytes' => bytes, 'name' => name, 'caption' => caption, 'source' => source }
+      { ok: true, message: "#{name}: sent to the Notepad." }
+    end
+  end
+end
+
+# ----------------------------------------------------------------------------- load the modules
+%w[FolderScanner ModelPersistence CaptureEncoder CaptureStore CaptureDialog MarkupPersistence DimensionPersistence ToolStatePersistence PhotoInfo DialogManager].each do |part|
+  load File.join(MODULE_DIR, "Na__Noble3dModellingTools__ImageCarousel__#{part}__.rb")
+end
+NS    = Na__Noble3dModellingTools
+STORE = NS::Na__ImageCarousel__CaptureStore
+CD    = NS::Na__ImageCarousel__CaptureDialog
+DM    = NS::Na__ImageCarousel__DialogManager
+MP    = NS::Na__ImageCarousel__MarkupPersistence
+def cd(name, *args, **kw); CD.public_send("Na__ImageCarousel__CaptureDialog__#{name}", *args, **kw); end
+
+TMP   = Dir.mktmpdir('na_capture_dialog_')
+CACHE = File.join(TMP, '01__AppCache__ViewportCaptures').tr('\\', '/')
+STORE.Na__ImageCarousel__CaptureStore__SetCacheDir(CACHE)
+
+view  = FakeView.new
+model = FakeModel.new(view)
+Sketchup.active_model = model
+dialog = FakeDialog.new
+check('observer classes defined from SketchUp\'s', CD::Na__ImageCarousel__CaptureModelObserver < Sketchup::ModelObserver &&
+      CD::Na__ImageCarousel__CaptureAppObserver < Sketchup::AppObserver)
+
+# ----------------------------------------------------------------------------- 1. attach once
+cd('Attach', dialog)
+cd('Attach', dialog)
+check('attach: one model observer on the model', model.observers.length == 1, model.observers.length)
+check('attach: one app observer', Sketchup.app_observers.length == 1, Sketchup.app_observers.length)
+check('attach: state', cd('State') == { 'dialog' => true, 'model' => true, 'app' => true, 'timer' => false }, cd('State'))
+
+# ----------------------------------------------------------------------------- 2. the list
+sent = cd('Refresh', dialog, model, force: true)
+check('list: an empty model sends an empty list', sent && sent['captures'] == [] && dialog.listed['captures'] == [], sent)
+check('list: the same list is not sent twice', cd('Refresh', dialog, model).nil?)
+
+# ----------------------------------------------------------------------------- 3. capture
+taken = cd('Capture', dialog, model)
+first = dialog.listed
+check('capture: taken, said in the status bar', taken['ok'] && taken['caption'] == 'Viewport Capture 01' && Sketchup.status.include?('Viewport Capture 01 taken'), [taken, Sketchup.status])
+check('capture: the list selects it and asks for Markup', first['select'] == taken['path'] && first['open'] == true && first['taken']['ok'] == true &&
+      first['captures'].map { |c| c['caption'] } == ['Viewport Capture 01'], first)
+check('capture: the entry the page needs', first['captures'][0].keys.sort == %w[caption height key number path width] && first['captures'][0]['width'] == 640, first['captures'][0])
+cap1 = taken['path']
+view.fail_write = true
+bad = cd('Capture', dialog, model)
+view.fail_write = false
+check('capture: a failure is said, with the list as it was', bad['ok'] == false && bad['message'].start_with?('Capture failed') &&
+      dialog.listed['taken']['ok'] == false && dialog.listed['captures'].length == 1 && dialog.listed['open'] == false, dialog.listed)
+taken2 = cd('Capture', dialog, model)
+cap2 = taken2['path']
+
+# a capture's marks go just ahead of the list
+root = NS::Na__ImageCarousel__ModelPersistence.Na__ImageCarousel__ModelPersistence__LoadFolder(model)
+mkey = MP.Na__ImageCarousel__MarkupPersistence__KeyForPath(cap2, root)
+model.start_operation('seed marks')
+model.set_attribute('Na__Noble3dModellingTools__ImageCarousel__Markup', mkey, JSON.generate({ 'schema' => 1, 'name' => File.basename(cap2), 'w' => 640, 'h' => 400, 'strokes' => [{ 'k' => 'pen', 'c' => '#e15c3e', 'w' => 4, 'p' => [0, 0, 10, 10] }] }))
+model.commit_operation
+cd('Refresh', dialog, model, force: true)
+script = dialog.last
+check('list: the marks come first, then the list', script.index('Na__ImageViewer__OnMarkupLoaded(') && script.index('Na__ImageViewer__OnMarkupLoaded(') < script.index('Na__ImageViewer__OnCapturesListed('), script[0, 200])
+marks = JSON.parse(script[/Na__ImageViewer__OnMarkupLoaded\((.*?)\);\n/m, 1] || '{}')
+check('list: the capture\'s marks under its cache path', marks.keys == [cap2] && marks[cap2]['strokes'].length == 1, marks.keys)
+
+# ----------------------------------------------------------------------------- 4. undo and redo only book a refresh
+UI.timers.clear
+before = dialog.scripts.length
+model.observers.first.onTransactionUndo(model)
+model.observers.first.onTransactionRedo(model)
+check('undo/redo: one refresh booked, nothing sent yet', UI.timers.length == 1 && dialog.scripts.length == before, [UI.timers.length, dialog.scripts.length - before])
+check('undo/redo: the model untouched', model.operations.last == 'seed marks')
+UI.run_timers!
+check('undo/redo: an unchanged list is not sent again', dialog.scripts.length == before)
+model.undo!                                                                    # the marks
+model.undo!                                                                    # the second capture
+check('undo: notices only booked', UI.timers.length == 1 && dialog.scripts.length == before)
+UI.run_timers!
+check('undo: the page gets the list the model now holds', dialog.listed['captures'].map { |c| c['path'] } == [cap1] && dialog.listed['select'].nil?, dialog.listed)
+check('undo: a notice that raises is caught and logged', (CD.na_notice(:undo, nil) || true))
+
+# ----------------------------------------------------------------------------- 5. another model in front, a closing model
+other = FakeModel.new(FakeView.new)
+Sketchup.active_model = other
+Sketchup.app_observers.first.onOpenModel(other)
+check('another model: only booked', UI.timers.length == 1 && model.observers.length == 1)
+UI.run_timers!
+check('another model: the watch moves to it', model.observers.empty? && other.observers.length == 1)
+check('another model: its (empty) captures go to the page', dialog.listed['captures'] == [])
+Sketchup.app_observers.first.onCloseModel(other)
+check('closing: the model is let go', other.observers.empty? && cd('State')['model'] == false)
+Sketchup.active_model = model
+Sketchup.app_observers.first.onActivateModel(model)
+UI.run_timers!
+check('back to the first model: watched, its captures listed', model.observers.length == 1 && dialog.listed['captures'].map { |c| c['path'] } == [cap1])
+
+# ----------------------------------------------------------------------------- 6. delete
+UI.answer = IDNO
+ans = cd('Delete', dialog, cap1, model)
+check('delete: asked first, by name', UI.asked.last.to_s.start_with?('Delete Viewport Capture 01?'), UI.asked.last)
+check('delete: a no keeps it', ans['ok'] == false && ans['cancelled'] == true && STORE.Na__ImageCarousel__CaptureStore__IdsInModel(model).length == 1)
+check('delete: a no is told to the page', (JSON.parse(dialog.last[/OnCaptureDeleted\((.*)\);\z/m, 1] || '{}')['cancelled'] == true))
+order = []
+ops = model.operations.length
+ans = cd('Delete', dialog, cap1, model, confirm: ->(caption) { order << "ask #{caption}"; true }, flush: -> { order << "flush #{model.operations.length}" })
+check('delete: asked, then what is held written, then deleted', order == ['ask Viewport Capture 01', "flush #{ops}"], order)
+check('delete: one undo step', model.operations.length == ops + 1 && model.operations.last == 'Image Viewer: Delete Viewport Capture', model.operations.last(2))
+check('delete: the page told ok, then the list', ans['ok'] && dialog.scripts[-2].include?('Na__ImageViewer__OnCaptureDeleted(') && dialog.listed['captures'] == [], dialog.scripts.last(2))
+check('delete: said in the status bar', Sketchup.status.include?('deleted. Edit > Undo'), Sketchup.status)
+ans = cd('Delete', dialog, cap1, model, confirm: ->(_c) { raise 'should not ask' })
+check('delete: a capture not in the model is not asked about', ans['ok'] == false && ans['message'].include?('not in the model'), ans)
+model.undo!
+UI.run_timers!
+check('undo of a delete: the capture is back in the page\'s list', dialog.listed['captures'].map { |c| c['path'] } == [cap1], dialog.listed)
+
+# ----------------------------------------------------------------------------- 7. marks for a capture that has gone
+check('gone: a photo is not a gone capture', cd('ForGoneCapture?', model, '{"path":"D:/Photos/house.jpg","strokes":[]}') == false)
+check('gone: a capture the model holds is not', cd('ForGoneCapture?', model, JSON.generate({ 'path' => cap1 })) == false)
+check('gone: a deleted capture is', cd('ForGoneCapture?', model, JSON.generate({ 'path' => cap2 })) == true)
+check('gone: nonsense is not', cd('ForGoneCapture?', model, '{not json 01__AppCache__ViewportCaptures') == false)
+
+# ----------------------------------------------------------------------------- 8. the DialogManager
+MP.Na__ImageCarousel__MarkupPersistence__DiscardPending
+DM.na_queue_markup(dialog, JSON.generate({ 'path' => cap1, 'w' => 640, 'h' => 400, 'strokes' => [{ 'k' => 'pen', 'c' => '#e15c3e', 'w' => 4, 'p' => [0, 0, 5, 5] }] }))
+check('DialogManager: marks for a capture the model holds are queued', MP.Na__ImageCarousel__MarkupPersistence__HasPending)
+MP.Na__ImageCarousel__MarkupPersistence__DiscardPending
+DM.na_queue_markup(dialog, JSON.generate({ 'path' => cap2, 'w' => 640, 'h' => 400, 'strokes' => [{ 'k' => 'pen', 'c' => '#e15c3e', 'w' => 4, 'p' => [0, 0, 5, 5] }] }))
+check('DialogManager: marks for a deleted capture are dropped', !MP.Na__ImageCarousel__MarkupPersistence__HasPending)
+saved = DM.na_save_dimensioned_image(JSON.generate({ 'path' => cap1, 'ext' => '.png', 'data' => 'data:image/png;base64,AAAA' }))
+check('DialogManager: Save Image refused for a capture', saved['ok'] == false && saved['error'].include?('Send'), saved)
+check('DialogManager: and nothing written beside it', Dir.glob(File.join(CACHE, '*DimensionsAdded*')).empty?)
+png = make_png(8, 6, [1, 2, 3])
+b64 = [png].pack('m0')
+res = DM.na_snapshot_part(JSON.generate({ 'id' => 'CAPSEND_1', 'index' => 0, 'count' => 1, 'data' => b64, 'name' => 'CAP_3fa9c1d2__MarkedUp__.png', 'caption' => 'Marked Up: Viewport Capture 01', 'which' => 'capture' }))
+sent = Na__SketchUpNotepad::Na__ImageLink.calls.last
+check('DialogManager: a capture\'s Send reaches the Notepad unchanged', sent['bytes'] == png && sent['name'] == 'CAP_3fa9c1d2__MarkedUp__.png' && sent['caption'] == 'Marked Up: Viewport Capture 01', sent && sent.reject { |k, _| k == 'bytes' })
+check('DialogManager: its answer is for the capture\'s button', res[:which] == 'capture' && res[:ok] == true, res)
+res = DM.na_snapshot_part(JSON.generate({ 'id' => 'SNP_1', 'index' => 0, 'count' => 1, 'data' => b64, 'name' => 'x__Snapshot__.png', 'caption' => '' }))
+check('DialogManager: the photo\'s Snapshot still answers as a snapshot', res[:which] == 'snapshot', res)
+res = DM.na_snapshot_part(JSON.generate({ 'id' => 'SNP_2', 'index' => 0, 'count' => 2, 'data' => 'AA', 'which' => 'capture' }))
+check('DialogManager: a first piece of two answers nothing yet', res.nil?, res)
+
+# ----------------------------------------------------------------------------- 8b. the card menu (contract 4.8)
+# Every file in a temp folder; the clipboard, the save panel and the input box are doubles.
+ENV['TMPDIR'] = TMP
+module UI
+  @panels = []
+  @inputs = []
+  class << self
+    attr_accessor :save_path, :input
+    attr_reader :panels, :inputs
+    def savepanel(title, dir, name); @panels << [title, dir, name]; @save_path; end
+    def inputbox(prompts, defaults, title); @inputs << [prompts, defaults, title]; @input; end
+  end
+end
+module Sketchup
+  @defaults = {}
+  class << self
+    attr_reader :defaults
+    def read_default(section, key, default = nil); @defaults.fetch([section, key], default); end
+    def write_default(section, key, value); @defaults[[section, key]] = value; true; end
+  end
+end
+def baked_answers(dialog); dialog.calls('Na__ImageViewer__OnImageBaked').map { |s| JSON.parse(s[/OnImageBaked\((.*)\);\z/m, 1] || '{}') }; end
+
+check('abilities: no clipboard runner without the Notepad\'s', CD.na_abilities == { 'clipboard' => false, 'notepad' => true }, CD.na_abilities)
+check('abilities: sent with the list', cd('Refresh', dialog, model, force: true)['abilities'] == { 'clipboard' => false, 'notepad' => true })
+ans = cd('Baked', dialog, 'clipboard', png, 'CAP_3fa9c1d2__MarkedUp__.png')
+check('copy image: without the runner, refused and said', ans['ok'] == false && ans['message'].include?('Notepad') && baked_answers(dialog).last['ok'] == false, ans)
+
+# The Notepad's clipboard runner, a double: it reads the file later, as the real one does
+module Na__SketchUpNotepad
+  module Na__Clipboard
+    @calls = []
+    @held  = []
+    class << self; attr_reader :calls, :held; end
+    def self.set_image_file(path, &block)
+      @calls << { 'path' => path, 'exists' => File.file?(path) }
+      @held << [path, block]
+      nil
+    end
+    def self.report!(result)
+      path, block = @held.shift
+      bytes = File.file?(path) ? File.binread(path) : nil
+      block.call(result)
+      bytes
+    end
+  end
+end
+CLIP = Na__SketchUpNotepad::Na__Clipboard
+check('abilities: the clipboard once the Notepad\'s runner is there', CD.na_abilities['clipboard'] == true)
+told = baked_answers(dialog).length
+ans  = cd('Baked', dialog, 'clipboard', png, 'CAP_3fa9c1d2__MarkedUp__.png')
+call = CLIP.calls.last
+check('copy image: handed to the runner as a temp PNG', ans['ok'] && ans['pending'] && call && call['exists'] &&
+      call['path'].start_with?(File.join(TMP, 'Na__ImageViewer__ClipboardCopies').tr('\\', '/')) && call['path'].end_with?('__CAP_3fa9c1d2__MarkedUp__.png'), [ans, call])
+check('copy image: nothing told to the page until the runner reports', baked_answers(dialog).length == told)
+bytes = CLIP.report!({ ok: true, job_id: 'j1', message: 'done' })
+check('copy image: the runner read the very picture', bytes == png)
+check('copy image: its temp file goes when the runner reports', !File.file?(call['path']))
+check('copy image: the page hears it copied', baked_answers(dialog).last == { 'ok' => true, 'action' => 'clipboard', 'message' => 'Copied: paste it anywhere with Ctrl+V.' }, baked_answers(dialog).last)
+cd('Baked', dialog, 'clipboard', png, 'x.png')
+CLIP.report!({ ok: false, message: 'Another copy is running.' })
+check('copy image: a refusal from the runner is said', baked_answers(dialog).last['message'] == 'Not copied: Another copy is running.' && baked_answers(dialog).last['ok'] == false)
+ans = cd('Baked', dialog, 'clipboard', 'not a png at all', 'x.png')
+check('copy image: what is not a PNG is refused', ans['ok'] == false && ans['message'].include?('PNG') && CLIP.held.empty?, ans)
+
+UI.save_path = nil
+ans = cd('Baked', dialog, 'saveas', png, '../evil<name>.png')
+check('save as: the panel opens in a real folder, with a plain name', UI.panels.last[0] == 'Save Image As' && File.directory?(UI.panels.last[1]) && UI.panels.last[2] == 'evil_name_.png', UI.panels.last)
+check('save as: cancelled, nothing written', ans['ok'] == false && ans['cancelled'] == true && ans['message'] == 'Not saved.', ans)
+UI.save_path = File.join(TMP, 'Saved', 'Front view').tr('/', '\\')
+FileUtils.mkdir_p(File.join(TMP, 'Saved'))
+ans = cd('Baked', dialog, 'saveas', png, 'CAP_3fa9c1d2__MarkedUp__.png')
+out = File.join(TMP, 'Saved', 'Front view.png').tr('\\', '/')
+check('save as: written where picked, .png added', ans['ok'] && ans['path'] == out && File.binread(out) == png && baked_answers(dialog).last['message'] == 'Saved: Front view.png', ans)
+check('save as: the folder is remembered for next time', Sketchup.defaults[['Na__Noble3dModellingTools__ImageViewer', 'SaveAsDir']] == File.join(TMP, 'Saved').tr('\\', '/') &&
+      CD.na_save_dir == File.join(TMP, 'Saved').tr('\\', '/'), Sketchup.defaults)
+ans = cd('Baked', dialog, 'print', png, 'x.png')
+check('baked: an unknown action is refused', ans['ok'] == false && ans['message'].include?('print'), ans)
+
+# Duplicate: what is held written first, then one undo step; the list selects the copy
+mroot = NS::Na__ImageCarousel__ModelPersistence.Na__ImageCarousel__ModelPersistence__LoadFolder(model)
+dkey1 = NS::Na__ImageCarousel__DimensionPersistence.Na__ImageCarousel__DimensionPersistence__KeyForPath(cap1, mroot)
+model.start_operation('seed dimensions')
+model.set_attribute('Na__Noble3dModellingTools__ImageCarousel__Dimensions', dkey1, '{"schema":1,"lines":[1]}')
+model.commit_operation
+order = []
+ops   = model.operations.length
+dup   = cd('Duplicate', dialog, cap1, model, flush: -> { order << "flush #{model.operations.length}" })
+dkey2 = NS::Na__ImageCarousel__DimensionPersistence.Na__ImageCarousel__DimensionPersistence__KeyForPath(dup['path'].to_s, mroot)
+check('duplicate: what is held written before the step', order == ["flush #{ops}"], order)
+check('duplicate: one undo step, named', model.operations.length == ops + 1 && model.operations.last == 'Image Viewer: Duplicate Viewport Capture', model.operations.last(2))
+check('duplicate: the page shows the copy, selected', dup['ok'] && dialog.listed['select'] == dup['path'] && dialog.listed['captures'].length == 2 && dup['path'] != cap1, dialog.listed)
+check('duplicate: its marks came with it', dkey2 != dkey1 && model.get_attribute('Na__Noble3dModellingTools__ImageCarousel__Dimensions', dkey2) == '{"schema":1,"lines":[1]}')
+check('duplicate: the page told, after the list', dialog.last.include?('Na__ImageViewer__OnCaptureDuplicated(') && dup['message'].include?('Edit > Undo'), dialog.last)
+bad = cd('Duplicate', dialog, cap2, model)
+check('duplicate: a capture the model lacks is said, no step', bad['ok'] == false && bad['message'].start_with?('Not duplicated') && model.operations.length == ops + 1, bad)
+
+# Rename: SketchUp's input box (a double), one undo step; an undo puts the name back
+ans = cd('Rename', dialog, cap1, model, ask: ->(_c) { nil })
+check('rename: cancelled, nothing written', ans['ok'] == false && ans['cancelled'] && model.operations.length == ops + 1, ans)
+asked = nil
+ans = cd('Rename', dialog, cap1, model, ask: ->(c) { asked = c; "  Front \n view " })
+check('rename: asked with the name it has', asked == 'Viewport Capture 01', asked)
+check('rename: tidied, one undo step', ans['ok'] && ans['caption'] == 'Front view' && model.operations.last == 'Image Viewer: Rename Viewport Capture', [ans, model.operations.last])
+check('rename: the list shows it', dialog.listed['captures'].find { |c| c['path'] == cap1 }['caption'] == 'Front view')
+ans = cd('Rename', dialog, cap1, model, ask: ->(_c) { '   ' })
+check('rename: an empty name is refused and said', ans['ok'] == false && ans['message'].include?('needs a name') && dialog.last.include?('OnCaptureRenamed('), ans)
+model.undo!
+UI.run_timers!
+check('rename: an undo brings the old name back to the list', dialog.listed['captures'].find { |c| c['path'] == cap1 }['caption'] == 'Viewport Capture 01', dialog.listed)
+UI.input = ['Rear view']
+ans = cd('Rename', dialog, cap1, model)
+check('rename: through SketchUp\'s input box', UI.inputs.last == [['Name'], ['Viewport Capture 01'], 'Rename Viewport Capture'] && ans['caption'] == 'Rear view', [UI.inputs.last, ans])
+
+# Defer: one run, outside the callback, even if the timer fires again
+ran = 0
+tid = CD.Na__ImageCarousel__CaptureDialog__Defer { ran += 1 }
+blk = UI.timers[tid]
+check('defer: nothing runs inside the callback', ran == 0)
+UI.run_timers!
+blk.call
+check('defer: runs once, even when the timer fires twice', ran == 1, ran)
+CD.Na__ImageCarousel__CaptureDialog__Defer { raise 'broken' }
+check('defer: a step that raises does not escape the timer', (UI.run_timers! rescue :raised) != :raised)
+
+# The DialogManager's side: the callbacks, the pieces
+class RecordingDialog < FakeDialog
+  attr_reader :callbacks
+  def add_action_callback(name, &block); (@callbacks ||= {})[name] = block; end
+  def method_missing(*_a); nil; end
+  def respond_to_missing?(*_a); true; end
+end
+rd = RecordingDialog.new
+DM.na_register_callbacks(rd)
+check('callbacks: Duplicate, Rename and the baked pieces are wired', %w[capture_duplicate capture_rename image_baked_part].all? { |n| rd.callbacks.key?(n) }, rd.callbacks.keys)
+UI.input = ['Side view']
+UI.timers.clear
+asks = UI.inputs.length
+rd.callbacks['capture_rename'].call(nil, cap1)
+check('callbacks: Rename waits for a timer (its box never inside the callback)', UI.inputs.length == asks && UI.timers.length == 1, [UI.inputs.length, asks, UI.timers.length])
+UI.run_timers!
+check('callbacks: then asks and renames', UI.inputs.last[1] == ['Rear view'] && rd.calls('Na__ImageViewer__OnCaptureRenamed').length == 1 &&
+      STORE.Na__ImageCarousel__CaptureStore__Manifest(model).find { |e| e['path'] == cap1 }['caption'] == 'Side view')
+half = b64.length / 2
+n = CLIP.calls.length
+first = DM.na_baked_part(rd, JSON.generate({ 'id' => 'BAKE_1', 'index' => 0, 'count' => 2, 'data' => b64[0, half], 'action' => 'clipboard', 'name' => 'a.png' }))
+last = DM.na_baked_part(rd, JSON.generate({ 'id' => 'BAKE_1', 'index' => 1, 'count' => 2, 'data' => b64[half..], 'action' => 'clipboard', 'name' => 'a.png' }))
+check('pieces: the first of two waits, the last copies the whole picture', first.nil? && last['pending'] && CLIP.calls.length == n + 1 && CLIP.report!({ ok: true }) == png, last)
+UI.timers.clear
+UI.save_path = File.join(TMP, 'Saved', 'piece.png')
+t = DM.na_baked_part(rd, JSON.generate({ 'id' => 'BAKE_2', 'index' => 0, 'count' => 1, 'data' => b64, 'action' => 'saveas', 'name' => 'b.png' }))
+check('pieces: Save As waits for a timer', t.is_a?(Integer) && UI.timers.length == 1 && !File.file?(UI.save_path))
+UI.run_timers!
+check('pieces: then saves', File.file?(UI.save_path) && File.binread(UI.save_path) == png)
+bad = DM.na_baked_part(rd, JSON.generate({ 'id' => '', 'index' => 0, 'count' => 1, 'data' => 'AA', 'action' => 'clipboard' }))
+check('pieces: a broken piece is said to the page', bad['ok'] == false && bad['message'] == 'Copy Image: a piece arrived without its picture.' &&
+      rd.last.include?('OnImageBaked('), bad)
+check('pieces: pieces that do not belong together are refused', DM.na_join_pieces({ 'id' => 'BAKE_3', 'index' => 0, 'count' => 2, 'data' => 'A' }, 'X').nil? &&
+      (r3 = DM.na_join_pieces({ 'id' => 'BAKE_3', 'index' => 0, 'count' => 3, 'data' => 'A' }, 'X')).is_a?(Hash) && r3[:message].include?('do not belong'))
+ENV.delete('TMPDIR')
+
+# The Notepad's Fetch Image (contract 4.9): RequestFetch answers at once, the page bakes
+class ShownDialog < FakeDialog
+  attr_accessor :shown
+  def visible?; @shown; end
+end
+sd = ShownDialog.new
+sd.shown = false
+DM.instance_variable_set(:@na_dialog, sd)
+DM.instance_variable_set(:@na_current_path, cap1)
+check('fetch: the viewer hidden, exactly the Notepad\'s words', DM.Na__ImageViewer__RequestFetch == { ok: false, message: 'Open the Image Viewer on a picture first, then Fetch Image.' } && sd.scripts.empty?)
+sd.shown = true
+got = DM.Na__ImageViewer__RequestFetch
+check('fetch: shown on a picture, ok, and the page asked to bake', got[:ok] == true && sd.scripts.length == 1 && sd.last.include?('window.Na__ImageViewer__FetchToNotepad'), [got, sd.scripts])
+DM.instance_variable_set(:@na_current_path, nil)
+check('fetch: no picture on show, refused', DM.Na__ImageViewer__RequestFetch[:ok] == false)
+DM.instance_variable_set(:@na_dialog, nil)
+%w[send fetch].each do |w|
+  res = DM.na_snapshot_part(JSON.generate({ 'id' => "W_#{w}", 'index' => 0, 'count' => 1, 'data' => b64, 'name' => 'x__MarkedUp__.png', 'caption' => 'Marked Up: x.png', 'which' => w }))
+  check("fetch: a #{w} answers as a #{w}", res[:which] == w, res)
+end
+res = DM.na_snapshot_part(JSON.generate({ 'id' => 'W_odd', 'index' => 0, 'count' => 1, 'data' => b64, 'name' => 'x.png', 'which' => 'window.alert' }))
+check('fetch: any other which is a snapshot', res[:which] == 'snapshot', res)
+
+# ----------------------------------------------------------------------------- 8c. clip (contract 4.10)
+# The capture animation, a double that records: a clip never flies (the picture never left the viewer)
+module Na__Noble3dModellingTools
+  module Na__ImageCarousel__CaptureFlight
+    @steps = []
+    def self.steps; @steps; end
+    %w[Arm Launch Abort Reset StageReport].each do |step|
+      define_singleton_method("Na__ImageCarousel__CaptureFlight__#{step}") { |*_a| @steps << step; true }
+    end
+  end
+end
+FLIGHT = NS::Na__ImageCarousel__CaptureFlight
+cdlg  = FakeDialog.new
+cpng  = make_png(30, 20, [200, 40, 40])
+cb64  = [cpng].pack('m0')
+ops   = model.operations.length
+half  = cb64.length / 2
+w1 = DM.na_clip_part(cdlg, JSON.generate({ 'id' => 'CLIP_1', 'index' => 0, 'count' => 2, 'data' => cb64[0, half], 'source' => 'D:/Photos/Rear Garden.jpg' }))
+check('clip: the first of two pieces waits, nothing kept', w1.nil? && model.operations.length == ops && cdlg.scripts.empty?)
+ct = DM.na_clip_part(cdlg, JSON.generate({ 'id' => 'CLIP_1', 'index' => 1, 'count' => 2, 'data' => cb64[half..], 'source' => 'D:/Photos/Rear Garden.jpg' }))
+listed = cdlg.listed || {}
+check('clip: kept in one undo step, captioned for its photo', ct['ok'] && ct['kind'] == 'clip' && ct['caption'].to_s =~ /\AClip \d{2}: Rear Garden\z/ &&
+      model.operations.length == ops + 1 && model.operations.last == 'Image Viewer: Clip View to Captures', [ct, model.operations.last])
+check('clip: the picture byte for byte', ct['path'] && File.binread(ct['path']) == cpng)
+check('clip: the list selects it and asks for Markup, as a capture', listed['select'] == ct['path'] && listed['open'] == true && listed['taken'] &&
+      listed['taken']['ok'] == true && listed['taken']['kind'] == 'clip' && listed['captures'].any? { |c| c['path'] == ct['path'] && c['caption'] == ct['caption'] }, listed)
+check('clip: the list carries the limits the page keeps inside', listed['limits'] == { 'max_bytes' => 12_000_000, 'max_edge' => 4096 }, listed['limits'])
+check('clip: said in the status bar', Sketchup.status.include?(ct['caption']) && Sketchup.status.include?('30 x 20'), Sketchup.status)
+check('clip: no capture animation', FLIGHT.steps.empty?, FLIGHT.steps)
+cd('Capture', cdlg, model)
+check('(the animation double works: a capture arms it)', FLIGHT.steps.include?('Arm'), FLIGHT.steps)
+ops = model.operations.length
+bad = DM.na_clip_part(cdlg, JSON.generate({ 'id' => 'CLIP_2', 'index' => 0, 'count' => 1, 'data' => ['GIF89a....'].pack('m0'), 'source' => 'x.png' }))
+check('clip: not a picture, said on the Clip button, nothing kept', bad['ok'] == false && bad['kind'] == 'clip' && bad['message'].start_with?('Not clipped:') &&
+      cdlg.listed['taken']['kind'] == 'clip' && cdlg.listed['taken']['ok'] == false && cdlg.listed['open'] == false && model.operations.length == ops, bad)
+broken = DM.na_clip_part(cdlg, JSON.generate({ 'id' => '', 'index' => 0, 'count' => 1, 'data' => 'AA' }))
+check('clip: a broken piece is said on the Clip button', broken['ok'] == false && broken['message'] == 'Clip: a piece arrived without its picture.' &&
+      cdlg.listed['taken']['message'] == broken['message'], broken)
+check('clip: the callback is registered', DM.method(:na_clip_part) && File.read(File.join(MODULE_DIR, 'Na__Noble3dModellingTools__ImageCarousel__DialogManager__.rb')).include?("add_action_callback('capture_clip_part')"))
+NS.send(:remove_const, :Na__ImageCarousel__CaptureFlight)
+
+# ----------------------------------------------------------------------------- 9. detach
+UI.start_timer(0) { nil }
+CD.na_schedule_refresh
+cd('Detach')
+cd('Detach')
+check('detach: the model and app observers gone, no timer', model.observers.empty? && Sketchup.app_observers.empty? && cd('State') == { 'dialog' => false, 'model' => false, 'app' => false, 'timer' => false }, cd('State'))
+held = UI.timers.length
+CD.na_notice(:undo, model)
+check('detach: a notice after it books nothing', UI.timers.length == held, [held, UI.timers.length])
+cd('Attach', dialog)
+check('attach again after a detach: one of each', model.observers.length == 1 && Sketchup.app_observers.length == 1)
+DM.na_captures_detach
+check('DialogManager: its detach (dialog closed, Reload Plugin Data) lets go', model.observers.empty? && Sketchup.app_observers.empty?)
+
+FileUtils.rm_rf(TMP)
+puts "#{$passes} passed, #{$fails} failed"
+raise "#{$fails} capture dialog checks failed" if $fails > 0

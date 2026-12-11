@@ -197,6 +197,13 @@ check('the Angle work is accepted', q['ok'] && q['tool'] == 'angle', q)
 check('held, not yet in the model', pending? && $model.dicts.empty?)
 read = TS.Na__ImageCarousel__ToolStatePersistence__LoadForPaths($model, [PHOTO], ROOT)
 check('what is held is read back before it is written', read['count'] && read['count'][PHOTO]['state'] == count['state'], read.keys)
+no_model = begin
+  TS.Na__ImageCarousel__ToolStatePersistence__Flush(nil)
+rescue StandardError => e
+  { 'raised' => "#{e.class}: #{e.message}" }
+end
+check('flush with no model and work held: answers, does not raise', no_model['ok'] == false && no_model['error'] == 'no model is open' && no_model['saved'] == [], no_model)
+check('and keeps what is held', pending?)
 f = flush
 check('flush writes one undo step per tool', f['ok'] && $model.operations == ['Image Viewer: Counts', 'Image Viewer: Angle Guides'], [f, $model.operations])
 c = JSON.parse($model.get_attribute(COUNTS, 'front/img_0001.jpg'))

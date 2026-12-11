@@ -19,9 +19,13 @@ setTimeout(function () {
   ok('two buttons built', !!document.getElementById('Na__Notepad__Capture__CameraButton') && !!document.getElementById('Na__Notepad__Capture__ObjectButton'));
   ok('Save Notes stays last (right)', tb.lastElementChild.id === 'save');
   var gs = getComputedStyle(document.getElementById('Na__Notepad__Capture__Buttons'));
-  ok('group laid out by the CSS (flex, 8px gap)', gs.display === 'flex' && gs.columnGap === '8px');
+  ok('group laid out by the CSS (flex, 4px gap between tiles)', gs.display === 'flex' && gs.columnGap === '4px');
   ok('Save Notes pushed to the right edge', Math.abs(document.getElementById('save').getBoundingClientRect().right - tb.getBoundingClientRect().right) < 1);
-  ok('labels', document.getElementById('Na__Notepad__Capture__CameraButton').textContent === 'Capture Camera' && document.getElementById('Na__Notepad__Capture__ObjectButton').textContent === 'Copy Object for Agents');
+  var cb = document.getElementById('Na__Notepad__Capture__CameraButton'), ob = document.getElementById('Na__Notepad__Capture__ObjectButton');
+  ok('labels: one word on the button (1.0.6)', cb.textContent === 'Camera' && ob.textContent === 'Objects');
+  ok('tiles: CORE\'s tile class (1.0.8)', cb.classList.contains('na-notepad__button--tile') && ob.classList.contains('na-notepad__button--tile'));
+  ok('full names for the reader and the tooltip', cb.getAttribute('aria-label') === 'Capture Camera' && ob.getAttribute('aria-label') === 'Copy Object for Agents' && cb.title.indexOf('Capture Camera. ') === 0 && ob.title.indexOf('Copy Object for Agents. ') === 0);
+  ok('each wears its card\'s drawing, at the tiles\' weight', /Icon__ButtonCamera__\.svg$/.test(cb.querySelector('img.na-notepad__button-icon').getAttribute('src')) && /Icon__ButtonObjects__\.svg$/.test(ob.querySelector('img.na-notepad__button-icon').getAttribute('src')));
   Na__Notepad.Capture.init();
   ok('init twice builds once', document.querySelectorAll('.Na__Notepad__Capture__Button').length === 2);
   var md = new MouseEvent('mousedown', { cancelable: true, bubbles: true });

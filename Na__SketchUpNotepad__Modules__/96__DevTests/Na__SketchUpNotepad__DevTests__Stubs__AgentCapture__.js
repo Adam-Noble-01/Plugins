@@ -44,8 +44,10 @@
         '#### Objects for Agents: 1 object (10-Dec-2026 09:12)',
         '',
         '```text',
-        'SketchUp Agent Outliner: 1 object for the agent (10-Dec-2026 09:12)',
+        'Model: Abbasi 64589   D:\\Jobs\\Abbasi.skp',
+        '',
         '1. Wall - Front   [Group, id 4211]',
+        '   Tag: 02__Walls   Size: 4200 x 290 x 2400 mm   Origin: 0, 0, 0 mm',
         '```'
     ].join('\n');
 

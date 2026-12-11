@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="NaToastOk" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" stroke="#172b3a" stroke-width="80" stroke-linecap="round" stroke-linejoin="round">
+  <style>
+    .NaToastOk__all { transform-box: view-box; transform-origin: 512px 512px; animation: NaToastOk-pop 0.55s cubic-bezier(0.34, 1.35, 0.64, 1) both; }
+    .NaToastOk__ring { animation: NaToastOk-draw 0.5s cubic-bezier(0.65, 0, 0.35, 1) 0.05s both; }
+    .NaToastOk__tick { animation: NaToastOk-draw 0.36s cubic-bezier(0.65, 0, 0.35, 1) 0.4s both; }
+    .NaToastOk__ripple { transform-box: view-box; transform-origin: 512px 512px; animation: NaToastOk-ripple 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.7s forwards; }
+    @keyframes NaToastOk-pop { from { transform: scale(0.55); opacity: 0; } 40% { opacity: 1; } to { transform: scale(1); opacity: 1; } }
+    @keyframes NaToastOk-draw { from { stroke-dasharray: 1 2; stroke-dashoffset: 1; } to { stroke-dasharray: 1 2; stroke-dashoffset: 0; } }
+    @keyframes NaToastOk-ripple { from { opacity: 0.5; transform: scale(1); } to { opacity: 0; transform: scale(1.2); } }
+  </style>
+  <g class="NaToastOk__all">
+    <circle class="NaToastOk__ripple" cx="512" cy="512" r="360" opacity="0" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+    <path class="NaToastOk__ring" d="M512 152A360 360 0 1 1 512 872A360 360 0 1 1 512 152" pathLength="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path class="NaToastOk__tick" d="M344 520L464 640L688 416" pathLength="1" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

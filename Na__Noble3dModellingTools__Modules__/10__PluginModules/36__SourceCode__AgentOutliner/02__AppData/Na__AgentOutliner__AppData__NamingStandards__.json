@@ -290,6 +290,6 @@
         }
     ],
     "handoff"  : {
-        "footer" : "For the agent: the ids are persistent ids for the Na SketchUp MCP (entity_get, selection_set, entity_query). Read each object's whole thread with agent_outliner {action: \"inbox\"} and answer in it with agent_outliner_edit {action: \"reply\", ids: [...], text: \"...\"}."
+        "footer" : "The ids are persistent ids for the Na SketchUp MCP (entity_get, selection_set, entity_query)."
     }
 }

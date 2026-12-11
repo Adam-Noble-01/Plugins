@@ -268,20 +268,33 @@
     font-size : 9.5pt;
 }
 
+/* 1.0.8: no taupe on buttons (Adam, 11-Dec-2026). CORE's plain button is white
+   with navy words; Save, the one button with no look, is the navy one. */
+.na-notepad__viewer-button:not(.na-notepad__viewer-button--quiet):not(.na-notepad__viewer-button--danger) {
+    color        : #ffffff;
+    background   : var(--na-tool-ink, #172b3a);
+    border-color : var(--na-tool-ink, #172b3a);
+}
+
+.na-notepad__viewer-button:not(.na-notepad__viewer-button--quiet):not(.na-notepad__viewer-button--danger):hover {
+    background   : #24425a;
+    border-color : #24425a;
+}
+
 .na-notepad__viewer-button--quiet {
-    color      : var(--na-primary-hover);
+    color      : var(--na-tool-ink, #172b3a);
     background : var(--na-viewer-quiet-surface);
-    border     : 1px solid var(--na-border-color);
+    border     : 1px solid var(--na-tool-line, #d6dbe1);
 }
 
 .na-notepad__viewer-button--quiet:hover {
-    background : var(--na-viewer-quiet-hover);
+    background : var(--na-tool-hover, #eef2f6);
 }
 
 .na-notepad__viewer-button--danger {
     color      : var(--na-error-color);
     background : var(--na-viewer-quiet-surface);
-    border     : 1px solid var(--na-border-color);
+    border     : 1px solid #e3c2bb;
 }
 
 .na-notepad__viewer-button--danger:hover {

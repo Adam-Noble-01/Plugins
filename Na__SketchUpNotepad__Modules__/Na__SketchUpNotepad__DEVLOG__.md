@@ -3,6 +3,251 @@
 
 # =============================================================================
 
+## Version 1.0.8 - 11-Dec-2026 - The Toast, and a Modern Look
+
+### Asked For
+1. Adam, with a screenshot of the share bar's line "PDF baked, path copied: C:\Users\adamw\AppData..." ringed:
+   *"The confirmation sucks, chave the graphic designer create a animated svg and create a new toast that pops up
+   reporing the success or failure in the middle of the notepad and the element should animate in and out
+   attractrively and feel modern."*
+2. Then, "STYLE UPGRADES", with three screenshots beside the Image Viewer: the share bar *"to the bottom so its like a
+   footer"*; *"much more modern feeling buttons with SVGs and a breif text like my other tool here"*; *"remove
+   "Notepad" title and just call the tab notepad"*; *"remove the brwn colour scehem frome the buttons use it only for
+   active tab"*; *"add graphics to tabs too"*. Aim: *"Make it feel less wordy based UI and be more modern and
+   visual"*.
+
+### What It Does Now
+- **The toast.** Copy All and Bake to PDF answer with a frosted card in the middle of the Notepad: an animated icon,
+  a short title, one line of detail and the file name as a pill. It rises in with a little overshoot and leaves
+  upwards as it fades. The working card turns into its result in place (a bump on success, a shake on failure).
+  Success stays 2.8 s, failure 7 s, with a thin timer line; the pointer on the card holds it, a click sends a result
+  away. The full words still go to the footer.
+- **Three animated icons** by the vector-graphic-artist skill: Working (a spinning arc), Success (a ring that draws,
+  a tick, a ripple) and Failure (the ring in the Notepad's red, a cross drawn stroke by stroke). Each show asks for
+  its icon with a fresh `?play=` number, so the drawing starts again every time.
+- **Ruby sends the toast's words** (`title:`, `detail:` on `na_send_status`), and a clipboard held by another app is
+  said plainly: "Another app was holding the clipboard. Try again in a moment." (`na_clipboard_reason`), the cause
+  of the Topham bake's "path NOT copied" this morning.
+- **No title; the first tab is Notepad.** Every tab wears an icon (Notepad, Images, View & Share), and the taupe now
+  marks only the open tab, its icon white.
+- **Tiles like the Image Viewer's.** Every toolbar button is a 24 px navy picture over one or two words, with no fill
+  until the pointer is on it (a cool grey). The icons are drawn at the Image Viewer's weight (stroke 60 at 24 px).
+  Plain buttons (the remove confirm, the block viewer) are white with navy words; the block viewer's Save is navy.
+- **Every bar at the foot.** View & Share's bar sits under the view, like a footer; the Images bar moved down too,
+  with its remove confirm just over it, so all three tabs match. Numbers ride on the tiles as badges (Copy 2, Remove
+  Unused 1). Under 470 px the logo steps aside so the tabs keep one row; at 380 px, the minimum, every bar keeps one
+  row.
+- The share bar's long status line is gone.
+
+### Files
+- New: `95__System__Toast/Na__SketchUpNotepad__Toast__Main__.js`, `Na__SketchUpNotepad__Style__Toast__.css`.
+- New icons in `01__AppAssets__SketchUpNotepad/`: ToastWorking, ToastSuccess, ToastFailure; ButtonCamera,
+  ButtonObjects, ButtonSelectAll, ButtonCopy, ButtonInsert, ButtonRemoveUnused, ButtonCopyAll, ButtonBakePdf;
+  TabNotepad, TabImages, TabShare. ButtonFetchImage and ButtonSave redrawn at stroke 60. Generators in the skills
+  repo, `09-vector-graphic-artist\10__SvgFiles__Converted\01__ProductionFiles\`: `Icon__NotepadToast__.generator`
+  and `Icon__NotepadToolbar__.generator`; skill copies and proof sheets in the 20-Series folders
+  `2026-12-11__SketchUpNotepad__ToastIcons` and `2026-12-11__SketchUpNotepad__ToolbarIcons`.
+- Changed: the page (no title, tab icons, the toast in the manifest), `Style__Main__.css` (tabs, the `--na-tool-*`
+  colours, `.na-notepad__toolbar`, `.na-notepad__button--tile`, the count badge), the ShareTab, ImagesTab, Agent
+  Capture and Image Link scripts and their stylesheets, the block viewer's button colours, and
+  `50__System__ViewAndShare/Na__SketchUpNotepad__ViewAndShare__Main__.rb`.
+- Version 1.0.8: the constants, the page config, the Core suite's check.
+- Tests: new `Na__SketchUpNotepad__DevTests__Toast__Page__.py` (30) and `Na__SketchUpNotepad__DevTests__Layout__Page__.py`
+  (26); the View and Share suite gained 6 checks of the toast's words; the share stub sends them; the Image Link,
+  Image Store and Agent Capture tests read the tiles.
+
+### Checks
+- Page tests in headless Edge: Toast 30, Layout 26, Image Link 35, Editor Cards 63, Image Store 84, Block Viewer 80,
+  Library Asset 26, Spellcheck 53; Agent Capture harness and real-page harness 0 failed; the share harness shows the
+  toast. Ruby: Core 65, Image Link 78, Agent Capture 62, Image Store 101, Library Asset 34, Spellcheck 46.
+- View and Share Ruby suite: from a copy of the modules on drive D, 41 of 42 (the toast's words for a bake included);
+  the one failure is the bake's Edge profile folder not being deleted, which 1.0.7's code shows there too. Run from the
+  Plugins folder in an agent's session, Edge exits without writing the PDF for 1.0.7's code and 1.0.8's alike (8
+  bake checks), so that is the session's sandbox, not the change.
+- Planted faults, caught then restored byte for byte: no `?play=` number (Toast 2.5, 6.1); the taupe back on plain
+  buttons (Layout 3.4b); the share bar back over the view (Layout 4.2).
+- Clipboard: Windows' counter did not move in any page run. The real clipboard suite was not run.
+- **Not yet tested inside SketchUp.**
+
+# =============================================================================
+
+## Version 1.0.7 - 11-Dec-2026 - Fetch Image Brings the Marks
+
+### Asked For
+Adam, testing Noble 3D Tools 0.9.56's viewport captures, after Fetch brought "Viewport Capture 01" into the note
+without its polygon, arrow and handwritten "fence": *"Fetch in notpad should always fetch with markups if any"*.
+Relayed by `MANAGER__PluginUpgrade__Noble3dImageViewer`, whose team builds the viewer's half (its contract, section
+4.9: `Na__Noble3dModellingTools__Modules__\10__PluginModules\14__SourceCode__ImageCarousel\95__DevReports\Na__Noble3dModellingTools__ImageCarousel__AgentContract__.md`).
+
+### What It Does Now
+- **Fetch asks the viewer for the marked picture first.** When the viewer answers to `Na__ImageViewer__RequestFetch`
+  (0.9.56 on), Fetch calls it. The viewer bakes the whole picture at its own size with every mark and sends it back
+  through `Na__ImageLink__InsertBytes` ("Marked Up: <name>", so the card reads Marked Up Image), or sends the file
+  itself through `Na__ImageLink__InsertFile` when nothing is drawn on it. The status line shows the viewer's answer.
+- **An older viewer** (0.9.55, no RequestFetch): the file from `CurrentImage`, as in 1.0.5.
+- **A viewer that has RequestFetch but fails** says so on the status line and nothing is sent: never the picture
+  without its marks in its place.
+- The viewer's answer is read with symbol or string keys; no answer, or a no with no words, is said plainly. Fetch
+  Snapshot reads its answer the same way.
+- The Fetch button's tooltip now says "with its marks if it has any".
+- From the viewer's side (its MANAGER, 12:17): a photo with marks arrives baked as "Marked Up: <name>", a photo
+  with none as its file; a viewport capture always arrives baked, keeping its "Viewport Capture NN" caption.
+
+### Files
+- `90__System__ImageLink/Na__SketchUpNotepad__ImageLink__Main__.rb`: `Na__ImageLink__FetchFromViewer`, new
+  `na_viewer_answer`.
+- `90__System__ImageLink/Na__SketchUpNotepad__ImageLink__Main__.js`: the tooltip and header.
+- Version 1.0.7: the constants, the page config, the Core suite's check.
+- Tests: the Image Link Ruby suite's section 10 (a stand-in RequestFetch: asked, no file of its own, its answer as the
+  status, a no, string keys, no answer, a failure, the marked bake arriving at the caret with its caption, and the
+  older viewer's route). A real RequestFetch is set aside for sections 5 to 9 and put back for two live checks in 10,
+  which wait for the viewer's 0.9.56.
+
+### Checks
+- Ruby suites ImageLink 76, Core 65, AgentCapture 62; Image Link page 35. The real clipboard suite was not run.
+- Once the viewer's RequestFetch landed (Noble 3D Tools 0.9.56, 12:17): ImageLink 78, both live checks running
+  against the real DialogManager (run by its MANAGER, then rerun here).
+- Planted fault, caught then restored: Fetch not asking RequestFetch failed 9 checks in section 10.
+- **Not yet tested inside SketchUp.**
+
+# =============================================================================
+
+## Version 1.0.6 - 11-Dec-2026 - Toolbar Buttons: House Icons and One Word Each
+
+### Asked For
+Adam, with a screenshot of the Notes toolbar (Capture Camera, Copy Object for Agents, Fetch Image, then Save Notes
+wrapped onto a second row): *"These are super awkward, get the graphic designer to make some graphics and shorten the
+text on the buttons"*.
+
+### What It Does Now
+- **Camera, Objects, Fetch, Save.** Each toolbar button is an 18 px house icon and one word, so all four sit on one row
+  (checked at 500 px wide; the dialog's minimum is 380).
+- **The icons:** Camera and Objects wear the icons of the cards they put in the note (CardCamera, CardObjects). Two
+  are new, drawn by the vector-graphic-artist skill in the same family (1024 artboard, stroke 80, #172b3a):
+  - `Na__SketchUpNotepad__Icon__ButtonFetchImage__.svg`: the card's picture frame, open at its top right, with an
+    arrow coming in (the mirror of the house Export Image icon);
+  - `Na__SketchUpNotepad__Icon__ButtonSave__.svg`: the house floppy disk (the Component Editor's SaveFile).
+- **White on the taupe** by a CSS filter (`brightness(0) invert(1)`), so each file stays in the house navy and one
+  file serves the cards and the buttons.
+- **Nothing lost:** the tooltip starts with the full name ("Capture Camera. Put the camera..."), the screen reader
+  hears it (aria-label), and the right-click menu keeps the full names.
+- The buttons keep their 32 px height (7 + 18 + 7). Only buttons with `na-notepad__button--icon` change: the Images
+  and View & Share tabs' buttons are as they were.
+
+### Files
+- `01__AppAssets__SketchUpNotepad/`: the two new icons. Generator:
+  `09-vector-graphic-artist\10__SvgFiles__Converted\01__ProductionFiles\Icon__NotepadToolbar__.generator\gen.py` in
+  the skills repo, which also writes the skill's copy (`20-Series\2026-12-11__SketchUpNotepad__ToolbarIcons`) and a
+  proof sheet at 16, 20, 48 and 128 px.
+- `Na__SketchUpNotepad__UiLayout__.html`: the Save button; version 1.0.6.
+- `Na__SketchUpNotepad__Style__Main__.css`: `.na-notepad__button--icon`, `-icon` and `-label`.
+- `Na__SketchUpNotepad__AgentCapture__Buttons__.js`, `Na__SketchUpNotepad__ImageLink__Main__.js`: `Short` and `Icon`
+  beside each `Label`.
+- Tests: the Image Link page test's section 1b (1.4 to 1.9: the words, the full names, every icon loaded at 18 px,
+  the 32 px height, the cards' icons, white, one row at 500 px); both Agent Capture harnesses; the Core suite's
+  version.
+
+### Checks
+- Image Link page 35, Agent Capture harness 23, Agent Capture real page 17; EditorCards 63, ImageStore 84,
+  BlockViewer 80, LibraryAsset 26, SpellCheck 53; Ruby suites ImageLink 66, AgentCapture 62, Core 65. The real
+  clipboard suite was not run.
+- Planted faults, both caught then restored: a broken Save icon path (page 1.6, real page "every toolbar icon
+  loaded") and the white filter removed (page 1.8).
+- 16 px against 18 px, side by side on the real page: 16 looked lighter than the bold label, so 18.
+- **Not yet tested inside SketchUp.**
+
+# =============================================================================
+
+## Version 1.0.5 - 11-Dec-2026 - Image Viewer Link: Send, Fetch and Marked-Up Snapshots Into the Note
+
+### Asked For
+Adam, with a screenshot of the Notepad beside Noble 3D Tools' Image Viewer: *"Add a API so my image viewer plugin can
+pass and embed and image ... create two way fetching. image viewer -> notebook. notebook <- Fetches from current image
+visible ... treat it the same way as a pasted image so cache it etc so it integrates into the same pipeline etc, they
+will just be another image input source basically"*.
+
+Then: *"Add a pass snapshot to note book feature to takes the current zoom level and any markup elements / dims / anyt
+otherlays from the image viewer, bakes a image and passes that to the notebook ... If markup elements are applied label
+the image chip as a Marked Up image to differentiate them from the typical images, but if no overlay elements are on
+the image then just treat as a trpical image chip in the notepad."*
+
+### What It Does Now
+- **One more picture source, the paste pipeline.** Pictures from another plugin arrive in pieces, become a File, and
+  go to `Na__Notepad.Images.addFiles`, the paste and drop route: readied, kept in the model and the cache, and placed
+  on their own line as one undoable edit, exactly as a paste.
+- **The API (`Na__SketchUpNotepad::Na__ImageLink`):**
+  - `Na__ImageLink__InsertFile(path, source:, caption:)`: a PNG, JPEG, WebP, GIF or BMP file, up to 40 MB.
+  - `Na__ImageLink__InsertBytes(bytes, name, caption:, source:)`: a picture made in memory (the viewer's snapshot).
+  - The Notepad opens if it is shut. Open and ready: the picture goes at the cursor. Shut or loading: at the end of
+    the note once the notes are there; anything that waited over a minute is dropped.
+- **Fetch Image** (a button after Copy Object for Agents, and the right-click menu) brings in the photo the Image
+  Viewer shows. **Fetch Snapshot** (right-click) asks the viewer to bake what it shows, with its marks.
+- **Captions.** `addFiles(files, range, { caption })` keeps a caption with the picture and in its token,
+  `![Marked Up: Front at 150%](nbimg:IMG_...)`, cleaned by the Block Viewer's rule (brackets to round ones).
+- **Marked Up Image cards.** A picture whose caption starts "Marked Up" shows as "Marked Up Image 03", with a slim
+  amber edge; its detail drops the repeated words ("Front at 150%"). Any other picture stays an "Image" card.
+- The viewer's half (Send to Notepad, Snapshot to Notepad) is Noble 3D Tools 0.9.55.
+
+### Files
+- New `90__System__ImageLink\`: `...ImageLink__Main__.rb` (API, callbacks `Na__Notepad__ImageLink__Fetch` and
+  `__FetchSnapshot`, the waiting queue) and `...ImageLink__Main__.js` (`receivePart`, the button, the two menu items).
+- `30__System__ImageStore\...Paste__.js`: `addFiles` takes `{ caption }`; `Na__Images__TokenCaption`.
+- `10__Core__Editor\...Editor__Cards__.js` and `03__Style__...EditorCards__.css`: the Marked Up label and look.
+- Wiring: `NA_LOAD_MANIFEST`, `NA_SYSTEM_MODULES`, the HTML's SystemScripts and DevTestScripts, version 1.0.5 in
+  Constants, the HTML and the core suite.
+- Tests: `96__DevTests\...ImageLink__Suite__.rb.test`, `...ImageLink__Page__.py` and `...Stubs__ImageLink__.js`.
+
+### Validation
+- ImageLink suite 66 of 66 (SketchUp 2026's Ruby, with the viewer's real Ruby loaded beside it): files and bytes,
+  pieces, captions, the waiting queue, Fetch and Fetch Snapshot with and without the viewer, the viewer's snapshot
+  pieces in any order, stale and too-big pieces, and the viewer's page assembled with no placeholder left.
+- ImageLink page 28 of 28 in headless Edge on the real page: caret and end, pieces in any order, a repeated piece,
+  WebP readied, a broken file, the Notes tab, the button and both menu items, the caption in the token and the store,
+  the Marked Up card and its look, a plain snapshot card, a bracket in a caption, no page errors, and the Windows
+  clipboard counter unchanged.
+- Faults planted and caught: place 'end' sent as 'caret' (4 failed), no `File.file?` check (5), the Marked Up label
+  never matched (3), the viewer dropping the caption (1).
+- Every other Notepad suite still passes: Core 65, Agent Capture 62, Image Store 101, Library Asset 34, Spell Check 46,
+  View and Share 36; pages Block Viewer 80, Editor Cards 63, Image Store 84, Library Asset 26, Spell Check 53.
+- The real-clipboard suite now needs `NA_REAL_CLIPBOARD=1`: the regression sweep ran it without Adam's word
+  (11-Dec-2026), overwriting his clipboard and adding to his Win+V history. It prints SKIPPED without the setting.
+
+### Not Yet Tested Inside SketchUp
+All of it: restart SketchUp (new Ruby files in both plugins), then checklist section 6.
+
+## Version 1.0.4 - 11-Dec-2026 - Copy Object for Agents: Plain SketchUp Data, No Agent Outliner Messaging
+
+### Asked For
+Adam, on an object block that carried the Agent Outliner's reply footer: *"Remove aany mention of the main agent
+outliner and any communication , we removed the agent reporting in there becuase it wastes time and tool calls with
+the agent ... jusst stick to reporting sketchup data efficiently"*.
+
+### What It Does Now
+- **Copy Object for Agents writes its own text** from the SketchUp API, no longer the Agent Outliner's Copy for Agent
+  text. The block has a model line, the open context when one is open, then two lines per object:
+  ```text
+  1. REF__DrawingPlane__FrontElevation__Existing   [Group, id 28871841]
+     Tag: 06__Drawings   Size: 20350.3 x 0 x 12893 mm   Origin: 0, 0, 0 mm
+  ```
+- **Gone:** the "SketchUp Agent Outliner" header, the standard-name meanings, flags, threads, the last-change line and
+  the footer about the inbox and replies.
+- **Kept:** the name (the instance's, else its definition's), the type, the persistent id, the definition name and
+  copies for a component, the tag, the size, the origin (not for a section plane), and hidden or locked. Lengths are
+  world mm to 0.1, read in the open context.
+- **No dependency:** Noble 3D Tools no longer has to be loaded; the "Agent Outliner is not loaded" message is gone.
+  The button's tooltip names the data instead.
+
+### Files
+- `60__System__AgentCapture\...AgentCapture__Main__.rb`: `na_object_targets`, `na_object_text`,
+  `na_object_lines`, `na_shown_name`, `na_mm_text`; `NA_MAX_OBJECTS` 200 and `NA_OBJECT_KINDS`.
+- `...AgentCapture__Buttons__.js`: the tooltip. `96__DevTests\...Stubs__AgentCapture__.js`: the stub block.
+- `...AgentCapture__Suite__.rb.test`: section 7 rewritten (62 checks), including a check that no outliner or
+  messaging word appears; a deliberate fault (locked never written) was caught. Version 1.0.4 in Constants, the HTML
+  and the core suite (65 checks).
+
+### Not Yet Tested Inside SketchUp
+The real selection, persistent ids and bounds inside an open group.
+
 ## Version 1.0.3 - 10-Dec-2026 - Library Asset Cards: Component Library Parts in the Note, and Back to the Gallery
 
 ### Asked For

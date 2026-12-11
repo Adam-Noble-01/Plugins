@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="NaToastWork" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" stroke="#172b3a" stroke-width="80" stroke-linecap="round" stroke-linejoin="round">
+  <style>
+    .NaToastWork__spin { transform-box: view-box; transform-origin: 512px 512px; animation: NaToastWork-spin 1.1s linear infinite; }
+    .NaToastWork__arc { animation: NaToastWork-breathe 1.6s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate; }
+    @keyframes NaToastWork-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes NaToastWork-breathe { from { stroke-dasharray: 0.16 0.84; } to { stroke-dasharray: 0.62 0.38; } }
+  </style>
+  <path d="M512 152A360 360 0 1 1 512 872A360 360 0 1 1 512 152" stroke-opacity="0.16" stroke-linecap="round" stroke-linejoin="round"/>
+  <g class="NaToastWork__spin">
+    <path class="NaToastWork__arc" d="M512 152A360 360 0 1 1 152 512" pathLength="1" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

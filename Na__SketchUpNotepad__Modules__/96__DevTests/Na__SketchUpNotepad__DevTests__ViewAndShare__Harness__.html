@@ -20,6 +20,7 @@ PURPOSE : Runs SHARE's tab alone in a plain browser. Fakes stand in for CORE
     <link rel="stylesheet" href="../03__Style__AppStylesheets/Na__SketchUpNotepad__Style__Main__.css">
     <link rel="stylesheet" href="../03__Style__AppStylesheets/Na__SketchUpNotepad__Style__RenderedDocument__.css">
     <link rel="stylesheet" href="../03__Style__AppStylesheets/Na__SketchUpNotepad__Style__ShareTab__.css">
+    <link rel="stylesheet" href="../03__Style__AppStylesheets/Na__SketchUpNotepad__Style__Toast__.css">
     <style>
         :root { --na-primary: #787369; --na-primary-hover: #555041; --na-border-color: #d0d0d0; --na-border-radius: 4px; }
         body  { margin: 20px; font-family: 'Open Sans', 'Segoe UI', sans-serif; background: #f8f8f8; color: #333; }
@@ -98,6 +99,7 @@ PURPOSE : Runs SHARE's tab alone in a plain browser. Fakes stand in for CORE
     })();
     </script>
     <script src="Na__SketchUpNotepad__DevTests__Stubs__ViewAndShare__.js"></script>
+    <script src="../02__Src__AppModules/95__System__Toast/Na__SketchUpNotepad__Toast__Main__.js"></script>
     <script src="../02__Src__AppModules/50__System__ViewAndShare/Na__SketchUpNotepad__ViewAndShare__ShareTab__.js"></script>
     <script>
         window.addEventListener('load', function () {
@@ -114,7 +116,7 @@ PURPOSE : Runs SHARE's tab alone in a plain browser. Fakes stand in for CORE
                             lockedWhileCopying : lockedCopy,
                             unlockedAfter      : !document.getElementById('Na__Notepad__Share__CopyAll').disabled &&
                                                  !document.getElementById('Na__Notepad__Share__BakePdf').disabled,
-                            status             : document.getElementById('Na__Notepad__Share__Status').textContent,
+                            toast              : ((window.Na__Notepad.Toast && window.Na__Notepad.Toast.current()) || {}).title || '',
                             figures            : document.querySelectorAll('#Na__Notepad__Share__View img').length,
                             calls              : window.Na__DevTests__ShareCalls.map(function (c) {
                                 return { callback: c.callback, text: c.payload.text, images: c.payload.images,

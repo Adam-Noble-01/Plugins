@@ -1,0 +1,15 @@
+{
+    "ViewportCapture__Config__About"         : "The viewport capture store's tunables, read over the defaults in Na__Noble3dModellingTools__ImageCarousel__CaptureStore__.rb. Mirrors the SketchUp Notepad's ImageStore Config sidecar.",
+    "ViewportCapture__Capture__Settings"     : {
+        "Settings__MaxEdgePx"                : 4096,
+        "Settings__Antialias"                : true,
+        "Settings__Source"                   : "screen",
+        "Settings__Source__About"            : "screen: the viewport's own pixels as they are on screen, instant. render: SketchUp renders the view again off screen (antialiased, no tool or overlay drawing in it, but 5 to 19 seconds on a whitecard with shadows)."
+    },
+    "ViewportCapture__Store__Limits"         : {
+        "Limits__MaxImageBytes"              : 12000000
+    },
+    "ViewportCapture__Cache__Behaviour"      : {
+        "Behaviour__PurgeAfterDays"          : 30
+    }
+}

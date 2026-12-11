@@ -354,6 +354,17 @@
             "expose_to_hotkeys" : true
         },
         {
+            "command_id"        : "image_viewer_capture_new_markup",
+            "command_name"      : "Na Noble3d - Image Viewer - Capture New Markup",
+            "tooltip"           : "Take the SketchUp view as a new capture and open it in the Image Viewer with the Markup pen ready; the viewer opens first when it is closed. Bind a key in Window > Preferences > Shortcuts (Extensions/Na__Noble3dModellingTools/Image Viewer: Capture New Markup)",
+            "status_bar_text"   : "Capture the view into the Image Viewer to mark up",
+            "menu_text"         : "Image Viewer: Capture New Markup",
+            "short_name"        : "Capture New",
+            "quick_launch"      : false,
+            "handler_key"       : "image_viewer_capture_new_markup",
+            "expose_to_hotkeys" : true
+        },
+        {
             "command_id"        : "scene_image_exporter",
             "command_name"      : "Na Noble3d - Scene Image Exporter",
             "tooltip"           : "Batch export selected scenes to image files with saved presets and saved scene ticks",
@@ -1415,6 +1426,10 @@
         },
         {
             "command_id"        : "image_carousel",
+            "expose_to_hotkeys" : true
+        },
+        {
+            "command_id"        : "image_viewer_capture_new_markup",
             "expose_to_hotkeys" : true
         },
         {

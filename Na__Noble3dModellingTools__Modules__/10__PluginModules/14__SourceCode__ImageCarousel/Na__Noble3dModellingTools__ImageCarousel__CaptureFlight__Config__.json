@@ -1,0 +1,25 @@
+{
+    "CaptureFlight__Config__About"           : "The capture animation's tunables, read over the defaults in Na__Noble3dModellingTools__ImageCarousel__CaptureFlightTimeline__.rb. Reload Plugin Data reads this file again. Lengths are logical pixels, times are seconds, colours are [red, green, blue] from 0 to 255.",
+    "CaptureFlight__Play__Switches"          : {
+        "Switches__Enabled"                  : true,
+        "Switches__NativeCard"               : true,
+        "Switches__PageLanding"              : true
+    },
+    "CaptureFlight__Timing__Seconds"         : {
+        "Seconds__Flash"                     : 0.18,
+        "Seconds__Shrink"                    : 0.42,
+        "Seconds__Hold"                      : 0.07,
+        "Seconds__Flight"                    : 0.62,
+        "Seconds__Landing"                   : 0.45
+    },
+    "CaptureFlight__Card__Look"              : {
+        "Look__CardWidthPx"                  : 360,
+        "Look__BandPx"                       : 5,
+        "Look__LinePx"                       : 2,
+        "Look__ArcPx"                        : 70,
+        "Look__FlashAlpha"                   : 150,
+        "Look__BracketWidthPx"               : 4,
+        "Look__AccentColour"                 : [0, 132, 255],
+        "Look__InkColour"                    : [23, 43, 58]
+    }
+}

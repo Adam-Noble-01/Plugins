@@ -1,0 +1,554 @@
+# Image Viewer capture flight: the timeline's numbers and the orchestrator's
+# behaviour, in SketchUp's own bundled Ruby (no SketchUp, no window: doubles
+# stand in for the view, the overlay, the timers, the dialog and the native card).
+#
+#   python tests/run_ruby_checks.py tests/capture_flight.rb.test
+#
+# It also leaves tests/out/capture_flight_frames.json: the frames of three
+# flights as plain primitives, which tests/capture_flight_render.py draws onto
+# a contact sheet so the animation can be looked at with no SketchUp.
+Encoding.const_set(:UTF_8, Encoding.find('UTF-8')) unless Encoding.const_defined?(:UTF_8)
+Encoding.const_set(:BINARY, Encoding.find('ASCII-8BIT')) unless Encoding.const_defined?(:BINARY)
+Encoding.default_external = Encoding.find('UTF-8')
+require 'json'
+require 'tmpdir'
+require 'fileutils'
+
+MODULE_DIR = File.expand_path('..', __dir__)
+OUT_DIR    = File.join(__dir__, 'out')
+FileUtils.mkdir_p(OUT_DIR)
+
+$passes = 0
+$fails = 0
+def check(name, cond, detail = nil)
+  if cond
+    $passes += 1
+  else
+    $fails += 1
+    puts "FAIL  #{name}#{detail.nil? ? '' : '  ' + detail.inspect}"
+  end
+end
+
+def near(a, b, tol = 0.01)
+  a.is_a?(Array) ? a.zip(b).all? { |x, y| near(x, y, tol) } : (a - b).abs <= tol
+end
+
+FLIGHT_FILES = %w[CaptureFlightTimeline CaptureFlightNative CaptureFlight].map do |n|
+  File.join(MODULE_DIR, "Na__Noble3dModellingTools__ImageCarousel__#{n}__.rb")
+end
+FLIGHT_FILES.each do |f|
+  begin
+    RubyVM::InstructionSequence.compile_file(f)
+    check("compiles #{File.basename(f)}", true)
+  rescue SyntaxError => e
+    check("compiles #{File.basename(f)}", false, e.message)
+  end
+end
+
+# ----------------------------------------------------------------------------- doubles
+GL_QUADS = 7 unless defined?(GL_QUADS)
+GL_LINES = 1 unless defined?(GL_LINES)
+
+module UI
+  @timers = {}
+  @next_timer = 1
+  class << self
+    attr_reader :timers
+    def start_timer(seconds, repeat, &block)
+      id = @next_timer
+      @next_timer += 1
+      @timers[id] = { seconds: seconds, repeat: repeat, block: block }
+      id
+    end
+
+    def stop_timer(id)
+      @timers.delete(id)
+    end
+
+    def fire                                                             # One pass of every live timer
+      @timers.to_a.each do |id, t|
+        @timers.delete(id) unless t[:repeat]
+        t[:block].call
+      end
+    end
+  end
+end
+
+module Sketchup
+  class << self
+    attr_accessor :platform
+  end
+  self.platform = :platform_osx                                          # The native card is a double here: never real windows
+
+  class Overlay
+    attr_reader :overlay_id, :name
+    def initialize(id, name, description: '')
+      @overlay_id = id
+      @name = name
+      @description = description
+      @enabled = false
+    end
+
+    def enabled=(value)
+      @enabled = value ? true : false
+    end
+
+    def enabled?
+      @enabled
+    end
+
+    def valid?
+      true
+    end
+  end
+
+  class Color
+    attr_reader :parts
+    def initialize(*parts)
+      @parts = parts
+    end
+  end
+
+  class ImageRep
+    attr_reader :path
+    def load_file(path)
+      raise ArgumentError, 'no such picture' unless File.file?(path)
+      @path = path
+    end
+  end
+end
+
+class FakeOverlays
+  include Enumerable
+  attr_reader :adds
+  def initialize
+    @list = []
+    @adds = 0
+  end
+
+  def each(&block)
+    @list.each(&block)
+  end
+
+  def add(overlay)
+    return false if @list.any? { |o| o.overlay_id == overlay.overlay_id }
+    @adds += 1
+    @list << overlay
+    true
+  end
+end
+
+class FakeView
+  attr_reader :calls
+  attr_accessor :vpwidth, :vpheight, :device_width, :device_height, :boom
+  def initialize
+    @calls = []
+    @vpwidth = 1756.0
+    @vpheight = 1139.0
+    @device_width = 2634
+    @device_height = 1709
+  end
+
+  def count(kind)
+    @calls.count { |c| c[0] == kind }
+  end
+
+  def refresh;            @calls << [:refresh]; end
+  def invalidate;         @calls << [:invalidate]; end
+  def load_texture(_rep); @calls << [:load_texture]; 77; end
+  def release_texture(id); @calls << [:release_texture, id]; end
+  def drawing_color=(_c); end
+  def line_width=(_w); end
+  def line_stipple=(_s); end
+
+  def draw2d(mode, points, **options)
+    raise 'the view refused to draw' if @boom
+    @calls << [:draw2d, mode, points, options]
+    self
+  end
+end
+
+class FakeModel
+  attr_reader :overlays, :active_view
+  def initialize
+    @overlays = FakeOverlays.new
+    @active_view = FakeView.new
+  end
+end
+
+class FakeDialog
+  attr_reader :scripts
+  def initialize
+    @scripts = []
+  end
+
+  def execute_script(script)
+    @scripts << script
+  end
+
+  def called(name)
+    @scripts.select { |s| s.include?("window.#{name}(") }
+  end
+end
+
+FLIGHT_FILES.each { |f| load f }
+TL     = Na__Noble3dModellingTools::Na__ImageCarousel__CaptureFlightTimeline
+NATIVE = Na__Noble3dModellingTools::Na__ImageCarousel__CaptureFlightNative
+FLIGHT = Na__Noble3dModellingTools::Na__ImageCarousel__CaptureFlight
+
+$clock = 1000.0
+FLIGHT.define_singleton_method(:na_now) { $clock }
+
+PICTURE = File.join(Dir.tmpdir, 'na_capture_flight_test_picture.png')
+File.binwrite(PICTURE, 'stand-in')
+
+def frame(plan, t)
+  TL.Na__ImageCarousel__CaptureFlightTimeline__Frame(plan, t)
+end
+
+def kinds(fr)
+  fr[:prims].map { |p| p[:kind] }
+end
+
+def image_rect(fr)
+  prim = fr[:prims].find { |p| p[:kind] == 'image' }
+  prim && [prim[:pts][0][0], prim[:pts][0][1], prim[:pts][2][0], prim[:pts][2][1]]
+end
+
+def reset_flight
+  FLIGHT.Na__ImageCarousel__CaptureFlight__Reset
+  FLIGHT.instance_variable_set(:@na_faults, 0)
+  FLIGHT.instance_variable_set(:@na_stage, nil)
+  UI.timers.clear
+  $clock = 1000.0
+end
+
+# Run a flight's timer to the end; returns how many ticks it took.
+def fly_out(step = 0.02, limit = 400)
+  ticks = 0
+  while FLIGHT.Na__ImageCarousel__CaptureFlight__State['phase'] != 'idle' && ticks < limit
+    $clock += step
+    UI.fire
+    ticks += 1
+  end
+  ticks
+end
+
+# ----------------------------------------------------------------------------- the timeline
+cfg  = TL::NA_DEFAULTS
+plan = TL.Na__ImageCarousel__CaptureFlightTimeline__Plan(cfg: {}, vp_w: 1756.0, vp_h: 1139.0)
+check('plan: the card has the viewport\'s shape', near(plan[:card][0] / plan[:card][1], 1756.0 / 1139.0, 0.001))
+check('plan: the card is the configured width', near(plan[:card][0], cfg[:card_width_px]))
+check('plan: the card rests in the middle of the viewport', near(plan[:rest], [878.0, 569.5]))
+check('plan: with no target the card leaves to the Right', plan[:target][0] > 1756.0)
+check('plan: total is shrink, hold and flight', near(plan[:t_total], cfg[:seconds_shrink] + cfg[:seconds_hold] + cfg[:seconds_flight], 1e-9))
+small = TL.Na__ImageCarousel__CaptureFlightTimeline__Plan(cfg: {}, vp_w: 400.0, vp_h: 300.0)
+check('plan: a small viewport caps the card to its share', near(small[:card][0], 400.0 * cfg[:card_max_share]))
+slow = TL.Na__ImageCarousel__CaptureFlightTimeline__Plan(cfg: { seconds_flight: 2.0, card_width_px: 200 }, vp_w: 1756.0, vp_h: 1139.0)
+check('plan: the sidecar\'s values are read over the defaults', near(slow[:t_flight], 2.0) && near(slow[:card][0], 200.0))
+
+armed = frame(plan, nil)
+check('armed: the phase is armed and the viewport paints', armed[:phase] == :armed && armed[:gl_active])
+check('armed: brackets only (a halo and a line), no picture, no flash', kinds(armed) == %w[lines lines], kinds(armed))
+check('armed: sixteen points, four brackets of two strokes', armed[:prims][1][:pts].length == 16)
+check('armed: the brackets sit inside the viewport', armed[:prims][1][:pts].flatten.all? { |v| v >= 0 } && armed[:prims][1][:pts].all? { |x, y| x <= 1756.0 && y <= 1139.0 })
+check('armed: the brackets are full strength', armed[:prims][1][:rgba][3] == 255)
+
+first = frame(plan, 0.0)
+check('launch: the picture fills the whole viewport', near(image_rect(first), [0.0, 0.0, 1756.0, 1139.0]))
+check('launch: no band yet (the picture starts bare)', kinds(first).count('quad') == 1, kinds(first))
+check('launch: the flash is the last thing painted, at full strength', first[:prims].last[:kind] == 'quad' && first[:prims].last[:rgba][3] == cfg[:flash_alpha].round)
+check('launch: the flash covers the viewport', near(first[:prims].last[:pts][2], [1756.0, 1139.0]))
+mid_flash = frame(plan, cfg[:seconds_flash] / 2.0)
+check('the flash fades', mid_flash[:prims].last[:kind] == 'quad' && mid_flash[:prims].last[:rgba][3] < cfg[:flash_alpha] * 0.5)
+check('the flash is gone after its time', frame(plan, cfg[:seconds_flash] + 0.001)[:prims].none? { |p| p[:kind] == 'quad' && near(p[:pts][2], [1756.0, 1139.0]) })
+
+widths = (0..40).map { |i| r = image_rect(frame(plan, plan[:t_shrink] * i / 40.0)); r[2] - r[0] }
+check('shrink: the picture never grows', widths.each_cons(2).all? { |a, b| b <= a + 1e-6 })
+rest_rect = [878.0 - plan[:card][0] / 2, 569.5 - plan[:card][1] / 2, 878.0 + plan[:card][0] / 2, 569.5 + plan[:card][1] / 2]
+at_rest = frame(plan, plan[:t_shrink])
+check('shrink: it ends as the card at rest', near(image_rect(at_rest), rest_rect))
+check('hold: the phase is hold and the card stays', at_rest[:phase] == :hold && near(image_rect(frame(plan, plan[:t_lift] - 0.001)), rest_rect))
+check('hold: the card has its navy line and white band', kinds(at_rest)[0, 3] == %w[quad quad image])
+band = at_rest[:prims][1][:pts]
+line = at_rest[:prims][0][:pts]
+check('hold: the band is the configured width outside the picture', near(rest_rect[0] - band[0][0], cfg[:band_px]))
+check('hold: the line is outside the band', near(band[0][0] - line[0][0], cfg[:line_px]))
+check('hold: the brackets have gone', kinds(at_rest).none?('lines'))
+check('shrink: the brackets fade as the card forms', frame(plan, plan[:t_shrink] * 0.5)[:prims].any? { |p| p[:kind] == 'lines' && p[:rgba][3] < 255 })
+
+start = TL.Na__ImageCarousel__CaptureFlightTimeline__CardAt(plan, 0.0)
+finish = TL.Na__ImageCarousel__CaptureFlightTimeline__CardAt(plan, 1.0)
+check('flight: it starts at rest, full strength', near(start[:centre], plan[:rest]) && near(start[:alpha], 1.0))
+check('flight: it ends on the target', near(finish[:centre], plan[:target]))
+check('flight: the card has faded on arrival', near(finish[:alpha], 0.0))
+check('flight: full strength until the fade', near(TL.Na__ImageCarousel__CaptureFlightTimeline__CardAt(plan, 1.0 - cfg[:native_fade] - 0.01)[:alpha], 1.0))
+check('flight: the path lifts mid-way', TL.Na__ImageCarousel__CaptureFlightTimeline__CardAt(plan, 0.5)[:centre][1] < (plan[:rest][1] + plan[:target][1]) / 2.0 - cfg[:arc_px] * 0.9)
+xs = (0..50).map { |i| TL.Na__ImageCarousel__CaptureFlightTimeline__CardAt(plan, i / 50.0)[:centre][0] }
+check('flight: the card never turns back', xs.each_cons(2).all? { |a, b| b >= a - 1e-6 })
+lift_off = frame(plan, plan[:t_lift])
+check('lift-off: no jump between hold and flight', near(image_rect(lift_off), rest_rect, 0.5))
+check('lift-off: the phase is flight and reports its progress', lift_off[:phase] == :flight && near(lift_off[:flight], 0.0) && lift_off[:card])
+flying = frame(plan, plan[:t_lift] + plan[:t_flight] * 0.3)
+check('flight (overlay alone): the overlay paints the card and a trail', kinds(flying).include?('image') && kinds(flying).include?('lines') && flying[:gl_active])
+late = frame(plan, plan[:t_lift] + plan[:t_flight] * 0.9)
+check('flight: the trail is over by the end', kinds(late).none?('lines'))
+check('flight (overlay alone): the viewport paints to the end', late[:gl_active])
+done = frame(plan, plan[:t_total])
+check('done: nothing left to paint', done[:phase] == :done && done[:prims].empty? && !done[:gl_active])
+
+target = [-742.0, 145.0]
+nplan = TL.Na__ImageCarousel__CaptureFlightTimeline__Plan(cfg: {}, vp_w: 1756.0, vp_h: 1139.0, target: target, native: true)
+nfly = frame(nplan, nplan[:t_lift] + nplan[:t_flight] * 0.3)
+check('flight (native card): the overlay does not paint the card', kinds(nfly).none?('image') && kinds(nfly).none?('quad'))
+check('flight (native card): the overlay still paints the trail', kinds(nfly).include?('lines') && nfly[:gl_active])
+check('flight (native card): the viewport stops painting once the trail is over', !frame(nplan, nplan[:t_lift] + nplan[:t_flight] * (cfg[:trail_share] + 0.02))[:gl_active])
+check('flight (native card): it flies to the Left when the viewer is on the Left', TL.Na__ImageCarousel__CaptureFlightTimeline__CardAt(nplan, 1.0)[:centre][0] < 0)
+check('the page lands a little before the card arrives', TL.Na__ImageCarousel__CaptureFlightTimeline__LandingAt(nplan) < nplan[:t_total] && TL.Na__ImageCarousel__CaptureFlightTimeline__LandingAt(nplan) > nplan[:t_lift])
+far = TL.Na__ImageCarousel__CaptureFlightTimeline__Plan(cfg: {}, vp_w: 1756.0, vp_h: 1139.0, target: [-30_000.0, 9_000.0])
+numbers = (0..60).flat_map { |i| frame(far, far[:t_total] * i / 60.0)[:prims].flat_map { |p| p[:pts].flatten } }
+check('every number is finite, however far the viewer is', numbers.all? { |v| v.is_a?(Numeric) && v.to_f.finite? })
+tiny = TL.Na__ImageCarousel__CaptureFlightTimeline__Plan(cfg: { seconds_shrink: 0.0, seconds_hold: 0.0, seconds_flash: 0.0 }, vp_w: 0.0, vp_h: 0.0)
+check('a zero-sized viewport and zero times still plan and frame', frame(tiny, 0.0)[:phase] == :flight && frame(tiny, nil)[:phase] == :armed)
+
+# ----------------------------------------------------------------------------- frames for the renderer
+dump = { 'viewport' => [1756.0, 1139.0], 'flights' => {} }
+{ 'OverlayAlone__ToTheRight' => plan, 'NativeCard__ViewerOnTheLeft' => nplan }.each do |name, pl|
+  times = [nil] + (0..23).map { |i| pl[:t_total] * i / 24.0 }
+  dump['flights'][name] = times.map do |t|
+    fr = frame(pl, t)
+    { 't' => t, 'phase' => fr[:phase].to_s, 'gl_active' => fr[:gl_active], 'prims' => fr[:prims], 'card' => fr[:card],
+      'native' => pl[:native], 'card_size' => pl[:card], 'band' => pl[:cfg][:band_px], 'line' => pl[:cfg][:line_px], 'ink' => pl[:cfg][:ink] }
+  end
+end
+File.write(File.join(OUT_DIR, 'capture_flight_frames.json'), JSON.generate(dump))
+check('the frames for the renderer were written', File.size(File.join(OUT_DIR, 'capture_flight_frames.json')) > 1000)
+
+# ----------------------------------------------------------------------------- the config sidecar
+doc = JSON.parse(File.read(File.join(MODULE_DIR, 'Na__Noble3dModellingTools__ImageCarousel__CaptureFlight__Config__.json'), encoding: 'bom|utf-8'))
+check('config: the sidecar parses and has its three sections', %w[CaptureFlight__Play__Switches CaptureFlight__Timing__Seconds CaptureFlight__Card__Look].all? { |k| doc[k].is_a?(Hash) })
+conf = FLIGHT.Na__ImageCarousel__CaptureFlight__Config(true)
+check('config: switches read', conf[:enabled] == true && conf[:native_card] == true && conf[:page_landing] == true)
+check('config: seconds read', near(conf[:seconds_flight], doc['CaptureFlight__Timing__Seconds']['Seconds__Flight']) && near(conf[:seconds_shrink], doc['CaptureFlight__Timing__Seconds']['Seconds__Shrink']))
+check('config: the look read', near(conf[:card_width_px], doc['CaptureFlight__Card__Look']['Look__CardWidthPx']) && conf[:accent] == doc['CaptureFlight__Card__Look']['Look__AccentColour'])
+check('config: every sidecar key is one the reader knows', begin
+  known = %w[Switches__Enabled Switches__NativeCard Switches__PageLanding Seconds__Flash Seconds__Shrink Seconds__Hold Seconds__Flight Seconds__Landing
+             Look__CardWidthPx Look__BandPx Look__LinePx Look__ArcPx Look__FlashAlpha Look__BracketWidthPx Look__AccentColour Look__InkColour]
+  (doc.values.grep(Hash).flat_map(&:keys) - known).empty?
+end)
+
+# ----------------------------------------------------------------------------- arm, launch, land (the overlay alone)
+reset_flight
+model  = FakeModel.new
+view   = model.active_view
+dialog = FakeDialog.new
+check('arm: answers true', FLIGHT.Na__ImageCarousel__CaptureFlight__Arm(model) == true)
+overlay = model.overlays.first
+check('arm: one overlay added to the model, switched on', model.overlays.adds == 1 && overlay && overlay.enabled?)
+check('arm: the view is repainted at once (the picture is about to be written)', view.count(:refresh) == 1)
+check('arm: the state is armed', FLIGHT.Na__ImageCarousel__CaptureFlight__State['phase'] == 'armed')
+FLIGHT.na_draw(view)
+check('armed: the overlay paints the brackets through draw2d', view.count(:draw2d) == 2 && view.calls.select { |c| c[0] == :draw2d }.all? { |c| c[1] == GL_LINES })
+
+check('launch: answers true', FLIGHT.Na__ImageCarousel__CaptureFlight__Launch(dialog, model, { 'path' => PICTURE }) == true)
+check('launch: the texture is loaded once, outside the draw', view.count(:load_texture) == 1)
+check('launch: no second overlay', model.overlays.adds == 1)
+incoming = dialog.called('Na__ImageViewer__CaptureFlight__Incoming')
+check('launch: the page is told a card is coming, once', incoming.length == 1)
+told = JSON.parse(incoming[0][/\((\{.*\})\);/, 1])
+check('launch: the page gets the flight time and the card\'s size', told['flightMs'] > 500 && told['landingMs'] == 450 && told['cardW'] > doc['CaptureFlight__Card__Look']['Look__CardWidthPx'] && told['cardH'] > 190, told)
+check('launch: the overlay alone flies it (no windows on this platform)', FLIGHT.Na__ImageCarousel__CaptureFlight__State['native'] == false)
+
+view.calls.clear
+FLIGHT.na_draw(view)
+drawn = view.calls.select { |c| c[0] == :draw2d }
+picture = drawn.find { |c| c[3][:texture] }
+check('flying: the picture is drawn with the texture and four uvs', picture && picture[3][:texture] == 77 && picture[3][:uvs].length == 4 && picture[2].length == 4)
+check('flying: the flash is drawn over the picture', drawn.last[1] == GL_QUADS && drawn.last[3].empty?)
+
+view.calls.clear
+$clock += 0.1
+UI.fire
+check('tick: the viewport is asked to repaint', view.count(:invalidate) == 1)
+check('tick: the page has not landed yet', dialog.called('Na__ImageViewer__CaptureFlight__Land').empty?)
+ticks = fly_out
+last = FLIGHT.Na__ImageCarousel__CaptureFlight__State['last']
+check('the flight ends by itself', FLIGHT.Na__ImageCarousel__CaptureFlight__State['phase'] == 'idle' && ticks < 100, ticks)
+check('landing: the page is told to land exactly once', dialog.called('Na__ImageViewer__CaptureFlight__Land').length == 1)
+check('landing: with the configured landing time', dialog.called('Na__ImageViewer__CaptureFlight__Land')[0].include?('"landingMs":450'))
+check('end: the reason is landed', last['reason'] == 'landed' && last['landed'] == true, last)
+check('end: the overlay is switched off', !overlay.enabled?)
+check('end: the texture is released', view.calls.include?([:release_texture, 77]))
+check('end: the timer is stopped', UI.timers.empty? && FLIGHT.Na__ImageCarousel__CaptureFlight__State['timer'] == false)
+view.calls.clear
+FLIGHT.na_draw(view)
+check('idle: a stray redraw paints nothing', view.count(:draw2d).zero?)
+
+# ----------------------------------------------------------------------------- second capture, abort, a capture that never launches
+check('second capture: arm reuses the model\'s overlay', FLIGHT.Na__ImageCarousel__CaptureFlight__Arm(model) && model.overlays.adds == 1 && overlay.enabled?)
+check('abort: answers true and clears the viewport', FLIGHT.Na__ImageCarousel__CaptureFlight__Abort(model) && !overlay.enabled? && FLIGHT.Na__ImageCarousel__CaptureFlight__State['phase'] == 'idle')
+check('abort: the page is not disturbed (it was never veiled)', dialog.called('Na__ImageViewer__CaptureFlight__Incoming').length == 1 && dialog.called('Na__ImageViewer__CaptureFlight__Land').length == 1)
+check('abort: the timer is stopped', UI.timers.empty?)
+
+FLIGHT.Na__ImageCarousel__CaptureFlight__Arm(model)
+$clock += FLIGHT::NA_ARMED_LIMIT - 0.5
+UI.fire
+check('armed: brackets wait for a slow capture', FLIGHT.Na__ImageCarousel__CaptureFlight__State['phase'] == 'armed')
+$clock += 1.0
+UI.fire
+check('armed: brackets clear themselves when the capture never launches', FLIGHT.Na__ImageCarousel__CaptureFlight__State['phase'] == 'idle' && !overlay.enabled? &&
+      FLIGHT.Na__ImageCarousel__CaptureFlight__State['last']['reason'] == 'never_launched')
+
+reset_flight
+other = FakeModel.new
+check('launch without arm (the page asked late): still flies', FLIGHT.Na__ImageCarousel__CaptureFlight__Launch(nil, other, { 'path' => PICTURE }) == true && other.overlays.first.enabled?)
+check('launch with no dialog: no page call, no error', FLIGHT.Na__ImageCarousel__CaptureFlight__State['faults'].zero?)
+FLIGHT.Na__ImageCarousel__CaptureFlight__Arm(model)
+check('a new capture ends the flight in the air', FLIGHT.Na__ImageCarousel__CaptureFlight__State['phase'] == 'armed' && !other.overlays.first.enabled? &&
+      other.active_view.calls.include?([:release_texture, 77]))
+FLIGHT.Na__ImageCarousel__CaptureFlight__Abort
+
+# ----------------------------------------------------------------------------- faults never reach the capture
+reset_flight
+model  = FakeModel.new
+view   = model.active_view
+dialog = FakeDialog.new
+check('a missing picture: launch answers false, never raises', FLIGHT.Na__ImageCarousel__CaptureFlight__Launch(dialog, model, { 'path' => File.join(Dir.tmpdir, 'na_no_such_picture.png') }) == false)
+check('a missing picture: one fault counted, nothing left running', FLIGHT.Na__ImageCarousel__CaptureFlight__State['faults'] == 1 && FLIGHT.Na__ImageCarousel__CaptureFlight__State['phase'] == 'idle' && UI.timers.empty?)
+check('a missing picture: the page was never veiled', dialog.scripts.empty?)
+
+FLIGHT.Na__ImageCarousel__CaptureFlight__Arm(model)
+FLIGHT.Na__ImageCarousel__CaptureFlight__Launch(dialog, model, { 'path' => PICTURE })
+view.boom = true
+raised = begin
+  FLIGHT.na_draw(view)
+  false
+rescue StandardError
+  true
+end
+check('a draw that raises is caught', raised == false)
+check('a draw that raises ends the flight (never a raise on every frame)', FLIGHT.Na__ImageCarousel__CaptureFlight__State['phase'] == 'idle' && !model.overlays.first.enabled?)
+check('a flight cut short clears the page\'s veil at once', dialog.called('Na__ImageViewer__CaptureFlight__Land').any? { |s| s.include?('"landingMs":0') })
+check('two faults so far', FLIGHT.Na__ImageCarousel__CaptureFlight__State['faults'] == 2)
+view.boom = false
+FLIGHT.Na__ImageCarousel__CaptureFlight__Launch(dialog, model, { 'path' => File.join(Dir.tmpdir, 'na_no_such_picture.png') })
+check('three faults switch the animation off for the session', FLIGHT.Na__ImageCarousel__CaptureFlight__Arm(model) == false &&
+      FLIGHT.Na__ImageCarousel__CaptureFlight__Launch(dialog, model, { 'path' => PICTURE }) == false)
+check('switched off: nothing is painted or timed', !model.overlays.first.enabled? && UI.timers.empty?)
+
+reset_flight
+bare = Object.new
+check('a model with no overlays (an old SketchUp): arm answers false, no fault', FLIGHT.Na__ImageCarousel__CaptureFlight__Arm(bare) == false || FLIGHT.Na__ImageCarousel__CaptureFlight__State['faults'] <= 1)
+
+# ----------------------------------------------------------------------------- the stage report
+reset_flight
+check('stage: a good report is kept', FLIGHT.Na__ImageCarousel__CaptureFlight__StageReport('{"left":0.15,"top":0.07,"right":1,"bottom":0.95}') == true &&
+      FLIGHT.Na__ImageCarousel__CaptureFlight__State['stage'] == [0.15, 0.07, 1.0, 0.95])
+check('stage: rubbish is refused and the last good one stays', FLIGHT.Na__ImageCarousel__CaptureFlight__StageReport('not json') == false &&
+      FLIGHT.Na__ImageCarousel__CaptureFlight__StageReport('{"left":"a"}') == false &&
+      FLIGHT.Na__ImageCarousel__CaptureFlight__StageReport('{"left":0.5,"top":0.5,"right":0.51,"bottom":0.51}') == false &&
+      FLIGHT.Na__ImageCarousel__CaptureFlight__State['stage'] == [0.15, 0.07, 1.0, 0.95])
+check('stage: values are clamped to the page', FLIGHT.Na__ImageCarousel__CaptureFlight__StageReport({ 'left' => -1, 'top' => 0, 'right' => 3, 'bottom' => 1 }) == true &&
+      FLIGHT.Na__ImageCarousel__CaptureFlight__State['stage'] == [0.0, 0.0, 1.0, 1.0])
+
+# ----------------------------------------------------------------------------- the native card (a double: no real windows)
+check('native: not available off Windows', NATIVE.Na__ImageCarousel__CaptureFlightNative__Available? == false)
+check('native: every call answers quietly when unavailable', NATIVE.Na__ImageCarousel__CaptureFlightNative__ViewRect(100, 100).nil? &&
+      NATIVE.Na__ImageCarousel__CaptureFlightNative__DialogRect('x').nil? && NATIVE.Na__ImageCarousel__CaptureFlightNative__Place(0, 0, 1.0) == false &&
+      NATIVE.Na__ImageCarousel__CaptureFlightNative__Destroy == false && NATIVE.Na__ImageCarousel__CaptureFlightNative__Alive? == false)
+
+check('grab: off Windows the viewport\'s pixels are not taken (the store then renders)', NATIVE.Na__ImageCarousel__CaptureFlightNative__GrabView(2634, 1709).nil?)
+flat = ([10, 20, 30].pack('C3') * 100 + "\0\0") * 80                    # 100 x 80, rows padded by two bytes
+check('grab: a picture of one flat colour counts as not taken', NATIVE.na_flat_colour?(flat, 100, 80, 302) == true)
+marked = flat.dup
+marked[302 * 40 + 150, 3] = [200, 0, 0].pack('C3')
+check('grab: one different pixel on the sample grid and it is a picture', NATIVE.na_flat_colour?(marked, 100, 80, 302) == false)
+NATIVE.instance_variable_set(:@na_api, { FindWindowExW: :old }.freeze)
+NATIVE.instance_variable_set(:@na_failed, false)
+load FLIGHT_FILES[1]
+check('reload: functions bound by an older copy of the file are bound again', NATIVE.instance_variable_get(:@na_api).nil?)
+
+$native = { made: [], places: [], destroys: 0, make_ok: true }
+REAL = {}
+{ Na__ImageCarousel__CaptureFlightNative__Available?: -> { true },
+  Na__ImageCarousel__CaptureFlightNative__ViewRect: ->(w, h) { w.to_i == 2634 && h.to_i == 1709 ? [114, 327, 2748, 2036] : nil },
+  Na__ImageCarousel__CaptureFlightNative__DialogRect: ->(title) { $native[:title] = title; [-1750, 150, -450, 920] },
+  Na__ImageCarousel__CaptureFlightNative__Make: ->(_rep, w, h, band: 0, line: 0, ink: nil) { $native[:made] << [w, h, band, line, ink]; $native[:make_ok] },
+  Na__ImageCarousel__CaptureFlightNative__Place: ->(x, y, a) { $native[:places] << [x, y, a]; true },
+  Na__ImageCarousel__CaptureFlightNative__Destroy: -> { $native[:destroys] += 1; true } }.each do |name, body|
+  REAL[name] = NATIVE.method(name)
+  NATIVE.define_singleton_method(name, &body)
+end
+module Na__Noble3dModellingTools
+  module Na__ImageCarousel__DialogManager
+    NA_DIALOG_TITLE = 'Na Noble3d Tools : Image Viewer'.freeze unless const_defined?(:NA_DIALOG_TITLE)
+  end
+end
+
+reset_flight
+FLIGHT.Na__ImageCarousel__CaptureFlight__StageReport('{"left":0.1546,"top":0.074,"right":1,"bottom":0.9494}')
+model  = FakeModel.new
+view   = model.active_view
+dialog = FakeDialog.new
+FLIGHT.Na__ImageCarousel__CaptureFlight__Arm(model)
+check('native: launch answers true', FLIGHT.Na__ImageCarousel__CaptureFlight__Launch(dialog, model, { 'path' => PICTURE }) == true)
+check('native: the dialog is looked up by the viewer\'s title', $native[:title] == 'Na Noble3d Tools : Image Viewer')
+check('native: the card is made once, in device pixels (1.5 times the logical card)', $native[:made].length == 1 && $native[:made][0][0] == (doc['CaptureFlight__Card__Look']['Look__CardWidthPx'] * 1.5).round && $native[:made][0][2] == 8 && $native[:made][0][3] == 3, $native[:made])
+check('native: the plan says the native card flies', FLIGHT.Na__ImageCarousel__CaptureFlight__State['native'] == true)
+check('native: the page is told the card comes from its Right (SketchUp is on its Right)', dialog.called('Na__ImageViewer__CaptureFlight__Incoming')[0].include?('"from":"right"'))
+$clock += 0.3
+UI.fire
+check('native: no card on the desktop before lift-off', $native[:places].empty?)
+view.calls.clear
+fly_out(0.02)
+places = $native[:places]
+check('native: the card is moved on every tick of the flight', places.length >= 25, places.length)
+centre = [114 + 878.0 * 1.5, 327 + 569.5 * 1.5]
+check('native: it lifts off from the middle of the viewport, on the screen', near(places.first[0, 2], centre, 12.0), places.first)
+stage_x = -1750 + 1300 * (0.1546 + 1.0) / 2.0
+stage_y = 150 + 770 * (0.074 + 0.9494) / 2.0
+check('native: it arrives on the middle of the viewer\'s canvas', near(places.last[0, 2], [stage_x, stage_y], 30.0), [places.last, stage_x, stage_y])
+check('native: it fades as it lands', places.last[2] < 0.5 && places.first[2] == 1.0)
+check('native: the card is freed at the end', $native[:destroys] >= 1 && FLIGHT.Na__ImageCarousel__CaptureFlight__State['last']['moves'] == places.length)
+check('native: the viewport stops repainting part-way (no model redraws under the flight)', view.count(:invalidate) < places.length)
+check('native: the overlay is off and the texture released', !model.overlays.first.enabled? && view.calls.include?([:release_texture, 77]))
+check('native: the page landed once', dialog.called('Na__ImageViewer__CaptureFlight__Land').length == 1)
+
+reset_flight
+$native[:make_ok] = false
+$native[:places].clear
+model = FakeModel.new
+FLIGHT.Na__ImageCarousel__CaptureFlight__Arm(model)
+check('native card not made: the flight still starts', FLIGHT.Na__ImageCarousel__CaptureFlight__Launch(FakeDialog.new, model, { 'path' => PICTURE }) == true)
+check('native card not made: the overlay flies it, towards the viewer', FLIGHT.Na__ImageCarousel__CaptureFlight__State['native'] == false)
+fly_out
+check('native card not made: no card was placed, no fault', $native[:places].empty? && FLIGHT.Na__ImageCarousel__CaptureFlight__State['faults'].zero?)
+REAL.each { |name, body| NATIVE.define_singleton_method(name, body) }
+
+# ----------------------------------------------------------------------------- a second capture while the first is on the viewport
+reset_flight
+check('clear viewport: nothing to clear answers false', FLIGHT.Na__ImageCarousel__CaptureFlight__ClearViewport == false)
+model = FakeModel.new
+FLIGHT.Na__ImageCarousel__CaptureFlight__Arm(model)
+FLIGHT.Na__ImageCarousel__CaptureFlight__Launch(nil, model, { 'path' => PICTURE })
+model.active_view.calls.clear
+check('clear viewport: a flight on the viewport is ended', FLIGHT.Na__ImageCarousel__CaptureFlight__ClearViewport == true &&
+      FLIGHT.Na__ImageCarousel__CaptureFlight__State['phase'] == 'idle' && !model.overlays.first.enabled?)
+check('clear viewport: the view is repainted at once, so the next picture is clean', model.active_view.count(:refresh) == 1)
+check('clear viewport: the native file asks for it before taking pixels', NATIVE.na_clear_flight == false)
+FLIGHT.Na__ImageCarousel__CaptureFlight__Arm(model)
+check('clear viewport: asked through the native file, armed brackets go too', NATIVE.na_clear_flight == true && !model.overlays.first.enabled?)
+
+# ----------------------------------------------------------------------------- reset
+reset_flight
+model = FakeModel.new
+FLIGHT.Na__ImageCarousel__CaptureFlight__Arm(model)
+FLIGHT.Na__ImageCarousel__CaptureFlight__Launch(nil, model, { 'path' => PICTURE })
+check('reset (Reload Plugin Data): ends the flight and frees everything', FLIGHT.Na__ImageCarousel__CaptureFlight__Reset == true &&
+      FLIGHT.Na__ImageCarousel__CaptureFlight__State['phase'] == 'idle' && UI.timers.empty? && !model.overlays.first.enabled? &&
+      model.active_view.calls.include?([:release_texture, 77]))
+check('reset: twice is harmless', FLIGHT.Na__ImageCarousel__CaptureFlight__Reset == true)
+
+File.delete(PICTURE) if File.file?(PICTURE)
+puts "capture_flight: #{$passes} passed, #{$fails} failed"
+raise "#{$fails} capture flight checks failed" if $fails > 0

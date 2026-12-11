@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" stroke="#172b3a" stroke-width="60" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M84 326V264A88 88 0 0 1 172 176H234" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M790 176H852A88 88 0 0 1 940 264V326" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M940 698V760A88 88 0 0 1 852 848H790" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M234 848H172A88 88 0 0 1 84 760V698" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M512 248L671 340L671 524L512 616L353 524L353 340Z" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="353 340 512 432 671 340" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="512" y1="432" x2="512" y2="616" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M412 790Q462 678 512 790T612 790" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

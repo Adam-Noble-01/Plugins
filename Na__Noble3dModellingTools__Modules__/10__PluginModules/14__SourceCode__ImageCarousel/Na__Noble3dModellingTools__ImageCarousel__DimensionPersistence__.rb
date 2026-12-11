@@ -135,6 +135,35 @@ module Na__Noble3dModellingTools
             na_pending.clear
         end
 
+        # A deleted capture's dimensions go: the model's entry and anything
+        # held for the next Flush. The caller (CaptureStore's delete) holds the
+        # one undo operation; this opens none. True if anything went. The model
+        # is written first and the held entry dropped after, and nothing is
+        # rescued: a failed write raises, the delete aborts whole, and the
+        # unsaved dimensions are still held (contract 4.5, board post 7).
+        def self.Na__ImageCarousel__DimensionPersistence__Forget(model, key)
+            key = key.to_s
+            had = !model.nil? && na_differs?(model, key, nil)
+            na_write(model, key, nil) if had
+            held = !na_pending.delete(key).nil?
+            held || had
+        end
+
+        # A duplicated capture's dimensions: the model's entry under from_key
+        # written again under to_key, the twin of Forget. The caller
+        # (CaptureStore's duplicate) holds the one undo operation and has
+        # flushed every store first; this opens none and rescues nothing. True
+        # if anything was copied (contract 4.8).
+        def self.Na__ImageCarousel__DimensionPersistence__Copy(model, from_key, to_key)
+            return false if model.nil?
+
+            text = model.get_attribute(NA_DICTIONARY_NAME, from_key.to_s)
+            return false if text.nil?
+
+            na_write(model, to_key.to_s, text)
+            true
+        end
+
 # endregion -------------------------------------------------------------------
 
 # -----------------------------------------------------------------------------

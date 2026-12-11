@@ -186,6 +186,19 @@ check('with no folder, by its file', key_for(PHOTO, nil) == 'img_0001.jpg')
 check('moving the folder keeps the name', key_for('E:/Elsewhere/Photos/Front/IMG_0001.JPG', 'E:/Elsewhere/Photos') == key_for(PHOTO, ROOT))
 check('no path, no key', key_for('', ROOT).nil? && key_for(nil, ROOT).nil?)
 
+# A capture is keyed by A's helper, asked first (contract 4.1, board Post 6). A
+# double stands in for the capture store: a cache file named cap_<8 hex>__...
+module Na__Noble3dModellingTools
+  module Na__ImageCarousel__CaptureStore
+    def self.Na__ImageCarousel__CaptureStore__KeyForPath(path)
+      found = path.to_s.match(/(cap_[0-9a-f]{8})__/i)
+      found ? "capture:#{found[1].downcase}" : nil
+    end
+  end
+end
+check('a capture is keyed by the capture store, asked first', key_for('C:/Users/x/AppData/Captures/cap_3fa9c1d2__ViewportCapture__.png', ROOT) == 'capture:cap_3fa9c1d2')
+check('a photo is still keyed by its path', key_for(PHOTO, ROOT) == 'front/img_0001.jpg')
+
 # ----------------------------------------------------------------------------- queue, flush
 discard
 check('nothing is held to start with', !pending?)
@@ -199,11 +212,73 @@ check('the saved entry says what was written', f['saved'].length == 1 && f['save
 text = $model.get_attribute(DICT, 'front/img_0001.jpg')
 check('the model dictionary holds one JSON string for the photo', text.is_a?(String) && JSON.parse(text).is_a?(Hash))
 saved = JSON.parse(text)
-check('versioned, with the photo\'s name and size', saved['schema'] == 1 && saved['name'] == 'IMG_0001.JPG' && saved['w'] == 4032 && saved['h'] == 3024, saved.reject { |k, _| k == 'strokes' })
+check('versioned, with the photo\'s name and size', saved['schema'] == 2 && saved['name'] == 'IMG_0001.JPG' && saved['w'] == 4032 && saved['h'] == 3024, saved.reject { |k, _| k == 'strokes' })
 check('both strokes kept, in order', saved['strokes'].map { |s| s['k'] } == %w[hl pen])
 check('colour lower-cased', saved['strokes'][0]['c'] == '#ffe600')
 check('numbers rounded to 0.01 and whole ones kept short', saved['strokes'][0]['p'] == [1116, 312.25, 2916.5, 312.25] && saved['strokes'][1]['w'] == 13.25 && saved['strokes'][1]['p'] == [1216.12, 712.46, 1616, 612.9, 2016.5, 762.04], saved['strokes'])
 check('the string is valid UTF-8 JSON, one line', text.encoding.to_s == 'UTF-8' && !text.include?("\n"))
+
+# weights and pen types (IdeaSpace's looks, 11-Dec-2026)
+looks = [
+  { 'k' => 'pen', 'c' => '#172b3a', 'w' => 9.27, 'm' => 0.7, 't' => 'sketchy', 'p' => [1, 2, 3, 4] },
+  { 'k' => 'pen', 'c' => '#172b3a', 'w' => 9.27, 'm' => 2, 't' => 'technical', 'p' => [1, 2, 3, 4] },
+  { 'k' => 'hl',  'c' => '#ffee00', 'w' => 79.49, 'm' => 6, 't' => 'sketchy', 'p' => [1, 2, 3, 4] },
+  { 'k' => 'pen', 'c' => '#172b3a', 'w' => 9.27, 'm' => -1, 't' => 'calligraphy', 'p' => [1, 2, 3, 4] },
+  { 'k' => 'pen', 'c' => '#172b3a', 'w' => 9.27, 'm' => '0.7', 't' => ['sketchy'], 'p' => [1, 2, 3, 4] },
+  { 'k' => 'pen', 'c' => '#172b3a', 'w' => 9.27, 'm' => 1e9, 'p' => [1, 2, 3, 4] },
+  { 'k' => 'pen', 'c' => '#172b3a', 'w' => 9.27, 'm' => 0.354, 'p' => [1, 2, 3, 4] }
+]
+queue(payload(path: 'C:/Site/Photos/Looks.png', strokes: looks).to_json, ROOT)
+flush($model)
+back = JSON.parse($model.get_attribute(DICT, 'looks.png'))['strokes']
+check('a pen keeps its weight and type', back[0]['m'] == 0.7 && back[0]['t'] == 'sketchy' && back[1]['m'] == 2 && back[1]['t'] == 'technical', back[0..1])
+check('a highlighter keeps its weight and has no type', back[2]['m'] == 6 && !back[2].key?('t'), back[2])
+check('a weight below zero, as text or too heavy, and an unknown type are dropped', [3, 4, 5].all? { |i| !back[i].key?('m') && !back[i].key?('t') }, back[3..5])
+check('a weight is rounded to 0.01', back[6]['m'] == 0.35, back[6])
+check('a stroke with neither is kept as it came (Digital, the default weight)', saved['strokes'].none? { |s| s.key?('m') || s.key?('t') })
+queue(payload(path: 'C:/Site/Photos/Looks.png', strokes: []).to_json, ROOT)
+flush($model)
+
+# annotations (schema 2, 11-Dec-2026: IdeaSpace's leader)
+NOTE = { 'k' => 'an', 'c' => '#E15C3E', 'w' => 6.623, 'm' => 0.5, 'p' => [100.004, 200, 400.5, 120.25],
+         'tx' => "Cracked render\nabove the lintel", 'fs' => 4, 'e' => 'closed-arrow', 'es' => 2.5, 'ls' => 'dotted',
+         't' => 'technical', 'bx' => '#F2F4F5', 'bo' => 0.75, 'be' => 1.6 }
+notes = [
+  NOTE,
+  NOTE.merge('tx' => "Plain\r\nnote  \n\n", 'e' => 'spiral', 'es' => -1, 'ls' => 'wavy', 't' => 'sketchy', 'bx' => 'grey', 'bo' => 3, 'be' => 99),
+  NOTE.merge('tx' => "Tab\tand bell\a kept apart", 'bx' => '#ffffff', 'bo' => 0, 'be' => 0),
+  NOTE.merge('tx' => '   '),
+  NOTE.merge('tx' => 42),
+  NOTE.merge('m' => 0),
+  NOTE.merge('fs' => -4),
+  NOTE.merge('p' => [1, 2, 3, 4, 5, 6]),
+  NOTE.merge('p' => [1, 2]),
+  NOTE.merge('tx' => 'x' * 2500)
+]
+r = queue(payload(path: 'C:/Site/Photos/Notes.png', strokes: notes).to_json, ROOT)
+flush($model)
+written = $model.get_attribute(DICT, 'notes.png')
+back = written ? JSON.parse(written) : { 'strokes' => [] }
+kept = back['strokes'].length
+check('an annotation is accepted with the rest', r['ok'] && back['schema'] == 2 && kept == 4, [r, kept])
+an = Array.new(4) { |i| back['strokes'][i] || {} }   # <-- Notes dropped must fail the checks below, not stop them
+check('it keeps every setting, the colours lower-cased and the numbers rounded',
+      an[0] == { 'k' => 'an', 'c' => '#e15c3e', 'w' => 6.62, 'm' => 0.5, 'p' => [100, 200, 400.5, 120.25], 'tx' => "Cracked render\nabove the lintel",
+                 'fs' => 4, 'e' => 'closed-arrow', 'es' => 2.5, 'ls' => 'dotted', 't' => 'technical', 'bx' => '#f2f4f5', 'bo' => 0.75, 'be' => 1.6 }, an[0])
+check('an end, line or type that is not one takes the default, Windows line ends are kept as one, trailing space goes',
+      an[1]['e'] == 'circle' && an[1]['es'] == 2.5 && an[1]['ls'] == 'dashed' && !an[1].key?('t') && an[1]['tx'] == "Plain\nnote", an[1])
+check('a box colour that is not one means no box', !an[1].key?('bx') && !an[1].key?('bo') && !an[1].key?('be'), an[1])
+check('a tab stays, other control characters go; a clear box reads solid, no extend is Fit',
+      an[2]['tx'] == "Tab\tand bell kept apart" && an[2]['bx'] == '#ffffff' && an[2]['bo'] == 1 && !an[2].key?('be'), an[2])
+check('a long note is cut at 2000 characters', an[3]['tx'].to_s.length == 2000, an[3]['tx'].to_s.length)
+check('a note with no words, no weight, no text size or the wrong points is dropped', kept == 4)
+schema1 = JSON.generate('schema' => 1, 'w' => 4032, 'h' => 3024, 'strokes' => [{ 'k' => 'pen', 'c' => '#1b1f24', 'w' => 3, 'p' => [1, 2, 3, 4] }])
+$model.start_operation('x'); $model.set_attribute(DICT, 'old.png', schema1); $model.commit_operation
+old = load_for($model, ['C:/Site/Photos/Old.png'], ROOT)['C:/Site/Photos/Old.png']
+check('a schema 1 entry is read as ever', old && old['strokes'] == [{ 'k' => 'pen', 'c' => '#1b1f24', 'w' => 3, 'p' => [1, 2, 3, 4] }], old)
+queue(payload(path: 'C:/Site/Photos/Notes.png', strokes: []).to_json, ROOT)
+queue(payload(path: 'C:/Site/Photos/Old.png', strokes: []).to_json, ROOT)
+flush($model)
 
 # the same marks again: no write at all
 queue(payload.to_json, ROOT)
@@ -253,6 +328,21 @@ if File.file?(fixture)
   flush($model)
 else
   puts '  (no tests/out/markup_payload.json: run markup.ui.test.js first; skipped)'
+end
+note_fixture = File.join(OUT_DIR, 'markup_note_payload.json')
+if File.file?(note_fixture)
+  js_text = File.read(note_fixture)
+  js = JSON.parse(js_text)
+  r = queue(js_text, ROOT)
+  flush($model)
+  back = JSON.parse($model.get_attribute(DICT, key_for(js['path'], ROOT)))
+  check('the dialog\'s annotations are kept exactly as it sent them', r['ok'] && back['strokes'] == js['strokes'] && js['strokes'].any? { |s| s['k'] == 'an' }, [back['strokes'], js['strokes']])
+  entry = load_for($model, [js['path']], ROOT)[js['path']]
+  check('and read back as the dialog expects them', entry && entry['strokes'] == js['strokes'])
+  queue(js.merge('strokes' => []).to_json, ROOT)
+  flush($model)
+else
+  puts '  (no tests/out/markup_note_payload.json: run markup_annotation.ui.test.js first; skipped)'
 end
 
 # ----------------------------------------------------------------------------- refusals
@@ -314,7 +404,7 @@ queue(payload(strokes: []).to_json, ROOT)
 check('and so does a clearing held but not yet written', load_for($model, [PHOTO], ROOT).empty?)
 discard
 check('with nothing held the model\'s marks are back', load_for($model, [PHOTO], ROOT).keys == [PHOTO])
-$model.start_operation('x'); $model.set_attribute(DICT, 'front/bad.jpg', 'not json'); $model.set_attribute(DICT, 'front/future.jpg', JSON.generate('schema' => 2, 'w' => 10, 'h' => 10, 'strokes' => [{ 'k' => 'pen', 'c' => '#000', 'w' => 1, 'p' => [1, 1] }])); $model.set_attribute(DICT, 'front/empty.jpg', JSON.generate('schema' => 1, 'w' => 10, 'h' => 10, 'strokes' => [])); $model.commit_operation
+$model.start_operation('x'); $model.set_attribute(DICT, 'front/bad.jpg', 'not json'); $model.set_attribute(DICT, 'front/future.jpg', JSON.generate('schema' => 3, 'w' => 10, 'h' => 10, 'strokes' => [{ 'k' => 'pen', 'c' => '#000', 'w' => 1, 'p' => [1, 1] }])); $model.set_attribute(DICT, 'front/empty.jpg', JSON.generate('schema' => 1, 'w' => 10, 'h' => 10, 'strokes' => [])); $model.commit_operation
 check('hand-edited or newer-than-this entries are ignored, not raised on', load_for($model, ['C:/Site/Photos/Front/bad.jpg', 'C:/Site/Photos/Front/future.jpg', 'C:/Site/Photos/Front/empty.jpg'], ROOT).empty?)
 check('no model, no marks', load_for(nil, [PHOTO], ROOT) == {})
 check('a model with no dictionary, no marks', load_for(FakeModel.new, [PHOTO], ROOT) == {})
@@ -412,6 +502,89 @@ flush($model)
 File.delete(File.join(photos, 'Front', 'IMG_0001.JPG'), File.join(photos, 'Plain.png'))
 Dir.rmdir(File.join(photos, 'Front'))
 Dir.rmdir(photos)
+
+# ----------------------------------------------------------------------------- forget (contract 4.5, board Post 7)
+def forget(model, key) = MP.Na__ImageCarousel__MarkupPersistence__Forget(model, key)
+$model = FakeModel.new
+discard
+queue(payload(path: 'C:/Site/Photos/A.png').to_json, ROOT)
+queue(payload(path: 'C:/Site/Photos/B.png').to_json, ROOT)
+flush($model)
+queue(payload(path: 'C:/Site/Photos/A.png', strokes: [payload['strokes'][0]]).to_json, ROOT)    # unsaved, held
+ops = $model.operations.length
+$model.start_operation('Capture: Delete')
+gone = forget($model, 'A.png')
+$model.commit_operation
+check('forget: the marks go from the model', gone == true && $model.get_attribute(DICT, 'a.png').nil?)
+check('forget: the other image keeps its marks', !$model.get_attribute(DICT, 'b.png').nil?)
+check('forget: the marks held for it go too', !pending?)
+check('forget: opens no operation of its own', $model.operations.length == ops + 1 && $model.operations.last == 'Capture: Delete', $model.operations)
+$model.start_operation('Capture: Delete')
+check('forget: nothing to forget is false', forget($model, 'nope.png') == false && forget($model, '') == false && forget($model, nil) == false)
+check('forget: a capture key', (queue(payload(path: 'C:/Users/x/Captures/cap_3fa9c1d2__ViewportCapture__.png').to_json, ROOT)['key'] == 'capture:cap_3fa9c1d2') && forget($model, 'capture:cap_3fa9c1d2') == true && !pending?)
+forget($model, 'b.png')
+$model.commit_operation
+check('forget: the last key takes the dictionary', $model.dicts[DICT].nil?)
+check('forget: held marks alone count as something gone', (queue(payload(path: 'C:/Site/Photos/C.png').to_json, ROOT)['ok'] && forget(nil, 'c.png') == true && !pending?))
+
+# a failed write raises, so the caller's delete aborts whole, and what was held stays
+discard
+queue(payload(path: 'C:/Site/Photos/A.png').to_json, ROOT)
+flush($model)
+queue(payload(path: 'C:/Site/Photos/A.png', strokes: [payload['strokes'][0]]).to_json, ROOT)    # unsaved, held
+$model.start_operation('Capture: Delete')
+$model.fail_next_write = true
+raised = false
+begin
+  forget($model, 'a.png')
+rescue RuntimeError
+  raised = true
+end
+$model.abort_operation
+check('forget: a failed write raises to the caller', raised)
+check('forget: the entry is still in the model after the abort', !$model.get_attribute(DICT, 'a.png').nil?)
+check('forget: the held marks are still there', pending?)
+discard
+
+# ----------------------------------------------------------------------------- copy (contract 4.8, board Post 12)
+def copy(model, from, to) = MP.Na__ImageCarousel__MarkupPersistence__Copy(model, from, to)
+$model = FakeModel.new
+discard
+queue(payload(path: 'C:/Site/Photos/A.png').to_json, ROOT)
+flush($model)
+source = $model.get_attribute(DICT, 'a.png')
+ops = $model.operations.length
+$model.start_operation('Capture: Duplicate')
+done = copy($model, 'A.png', 'capture:cap_0000c0de')
+$model.commit_operation
+check('copy: the marks are written to the new key exactly', done == true && $model.get_attribute(DICT, 'capture:cap_0000c0de') == source, $model.get_attribute(DICT, 'capture:cap_0000c0de'))
+check('copy: the source is left as it was', $model.get_attribute(DICT, 'a.png') == source)
+check('copy: opens no operation of its own', $model.operations.length == ops + 1 && $model.operations.last == 'Capture: Duplicate', $model.operations)
+queue(payload(path: 'C:/Site/Photos/A.png', strokes: [payload['strokes'][0]]).to_json, ROOT)    # unsaved, held
+$model.start_operation('Capture: Duplicate')
+copy($model, 'a.png', 'capture:cap_0000c0df')
+$model.commit_operation
+held_copy = JSON.parse($model.get_attribute(DICT, 'capture:cap_0000c0df'))
+check('copy: marks still held are copied, not the model\'s older entry', held_copy['strokes'].length == 1, held_copy['strokes'].length)
+check('copy: and they stay held for the source', pending?)
+discard
+$model.start_operation('Capture: Duplicate')
+check('copy: nothing to copy is false', copy($model, 'nope.png', 'capture:cap_0000c0e0') == false && $model.get_attribute(DICT, 'capture:cap_0000c0e0').nil?)
+check('copy: no key, the same key or no model is false', copy($model, '', 'x.png') == false && copy($model, 'a.png', '') == false && copy($model, 'a.png', 'A.png') == false && copy(nil, 'a.png', 'b.png') == false)
+$model.set_attribute(DICT, 'future.png', JSON.generate('schema' => 3, 'w' => 10, 'h' => 10, 'strokes' => []))
+check('copy: an entry this store cannot read is not copied', copy($model, 'future.png', 'capture:cap_0000c0e1') == false && $model.get_attribute(DICT, 'capture:cap_0000c0e1').nil?)
+$model.commit_operation
+$model.start_operation('Capture: Duplicate')
+$model.fail_next_write = true
+raised = false
+begin
+  copy($model, 'a.png', 'capture:cap_0000c0e2')
+rescue RuntimeError
+  raised = true
+end
+$model.abort_operation
+check('copy: a failed write raises to the caller', raised && $model.get_attribute(DICT, 'capture:cap_0000c0e2').nil? && $model.get_attribute(DICT, 'a.png') == source)
+discard
 
 puts "\n#{$passes} passed, #{$fails} failed"
 raise 'ruby checks failed' if $fails > 0

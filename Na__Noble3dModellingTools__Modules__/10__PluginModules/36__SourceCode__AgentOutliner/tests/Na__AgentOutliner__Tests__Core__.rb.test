@@ -883,7 +883,7 @@ check('settings: a value equal to its default is not stored', !(user_file['setti
 _std, issues = AO::Na__ConfigStore.Na__Standards__Validate('prefixes' => [{ 'label' => 'Bad Label' }, { 'label' => 'OK__One' }, { 'label' => 'ok__one' }], 'flags' => [{ 'id' => 'Bad Id', 'label' => 'x' }])
 check('standards: bad labels, duplicates and bad flag ids are named', issues.length == 4)
 saved_std, issues = AO::Na__ConfigStore.Na__Standards__Save('prefixes' => prefixes + [{ 'label' => 'CAD__GroundFloorPlan', 'category' => 'CAD Plans', 'mode' => 'replace', 'colour' => '#123456', 'meaning' => 'The ground floor plan CAD.' }],
-                                                            'flags' => AO::Na__ConfigStore.Na__Standards__Flags, 'handoff' => { 'footer' => 'Answer in the thread.' })
+                                                            'flags' => AO::Na__ConfigStore.Na__Standards__Flags, 'handoff' => { 'footer' => 'Ids are persistent ids.' })
 check('standards: save adds a prefix', issues.empty? && saved_std['prefixes'].any? { |p| p['label'] == 'CAD__GroundFloorPlan' })
 written = File.read(AO::Na__ConfigStore.Na__Config__StandardsPath)
 check('standards: written in the aligned house layout, with a .bak', written.include?('"label"    : "CAD__GroundFloorPlan"') && File.exist?("#{AO::Na__ConfigStore.Na__Config__StandardsPath}.bak"))
@@ -1361,6 +1361,7 @@ model.selection.add(agent_box)
 done = CFA.Na__CopyForAgent__Run
 check('copy for agent: the selected object is copied with its id, type and the footer',
       done[:success] && copied.include?("id #{agent_box.persistent_id}]") && copied.include?('1 object for the agent') && copied.include?('Tag: ') && copied.end_with?(AO::Na__ConfigStore.Na__Standards__All.dig('handoff', 'footer').to_s))
+check('copy for agent: no thread, inbox or reply instructions (11-Dec-2026)', %w[Thread inbox reply agent_outliner].none? { |w| copied.include?(w) })
 check('copy for agent: the status bar says it was copied', Sketchup.status_text.to_s.include?('Copied 1 object'))
 menu_items = []
 fake_menu = Object.new

@@ -51,6 +51,7 @@ module Na__SketchUpNotepad
             Na__ViewAndShare
             Na__AgentCapture
             Na__LibraryAsset
+            Na__ImageLink
         ].freeze unless defined?(NA_SYSTEM_MODULES)                                  # <-- Order: utilities first, so a system's on_dialog_ready can use them
 
         NA_URL_ALLOWED = %r{\A(?:https?://|mailto:)}i unless defined?(NA_URL_ALLOWED)

@@ -247,13 +247,13 @@ async () => {
   await sleep(300);
   check('1.6 three thumbnails drawn from resolveUrl', thumbs.length === 3 && thumbs.every(t => t.complete && t.naturalWidth > 0), thumbs.map(t => [t.complete, t.naturalWidth]));
   check('1.7 summary: 3 pictures, 1 missing', /^3 pictures, .* · 1 missing$/.test(panel.querySelector('.Na__Notepad__Images__Summary').textContent), panel.querySelector('.Na__Notepad__Images__Summary').textContent);
-  check('1.8 nothing selected: Copy and Insert off; Remove Unused (1) on', btn('copy').disabled && btn('insert').disabled && !btn('remove').disabled && btn('remove').textContent === 'Remove Unused (1)');
+  check('1.8 nothing selected: Copy and Insert off; Remove Unused (1) on', btn('copy').disabled && btn('insert').disabled && !btn('remove').disabled && btn('remove').getAttribute('aria-label') === 'Remove Unused (1)');
 
   // 2. Selecting
   click(card('IMG_8b2d4e10'));
-  check('2.1 click picks one', sel().join() === 'IMG_8b2d4e10' && !btn('copy').disabled && btn('copy').textContent === 'Copy');
+  check('2.1 click picks one', sel().join() === 'IMG_8b2d4e10' && !btn('copy').disabled && btn('copy').getAttribute('aria-label') === 'Copy');
   click(card('IMG_1f00a7c3'), { ctrlKey: true });
-  check('2.2 Ctrl+click adds', sel().join() === 'IMG_8b2d4e10,IMG_1f00a7c3' && btn('copy').textContent === 'Copy 2');
+  check('2.2 Ctrl+click adds', sel().join() === 'IMG_8b2d4e10,IMG_1f00a7c3' && btn('copy').getAttribute('aria-label') === 'Copy 2' && btn('copy').querySelector('.na-notepad__button-count').textContent === '2');
   click(card('IMG_1f00a7c3'), { ctrlKey: true });
   check('2.3 Ctrl+click again drops', sel().join() === 'IMG_8b2d4e10');
   click(card('IMG_8b2d4e10'));
@@ -266,7 +266,7 @@ async () => {
   const grid = panel.querySelector('.Na__Notepad__Images__Grid');
   grid.focus();
   grid.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true, cancelable: true }));
-  check('2.7 Ctrl+A picks every picture it can copy', sel().length === 3 && btn('select-all').textContent === 'Select None');
+  check('2.7 Ctrl+A picks every picture it can copy', sel().length === 3 && btn('select-all').getAttribute('aria-label') === 'Select None' && btn('select-all').querySelector('.na-notepad__button-label').textContent === 'Select None');
   grid.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   check('2.8 Esc picks none', sel().length === 0);
   btn('select-all').click();
@@ -306,7 +306,7 @@ async () => {
   E.setText('Only ![](nbimg:IMG_8b2d4e10) now');
   document.querySelector('[data-na-tab="images"]').click();
   await sleep(450);
-  check('5.1 two unused now', btn('remove').textContent === 'Remove Unused (2)', btn('remove').textContent);
+  check('5.1 two unused now', btn('remove').getAttribute('aria-label') === 'Remove Unused (2)' && btn('remove').querySelector('.na-notepad__button-count').textContent === '2', btn('remove').getAttribute('aria-label'));
   btn('remove').click();
   const confirm = panel.querySelector('.Na__Notepad__Images__Confirm');
   check('5.2 confirm strip, nothing sent yet', !confirm.hidden && /Remove the 2 pictures/.test(confirm.textContent) && !stub.calls.some(c => c.name === 'RemoveUnused'), confirm.textContent);

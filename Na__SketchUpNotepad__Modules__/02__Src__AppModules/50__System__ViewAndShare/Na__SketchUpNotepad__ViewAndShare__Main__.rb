@@ -108,10 +108,11 @@ module Na__SketchUpNotepad
             text   = payload['text'].to_s
             images = Array(payload['images'])
             if text.strip.empty? && images.empty?
-                return na_send_status('copyAll', 'Nothing to copy: the note is empty.', 'error', false)
+                return na_send_status('copyAll', 'Nothing to copy: the note is empty.', 'error', false, title: 'Nothing to copy', detail: 'The note is empty.')
             end
             unless na_clipboard_ready?
-                return na_send_status('copyAll', 'The clipboard system (Image Store) is not loaded: reload the plugin.', 'error', false)
+                return na_send_status('copyAll', 'The clipboard system (Image Store) is not loaded: reload the plugin.', 'error', false,
+                                      detail: 'The clipboard system is not loaded: reload the plugin.')
             end
 
             steps   = []
@@ -129,7 +130,8 @@ module Na__SketchUpNotepad
             steps << { kind: :text, text: text }
 
             token = (@na_copy_token += 1)
-            na_send_status('copyAll', "Copying #{steps.length - 1} image(s) then the text...", 'info', true)
+            na_send_status('copyAll', "Copying #{steps.length - 1} image(s) then the text...", 'info', true,
+                           detail: "#{steps.length - 1} image(s), then the text.")
 
             # IMAGES' Na__Clipboard calls the block once: later from its timer,
             # or at once when it refuses the job (a missing file, no steps).
@@ -148,10 +150,13 @@ module Na__SketchUpNotepad
             unless ok
                 done  = result[:steps_done].to_i
                 total = result[:steps_total].to_i
-                return na_send_status('copyAll', "Copy All failed after #{done} of #{total} items: #{result[:message]}", 'error', false)
+                return na_send_status('copyAll', "Copy All failed after #{done} of #{total} items: #{result[:message]}", 'error', false,
+                                      detail: "Stopped after #{done} of #{total} items. #{na_clipboard_reason(result[:message])}")
             end
             clean = missing.empty? && history != :off
-            na_send_status('copyAll', na_copy_all_message(image_count, missing, history), clean ? 'info' : 'error', false)
+            na_send_status('copyAll', na_copy_all_message(image_count, missing, history), clean ? 'info' : 'error', false,
+                           title: clean ? 'Copied' : 'Copied, with a warning',
+                           detail: clean ? "#{image_count} image(s) then the text. Press Win+V to paste them in order." : na_copy_all_message(image_count, missing, history))
         end
         # ---------------------------------------------------------------
 
@@ -199,14 +204,15 @@ module Na__SketchUpNotepad
         # ------------------------------------------------------------
         def self.na_bake_pdf(payload)
             if @na_bake_job
-                return na_send_status('pdf', 'A bake is already running: wait for it to finish.', 'info', true)
+                return na_send_status('pdf', 'A bake is already running: wait for it to finish.', 'info', true, detail: 'One is already running: wait for it to finish.')
             end
             body = payload['bodyHtml'].to_s
-            return na_send_status('pdf', 'Nothing to bake: the note is empty.', 'error', false) if body.strip.empty?
+            return na_send_status('pdf', 'Nothing to bake: the note is empty.', 'error', false, title: 'Nothing to bake', detail: 'The note is empty.') if body.strip.empty?
 
             edge = na_find_edge
             unless edge
-                return na_send_status('pdf', 'Bake to PDF needs Microsoft Edge, and msedge.exe was not found on this PC.', 'error', false)
+                return na_send_status('pdf', 'Bake to PDF needs Microsoft Edge, and msedge.exe was not found on this PC.', 'error', false,
+                                      detail: 'It needs Microsoft Edge, and msedge.exe was not found on this PC.')
             end
 
             folder = na_pdf_cache_dir
@@ -245,7 +251,7 @@ module Na__SketchUpNotepad
                 raise
             end
             @na_bake_job = { pid: pid, started: Time.now, html: html_path, pdf: pdf_path, log: log_path, profile: profile }
-            na_send_status('pdf', 'Baking the PDF with Microsoft Edge...', 'info', true)
+            na_send_status('pdf', 'Baking the PDF with Microsoft Edge...', 'info', true, detail: 'Microsoft Edge is printing the note.')
 
             @na_bake_job[:timer] = UI.start_timer(NA_SHARE_POLL_S, true) { na_poll_bake }
         end
@@ -292,7 +298,7 @@ module Na__SketchUpNotepad
                 said   = said[-600..] || said
                 code   = job[:exit_code].nil? ? nil : "Edge exit code #{job[:exit_code]}."
                 detail = [reason, code, said.empty? ? 'Edge exited without writing a PDF.' : "Edge said: #{said}"].compact.join(' ')
-                na_send_status('pdf', "Bake to PDF failed. #{detail}", 'error', false)
+                na_send_status('pdf', "Bake to PDF failed. #{detail}", 'error', false, detail: detail)
                 puts "[Na__SketchUpNotepad] Bake to PDF failed: #{detail} (HTML kept: #{job[:html]})"
                 puts "[Na__SketchUpNotepad] Edge's full log:\n#{log}" unless log.empty? || log == said
             end
@@ -304,19 +310,23 @@ module Na__SketchUpNotepad
         def self.na_copy_pdf_path(path)
             puts "[Na__SketchUpNotepad] PDF baked: #{path}"
             unless na_clipboard_ready?
-                return na_send_status('pdf', "PDF baked (path NOT copied, the clipboard system is not loaded): #{path}", 'error', false, path)
+                return na_send_status('pdf', "PDF baked (path NOT copied, the clipboard system is not loaded): #{path}", 'error', false, path,
+                                      title: 'PDF baked, path not copied', detail: 'The clipboard system is not loaded.')
             end
-            na_send_status('pdf', "PDF baked, copying its path: #{path}", 'info', true, path)
+            na_send_status('pdf', "PDF baked, copying its path: #{path}", 'info', true, path, title: 'PDF baked', detail: 'Copying its path...')
             Na__SketchUpNotepad::Na__Clipboard.set_text(path) do |result|
                 result ||= {}
                 if result[:ok] == true
-                    na_send_status('pdf', "PDF baked, path copied: #{path}", 'info', false, path)
+                    na_send_status('pdf', "PDF baked, path copied: #{path}", 'info', false, path, title: 'PDF baked', detail: 'Its path is on the clipboard.')
                 else
-                    na_send_status('pdf', "PDF baked, but the path was NOT copied (#{result[:message]}): #{path}", 'error', false, path)
+                    na_send_status('pdf', "PDF baked, but the path was NOT copied (#{result[:message]}): #{path}", 'error', false, path,
+                                   title: 'PDF baked, path not copied', detail: na_clipboard_reason(result[:message]))
                 end
             end
         rescue StandardError => e
-            na_report_error('pdf', "PDF baked, but the path was NOT copied (#{e.message}): #{path}", e)
+            puts "[Na__SketchUpNotepad] PDF baked, but the path was NOT copied (#{e.message}): #{path}"
+            na_send_status('pdf', "PDF baked, but the path was NOT copied (#{e.message}): #{path}", 'error', false, path,
+                           title: 'PDF baked, path not copied', detail: na_clipboard_reason(e.message))
         end
         # ---------------------------------------------------------------
 
@@ -493,10 +503,25 @@ module Na__SketchUpNotepad
         # FUNCTION | Status to the Page: { action, message, kind, busy, path }
         # ------------------------------------------------------------
         # Through CORE's one road to the page (false unless open and ready).
-        def self.na_send_status(action, message, kind, busy, path = nil)
+        # title, detail: the toast's words (1.0.8); without them the page uses
+        # its own title for the action and the message.
+        def self.na_send_status(action, message, kind, busy, path = nil, title: nil, detail: nil)
             data = { action: action, message: message.to_s, kind: kind, busy: busy ? true : false }
-            data[:path] = path if path
+            data[:path]   = path          if path
+            data[:title]  = title.to_s    if title
+            data[:detail] = detail.to_s   if detail
             Na__SketchUpNotepad::Na__DialogManager.Na__Dialog__CallJs('Na__Notepad.Share.onStatus', data)
+        end
+
+        # The clipboard runner's reason in plain words: Windows' "Requested
+        # Clipboard operation did not succeed" means another app held it open
+        # (Topham bake, 11-Dec-2026).
+        def self.na_clipboard_reason(message)
+            text = message.to_s.strip
+            return 'Another app was holding the clipboard. Try again in a moment.' if text =~ /Requested Clipboard operation did not succeed|OpenClipboard|CLIPBRD_E/i
+            return 'The clipboard did not answer.' if text.empty?
+
+            text.length > 160 ? "#{text[0, 157]}..." : text
         end
         # ---------------------------------------------------------------
 

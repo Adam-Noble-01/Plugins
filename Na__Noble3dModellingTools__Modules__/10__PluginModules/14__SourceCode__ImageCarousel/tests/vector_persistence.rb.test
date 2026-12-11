@@ -1,0 +1,399 @@
+# Image Viewer Vector tool: what is kept in the model, in SketchUp's own bundled
+# Ruby (no SketchUp model needed: a model double stands in, and refuses any
+# write made outside an undo operation).
+#
+# Run: python tests/run_ruby_checks.py tests/vector_persistence.rb.test
+# NA_VECTOR_RB (environment) points the test at another copy of the module:
+# tests/vector_planted_faults.py uses it to prove each check catches its fault.
+Encoding.const_set(:UTF_8, Encoding.find('UTF-8')) unless Encoding.const_defined?(:UTF_8)
+Encoding.default_external = Encoding.find('UTF-8')
+require 'json'
+
+MODULE_DIR = File.expand_path('..', __dir__)
+MODULE_RB  = ENV['NA_VECTOR_RB'].to_s.empty? ? File.join(MODULE_DIR, 'Na__Noble3dModellingTools__ImageCarousel__VectorPersistence__.rb') : ENV['NA_VECTOR_RB']
+
+$passes = 0
+$fails = 0
+def check(name, cond, detail = nil)
+  if cond
+    $passes += 1
+  else
+    $fails += 1
+    puts "FAIL  #{name}#{detail ? '  ' + detail.inspect : ''}"
+  end
+end
+
+# ----------------------------------------------------------------------------- doubles
+class FakeDictionary
+  attr_reader :name, :h
+  def initialize(model, name = nil); @model = model; @name = name; @h = {}; end
+  def [](k); @h[k]; end
+  def []=(k, v); @model.guard!; @h[k] = v; end
+  def delete_key(k); @model.guard!; @h.delete(k); end
+  def key?(k); @h.key?(k); end
+  def length; @h.length; end
+  def keys; @h.keys; end
+end
+
+class FakeDictionaries
+  def initialize(model); @model = model; end
+  def delete(name); @model.guard!; @model.dicts.delete(name); end
+  def each(&block); @model.dicts.values.each(&block); end
+end
+
+class FakeModel
+  attr_reader :dicts, :operations, :aborted
+  attr_accessor :fail_next_write
+  def initialize; @dicts = {}; @operations = []; @open = nil; @aborted = 0; @fail_next_write = false; end
+  def guard!
+    raise 'write outside an undo operation' unless @open
+    return unless @fail_next_write
+
+    @fail_next_write = false
+    raise 'disk full'
+  end
+  def start_operation(name, _disable_ui = false, *)
+    raise 'operations cannot be nested' if @open
+
+    @open = name
+    @before = @dicts.map { |n, d| [n, d.h.dup] }
+    true
+  end
+  # Edit > Undo of the last committed step: the dictionaries go back as they were before it.
+  def undo!
+    @dicts = {}
+    @before.each { |n, h| d = (@dicts[n] = FakeDictionary.new(self, n)); h.each { |k, v| d.h[k] = v } }
+    true
+  end
+  def commit_operation; raise 'no operation open' unless @open; @operations << @open; @open = nil; true; end
+  def abort_operation
+    raise 'abort_operation with no operation open would undo the user\'s last step' unless @open
+
+    @open = nil
+    @aborted += 1
+    true
+  end
+  def set_attribute(dict, key, value); guard!; (@dicts[dict] ||= FakeDictionary.new(self, dict))[key] = value; end
+  def get_attribute(dict, key, default = nil); d = @dicts[dict]; d && d.key?(key) ? d[key] : default; end
+  def attribute_dictionary(name, create = false)
+    @dicts[name] = FakeDictionary.new(self, name) if create && !@dicts[name]
+    @dicts[name]
+  end
+  def attribute_dictionaries; @dicts.empty? ? nil : FakeDictionaries.new(self); end
+end
+
+class FakeDialog
+  attr_reader :scripts
+  def initialize; @scripts = []; end
+  def execute_script(s); @scripts << s; end
+  def calls(fn); @scripts.map { |s| s[/#{fn}\((\{.*\})\);\z/, 1] }.compact.map { |j| JSON.parse(j) }; end
+end
+
+$stdout_saved = $stdout
+def quiet
+  $stdout = File.open(File::NULL, 'w')
+  yield
+ensure
+  $stdout = $stdout_saved
+end
+
+begin
+  RubyVM::InstructionSequence.compile_file(MODULE_RB)
+  check('compiles', true)
+rescue SyntaxError => e
+  check('compiles', false, e.message)
+end
+load MODULE_RB
+
+VP   = Na__Noble3dModellingTools::Na__ImageCarousel__VectorPersistence
+DICT = 'Na__Noble3dModellingTools__ImageCarousel__Vector'
+ROOT = 'C:/Jobs/Smith/Photos'
+
+def poly(c = '#e15c3e', a = 0.25, pts = [10, 10, 200.123, 10, 200, 150])
+  { 'k' => 'pg', 'c' => c, 'a' => a, 'w' => 3.2, 'p' => pts }
+end
+def payload(path, polys, w = 4032, h = 3024)
+  JSON.generate({ 'path' => path, 'w' => w, 'h' => h, 'polygons' => polys })
+end
+def fresh
+  VP.Na__ImageCarousel__VectorPersistence__DiscardPending
+  $model = FakeModel.new
+end
+
+def forget_safely(model, key)
+  VP.Na__ImageCarousel__VectorPersistence__Forget(model, key)
+rescue => e
+  puts "FAIL  forget raised: #{e.message}"
+  $fails += 1
+  :raised
+end
+
+# ----------------------------------------------------------------------------- 1. keys
+check('key: path below the root, lower case', VP.Na__ImageCarousel__VectorPersistence__KeyForPath('C:\\Jobs\\Smith\\Photos\\Front\\IMG_01.JPG', ROOT) == 'front/img_01.jpg')
+check('key: root matched case-blind', VP.Na__ImageCarousel__VectorPersistence__KeyForPath('c:/jobs/smith/photos/a.png', ROOT) == 'a.png')
+check('key: outside the root is the file name', VP.Na__ImageCarousel__VectorPersistence__KeyForPath('D:/Else/B.png', ROOT) == 'b.png')
+check('key: no path, no key', VP.Na__ImageCarousel__VectorPersistence__KeyForPath('  ', ROOT).nil?)
+
+# a viewport capture: the capture store's frozen key is asked first (contract 4.1)
+CAPTURE_RB = File.join(MODULE_DIR, 'Na__Noble3dModellingTools__ImageCarousel__CaptureStore__.rb')
+if File.exist?(CAPTURE_RB)
+  check('capture: photos work before the store loads', VP.Na__ImageCarousel__VectorPersistence__KeyForPath("#{ROOT}/a.png", ROOT) == 'a.png')
+  load CAPTURE_RB
+  cap = 'C:/Users/x/AppData/Local/Cache/01__AppCache__ViewportCaptures/CAP_3fa9c1d2__ViewportCapture__.png'
+  check('capture: cache file takes the capture key', VP.Na__ImageCarousel__VectorPersistence__KeyForPath(cap, ROOT) == 'capture:cap_3fa9c1d2', VP.Na__ImageCarousel__VectorPersistence__KeyForPath(cap, ROOT))
+  check('capture: a key passes through', VP.Na__ImageCarousel__VectorPersistence__KeyForPath('capture:cap_3fa9c1d2', ROOT) == 'capture:cap_3fa9c1d2')
+  check('capture: a photo is still a photo', VP.Na__ImageCarousel__VectorPersistence__KeyForPath("#{ROOT}/Front/CAP_3fa9c1d2__ViewportCapture__.png", ROOT) == 'front/cap_3fa9c1d2__viewportcapture__.png')
+  fresh
+  VP.Na__ImageCarousel__VectorPersistence__Queue(payload(cap, [poly]), ROOT)
+  VP.Na__ImageCarousel__VectorPersistence__Flush($model)
+  check('capture: kept under its key', !$model.get_attribute(DICT, 'capture:cap_3fa9c1d2').nil?)
+  check('capture: loaded by its path', VP.Na__ImageCarousel__VectorPersistence__LoadForPaths($model, [cap], ROOT).key?(cap))
+  $model.start_operation('Capture: Delete')
+  check('capture: forgotten by its key', forget_safely($model, 'capture:cap_3fa9c1d2') == true && $model.dicts[DICT].nil?)
+  $model.commit_operation
+
+  # an undone delete gives the polygons back to the page (board post 10)
+  $model.undo!
+  back = VP.Na__ImageCarousel__VectorPersistence__LoadForPaths($model, [cap], ROOT)
+  check('capture: an undone delete loads its polygons again', back.key?(cap) && back[cap]['polygons'].length == 1, back.keys)
+
+  # A's dead-key guard reads a polygon payload's path (board post 10)
+  DIALOG_RB = File.join(MODULE_DIR, 'Na__Noble3dModellingTools__ImageCarousel__CaptureDialog__.rb')
+  if File.exist?(DIALOG_RB) && (begin; quiet { load DIALOG_RB }; true; rescue StandardError, LoadError => e; puts "note: CaptureDialog did not load (#{e.message}); guard checks skipped"; false; end)
+    cd   = Na__Noble3dModellingTools::Na__ImageCarousel__CaptureDialog
+    text = payload(cap, [poly])
+    gone = ->(m, p) { cd.Na__ImageCarousel__CaptureDialog__ForGoneCapture?(m, p) }
+    store_dict = 'CAP_3fa9c1d2__Na__Noble3dModellingTools__ImageCarousel__CaptureData'
+    empty = FakeModel.new
+    check('guard: polygons for a capture the model no longer holds are refused', gone.call(empty, text) == true)
+    held = FakeModel.new
+    held.start_operation('seed'); held.set_attribute(store_dict, 'id', 'CAP_3fa9c1d2'); held.commit_operation
+    ids = Na__Noble3dModellingTools::Na__ImageCarousel__CaptureStore.Na__ImageCarousel__CaptureStore__IdsInModel(held)
+    if ids.include?('CAP_3fa9c1d2')
+      check('guard: polygons for a capture the model holds go through', gone.call(held, text) == false)
+    else
+      puts "note: the capture store's dictionary name is not #{store_dict}; held-capture guard check skipped"
+    end
+    check('guard: polygons for a photo go through', gone.call(empty, payload("#{ROOT}/a.png", [poly])) == false)
+  end
+
+  # the dialog's vector_save asks the guard before anything else (read from the DialogManager beside the module)
+  dm = File.join(File.dirname(MODULE_RB), 'Na__Noble3dModellingTools__ImageCarousel__DialogManager__.rb')
+  if File.file?(dm)
+    block = File.read(dm)[/add_action_callback\('vector_save'\) do \|_ctx, payload\|\n(.*?)\n/, 1].to_s.strip
+    check('guard: the first line of vector_save is the dead-key guard', block.start_with?('next if na_capture_gone?(payload)'), block)
+  end
+else
+  puts 'note: CaptureStore not there yet; capture key checks skipped'
+end
+
+# ----------------------------------------------------------------------------- 2. queue and flush
+fresh
+r = VP.Na__ImageCarousel__VectorPersistence__Queue(payload("#{ROOT}/a.png", [poly, poly('#2F6FD0', 0.5)]), ROOT)
+check('queue: ok', r['ok'] && r['key'] == 'a.png' && r['polygons'] == 2, r)
+check('queue: nothing written yet', $model.dicts.empty?)
+f = VP.Na__ImageCarousel__VectorPersistence__Flush($model)
+check('flush: ok and written', f['ok'] && f['saved'].length == 1 && f['saved'][0]['written'], f)
+check('flush: one undo step, named', $model.operations == ['Image Viewer: Polygons'], $model.operations)
+saved = JSON.parse($model.get_attribute(DICT, 'a.png'))
+check('saved: schema, name, size', saved['schema'] == 1 && saved['name'] == 'a.png' && saved['w'] == 4032 && saved['h'] == 3024, saved)
+check('saved: two polygons', saved['polygons'].length == 2)
+check('saved: colour lower case', saved['polygons'][1]['c'] == '#2f6fd0', saved['polygons'][1])
+check('saved: opacity kept', saved['polygons'][0]['a'] == 0.25 && saved['polygons'][1]['a'] == 0.5)
+check('saved: corners to 0.01, whole numbers short', saved['polygons'][0]['p'] == [10, 10, 200.12, 10, 200, 150], saved['polygons'][0]['p'])
+check('flush: nothing held after', !VP.Na__ImageCarousel__VectorPersistence__HasPending)
+
+# the same again writes nothing (no empty undo step)
+VP.Na__ImageCarousel__VectorPersistence__Queue(payload("#{ROOT}/a.png", [poly, poly('#2F6FD0', 0.5)]), ROOT)
+f = VP.Na__ImageCarousel__VectorPersistence__Flush($model)
+check('flush: unchanged writes nothing', f['ok'] && !f['saved'][0]['written'] && $model.operations.length == 1, $model.operations)
+
+# several images in one undo step
+VP.Na__ImageCarousel__VectorPersistence__Queue(payload("#{ROOT}/b.png", [poly]), ROOT)
+VP.Na__ImageCarousel__VectorPersistence__Queue(payload("#{ROOT}/c.png", [poly]), ROOT)
+VP.Na__ImageCarousel__VectorPersistence__Flush($model)
+check('flush: two images, one step', $model.operations.length == 2 && $model.get_attribute(DICT, 'b.png') && $model.get_attribute(DICT, 'c.png'))
+
+# ----------------------------------------------------------------------------- 3. empty removes the key, then the dictionary
+fresh
+VP.Na__ImageCarousel__VectorPersistence__Queue(payload("#{ROOT}/a.png", [poly]), ROOT)
+VP.Na__ImageCarousel__VectorPersistence__Flush($model)
+VP.Na__ImageCarousel__VectorPersistence__Queue(payload("#{ROOT}/a.png", []), ROOT)
+VP.Na__ImageCarousel__VectorPersistence__Flush($model)
+check('empty: key and dictionary gone', $model.dicts[DICT].nil?, $model.dicts.keys)
+
+# ----------------------------------------------------------------------------- 4. nothing from the dialog is trusted
+fresh
+bad = [
+  { 'k' => 'pen', 'c' => '#ff0000', 'a' => 0.25, 'w' => 2, 'p' => [0, 0, 1, 1, 2, 2] },   # not a polygon
+  poly('#e15c3e', 0.25, [0, 0, 5, 5]),                                                     # two corners
+  poly('#e15c3e', 0.25, [0, 0, 5, 5, 9]),                                                  # odd count
+  poly('#e15c3e', 0.25, [0, 0, 5, 'x', 9, 9]),                                             # not a number
+  poly('#e15c3e', 0.25, [0, 0, 5, Float::INFINITY, 9, 9]),                                 # not finite
+  'nope'
+]
+r = VP.Na__ImageCarousel__VectorPersistence__Queue({ 'path' => "#{ROOT}/a.png", 'w' => 100, 'h' => 100, 'polygons' => bad + [poly('red', 7)] }, ROOT)
+check('trust: bad polygons dropped, the good one kept', r['ok'] && r['polygons'] == 1, r)
+VP.Na__ImageCarousel__VectorPersistence__Flush($model)
+kept = JSON.parse($model.get_attribute(DICT, 'a.png'))['polygons'][0]
+check('trust: bad colour becomes the default', kept['c'] == '#e15c3e', kept)
+check('trust: bad opacity becomes 25%', kept['a'] == 0.25, kept)
+quiet do
+  r = VP.Na__ImageCarousel__VectorPersistence__Queue('{not json', ROOT)
+  check('trust: not JSON refused', !r['ok'])
+  r = VP.Na__ImageCarousel__VectorPersistence__Queue(payload("#{ROOT}/a.png", [poly], 0, 10), ROOT)
+  check('trust: no image size refused', !r['ok'] && r['error'] =~ /size/, r)
+  r = VP.Na__ImageCarousel__VectorPersistence__Queue(payload("#{ROOT}/a.png", Array.new(2001) { poly }), ROOT)
+  check('trust: too many polygons refused', !r['ok'], r)
+  r = VP.Na__ImageCarousel__VectorPersistence__Queue(payload("#{ROOT}/a.png", [poly('#e15c3e', 0.25, Array.new(4002, 1))]), ROOT)
+  check('trust: too many corners refused', !r['ok'], r)
+  r = VP.Na__ImageCarousel__VectorPersistence__Queue(payload('', [poly]), ROOT)
+  check('trust: no path refused', !r['ok'], r)
+end
+
+# ----------------------------------------------------------------------------- 5. a failed write keeps everything held, aborts only its own step
+fresh
+VP.Na__ImageCarousel__VectorPersistence__Queue(payload("#{ROOT}/a.png", [poly]), ROOT)
+$model.fail_next_write = true
+f = nil
+quiet { f = VP.Na__ImageCarousel__VectorPersistence__Flush($model) }
+check('failure: reported', !f['ok'], f)
+check('failure: own step aborted', $model.aborted == 1)
+check('failure: still held', VP.Na__ImageCarousel__VectorPersistence__HasPending)
+f = VP.Na__ImageCarousel__VectorPersistence__Flush($model)
+check('failure: the retry writes', f['ok'] && $model.get_attribute(DICT, 'a.png'))
+check('flush: no model', !VP.Na__ImageCarousel__VectorPersistence__Queue(payload("#{ROOT}/z.png", [poly]), ROOT).nil? && !VP.Na__ImageCarousel__VectorPersistence__Flush(nil)['ok'])
+VP.Na__ImageCarousel__VectorPersistence__DiscardPending
+
+# ----------------------------------------------------------------------------- 6. load
+fresh
+VP.Na__ImageCarousel__VectorPersistence__Queue(payload("#{ROOT}/a.png", [poly]), ROOT)
+VP.Na__ImageCarousel__VectorPersistence__Flush($model)
+VP.Na__ImageCarousel__VectorPersistence__Queue(payload("#{ROOT}/b.png", [poly('#2f9e44')]), ROOT)   # held, not written
+m = VP.Na__ImageCarousel__VectorPersistence__LoadForPaths($model, ["#{ROOT}/a.png", "#{ROOT}/b.png", "#{ROOT}/none.png"], ROOT)
+check('load: by the path asked', m.keys.sort == ["#{ROOT}/a.png", "#{ROOT}/b.png"], m.keys)
+check('load: size and polygons', m["#{ROOT}/a.png"]['w'] == 4032 && m["#{ROOT}/a.png"]['polygons'].length == 1)
+check('load: held wins over the model', m["#{ROOT}/b.png"]['polygons'][0]['c'] == '#2f9e44')
+$model.operations.clear
+$model.instance_variable_set(:@open, 'x')
+$model.set_attribute(DICT, 'junk.png', '{"schema":1,"w":10,"h":10,"polygons":[{"k":"pg","c":"#000000","a":0.5,"w":1,"p":[1,2]}]}')
+$model.set_attribute(DICT, 'future.png', '{"schema":9,"w":10,"h":10,"polygons":[]}')
+$model.set_attribute(DICT, 'broken.png', '{nope')
+$model.instance_variable_set(:@open, nil)
+m = VP.Na__ImageCarousel__VectorPersistence__LoadForPaths($model, %w[junk.png future.png broken.png].map { |n| "#{ROOT}/#{n}" }, ROOT)
+check('load: bad entries come back as nothing', m.empty?, m)
+VP.Na__ImageCarousel__VectorPersistence__DiscardPending
+
+# ----------------------------------------------------------------------------- 7. forget (contract 4.5)
+fresh
+VP.Na__ImageCarousel__VectorPersistence__Queue(payload("#{ROOT}/a.png", [poly]), ROOT)
+VP.Na__ImageCarousel__VectorPersistence__Queue(payload("#{ROOT}/b.png", [poly]), ROOT)
+VP.Na__ImageCarousel__VectorPersistence__Flush($model)
+VP.Na__ImageCarousel__VectorPersistence__Queue(payload("#{ROOT}/a.png", [poly, poly]), ROOT)    # held after
+ops = $model.operations.length
+$model.start_operation('Capture: Delete')
+gone = forget_safely($model, 'A.png') == true
+$model.commit_operation
+check('forget: removed', gone && $model.get_attribute(DICT, 'a.png').nil?)
+check('forget: the other image stays', !$model.get_attribute(DICT, 'b.png').nil?)
+check('forget: held polygons dropped too', !VP.Na__ImageCarousel__VectorPersistence__HasPending)
+check('forget: opens no operation of its own', $model.operations.length == ops + 1 && $model.operations.last == 'Capture: Delete', $model.operations)
+$model.start_operation('Capture: Delete')
+check('forget: nothing to forget', !forget_safely($model, 'nope.png') && !forget_safely($model, ''))
+forget_safely($model, 'b.png')
+$model.commit_operation
+check('forget: last key takes the dictionary', $model.dicts[DICT].nil?)
+
+# a failed write raises, so the caller's delete aborts whole, and what was held stays (board post 7)
+fresh
+VP.Na__ImageCarousel__VectorPersistence__Queue(payload("#{ROOT}/a.png", [poly]), ROOT)
+VP.Na__ImageCarousel__VectorPersistence__Flush($model)
+VP.Na__ImageCarousel__VectorPersistence__Queue(payload("#{ROOT}/a.png", [poly, poly]), ROOT)    # unsaved, held
+$model.start_operation('Capture: Delete')
+$model.fail_next_write = true
+raised = false
+begin
+  VP.Na__ImageCarousel__VectorPersistence__Forget($model, 'a.png')
+rescue RuntimeError
+  raised = true
+end
+$model.abort_operation
+check('forget: a failed write raises to the caller', raised)
+check('forget: the entry is still there after the abort', !$model.get_attribute(DICT, 'a.png').nil?)
+check('forget: the held polygons are still there', VP.Na__ImageCarousel__VectorPersistence__HasPending)
+VP.Na__ImageCarousel__VectorPersistence__DiscardPending
+
+# ----------------------------------------------------------------------------- 7b. copy (contract 4.8, Duplicate)
+def copy_safely(model, from, to)
+  VP.Na__ImageCarousel__VectorPersistence__Copy(model, from, to)
+rescue => e
+  puts "FAIL  copy raised: #{e.message}"
+  $fails += 1
+  :raised
+end
+fresh
+VP.Na__ImageCarousel__VectorPersistence__Queue(payload("#{ROOT}/a.png", [poly, poly]), ROOT)
+VP.Na__ImageCarousel__VectorPersistence__Flush($model)
+ops = $model.operations.length
+$model.start_operation('Capture: Duplicate')
+copied = copy_safely($model, 'capture:cap_11111111', 'capture:cap_22222222')
+check('copy: nothing to copy is false', copied == false)
+copied = copy_safely($model, 'A.png', 'capture:cap_22222222')
+$model.commit_operation
+check('copy: true when copied', copied == true)
+check('copy: the new key holds the same polygons', $model.get_attribute(DICT, 'capture:cap_22222222') == $model.get_attribute(DICT, 'a.png'))
+check('copy: the source is left as it is', !$model.get_attribute(DICT, 'a.png').nil?)
+check('copy: inside the caller\'s one step, none of its own', $model.operations.length == ops + 1 && $model.operations.last == 'Capture: Duplicate', $model.operations)
+check('copy: loads by the new capture\'s path', !CAPTURE_RB || !File.exist?(CAPTURE_RB) ||
+      VP.Na__ImageCarousel__VectorPersistence__LoadForPaths($model, ['C:/x/01__AppCache__ViewportCaptures/CAP_22222222__ViewportCapture__.png'], ROOT).values.first.to_h['polygons'].to_a.length == 2)
+check('copy: a copy to itself or to nothing is false', copy_safely($model, 'a.png', 'A.png') == false && copy_safely($model, 'a.png', ' ') == false)
+VP.Na__ImageCarousel__VectorPersistence__Queue(payload("#{ROOT}/a.png", [poly, poly, poly]), ROOT)    # unsaved, held
+$model.start_operation('Capture: Duplicate')
+copy_safely($model, 'a.png', 'capture:cap_33333333')
+$model.commit_operation
+check('copy: what is held wins over the model\'s older entry', JSON.parse($model.get_attribute(DICT, 'capture:cap_33333333'))['polygons'].length == 3)
+check('copy: what is held stays held for the source', VP.Na__ImageCarousel__VectorPersistence__HasPending)
+VP.Na__ImageCarousel__VectorPersistence__DiscardPending
+$model.start_operation('Capture: Duplicate')
+$model.fail_next_write = true
+raised = false
+begin
+  VP.Na__ImageCarousel__VectorPersistence__Copy($model, 'a.png', 'capture:cap_44444444')
+rescue RuntimeError
+  raised = true
+end
+$model.abort_operation
+check('copy: a failed write raises to the caller', raised)
+check('copy: nothing left under the new key', $model.get_attribute(DICT, 'capture:cap_44444444').nil?)
+
+# ----------------------------------------------------------------------------- 8. dialog glue
+fresh
+d = FakeDialog.new
+check('glue: save holds and asks for the flush', VP.Na__ImageCarousel__VectorPersistence__DialogSave(d, payload("#{ROOT}/a.png", [poly]), ROOT) == true)
+quiet { check('glue: a bad save is told at once', VP.Na__ImageCarousel__VectorPersistence__DialogSave(d, '{x', ROOT) == false && d.calls('VectorOnSaved').last['ok'] == false) }
+res = VP.Na__ImageCarousel__VectorPersistence__FlushToDialog(d, $model)
+check('glue: flush tells the dialog', res && res['ok'] && d.calls('VectorOnSaved').last['ok'] == true)
+check('glue: flush with nothing held does nothing', VP.Na__ImageCarousel__VectorPersistence__FlushToDialog(d, $model).nil?)
+check('glue: flush with the dialog closed', (VP.Na__ImageCarousel__VectorPersistence__Queue(payload("#{ROOT}/q.png", [poly]), ROOT) && VP.Na__ImageCarousel__VectorPersistence__FlushToDialog(nil, $model))['ok'])
+VP.Na__ImageCarousel__VectorPersistence__DialogLoad(d, JSON.generate(["#{ROOT}/a.png", "#{ROOT}/x.png"]), $model, ROOT)
+loaded = d.calls('OnVectorLoaded').last
+check('glue: load answers the dialog', loaded && loaded.keys == ["#{ROOT}/a.png"], loaded)
+quiet { check('glue: a bad load answers nothing and does not raise', VP.Na__ImageCarousel__VectorPersistence__DialogLoad(d, '{x', $model, ROOT) == {}) }
+
+# ----------------------------------------------------------------------------- 9. the dialog's real payload, when the browser suite has written one
+real = File.join(__dir__, 'out', 'vector_payload.json')
+if File.exist?(real)
+  fresh
+  text = File.read(real)
+  r = VP.Na__ImageCarousel__VectorPersistence__Queue(text, File.dirname(JSON.parse(text)['path']))
+  VP.Na__ImageCarousel__VectorPersistence__Flush($model)
+  back = VP.Na__ImageCarousel__VectorPersistence__LoadForPaths($model, [JSON.parse(text)['path']], File.dirname(JSON.parse(text)['path']))
+  sent = JSON.parse(text)['polygons']
+  got  = back.values.first ? back.values.first['polygons'] : []
+  check('real payload: kept whole', r['ok'] && got.length == sent.length && got.zip(sent).all? { |g, s| g['p'] == s['p'] && g['c'] == s['c'] && g['a'] == s['a'] }, r)
+else
+  puts 'note: tests/out/vector_payload.json not there (run vector.ui.test.js first); real payload check skipped'
+end
+
+puts "vector_persistence: #{$passes} passed, #{$fails} failed"
+raise 'vector persistence checks failed' if $fails.positive?
